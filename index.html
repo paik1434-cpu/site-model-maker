@@ -185,6 +185,37 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
 #go{background:linear-gradient(180deg,#c47637,#a95b24)}
 #go:hover{background:linear-gradient(180deg,#b5682c,#8f4c1d)}
 
+/* 단계별 패널 (탭에 따라 왼쪽이 바뀜) */
+aside[data-tab="vMap"] [data-pane]:not([data-pane~="vMap"]),
+aside[data-tab="v3d"] [data-pane]:not([data-pane~="v3d"]),
+aside[data-tab="vSheets"] [data-pane]:not([data-pane~="vSheets"]){display:none!important}
+aside .scroll>[data-pane],.pane-head .ph{animation:rise .35s ease both}
+.pane-head{padding:16px 16px 13px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fff,var(--panel))}
+.ph small{display:block;font-size:10.5px;letter-spacing:.12em;font-weight:800;color:var(--accent)}
+.ph b{display:block;font-size:17.5px;letter-spacing:-.035em;margin:4px 0 4px}
+.ph span{display:block;font-size:12px;color:var(--sub);line-height:1.5}
+.infocard,.xsec{padding:12px 14px}
+.ih{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;margin-bottom:10px}
+.ih .i{color:var(--accent)}
+.ih .tag{margin-left:auto;font-size:10.5px;font-weight:600;color:var(--sub);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.xlist{display:flex;flex-direction:column;gap:6px}
+.xbtn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px 9px 40px;position:relative;transition:border-color .15s,background .15s,transform .15s}
+.xbtn::before{content:"↓";position:absolute;left:12px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:6px;background:var(--accent-soft);color:var(--accent-d);font-weight:800;font-size:12px;display:grid;place-items:center}
+.xbtn b{font-size:13px}.xbtn small{font-size:11.5px;color:var(--sub)}
+.xbtn:hover:not(:disabled){border-color:var(--accent);background:#fffaf5;transform:translateX(2px)}
+.xbtn:disabled{opacity:.42;cursor:not-allowed}
+.xsec .xoff{display:none}.xsec.off .xoff{display:block}.xsec.off .xlist{display:none}
+.xoff a{color:var(--accent-d);font-weight:700}
+#info .kv{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#info .kv div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+#info .kv i{display:block;font-style:normal;font-size:10.5px;color:var(--sub)}
+#info .kv b{font-size:14px;letter-spacing:-.02em}
+#info .kv .wide{grid-column:1/-1}
+.next{width:100%;height:44px;border:0;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .15s}
+.next:hover{background:#000}
+#go+.next{margin-top:8px}
+#calc:empty{display:none}
+
 /* 소개 화면 */
 #intro{position:fixed;inset:0;z-index:3000;display:none;overflow-y:auto;overflow-x:hidden;word-break:keep-all;background:#efe7dc;color:var(--ink)}
 #intro.on{display:block;animation:fadeIn .5s ease}
@@ -257,26 +288,32 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
   <div class="hdr-right">
     <button class="hbtn" id="introOpen">소개</button>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v0.5</span>
+    <span class="ver">v0.6</span>
   </div>
 </header>
 
 <main>
-<aside>
+<aside data-tab="vMap">
+  <div class="pane-head">
+    <div class="ph" data-pane="vMap"><small>STEP 1 · 대상지</small><b>어디를, 무엇으로 만들까요?</b><span>지도에서 범위를 고르고 데이터와 모형 종류를 정해요.</span></div>
+    <div class="ph" data-pane="v3d"><small>STEP 2 · 미리보기</small><b>모형 다듬기</b><span>설정을 바꾸면 데이터를 다시 받지 않고 바로 다시 계산해요.</span></div>
+    <div class="ph" data-pane="vSheets"><small>STEP 3 · 제작 파일</small><b>필요한 파일 받기</b><span>레이저·3D 프린트·Rhino용 파일을 골라서 받아요.</span></div>
+  </div>
   <div class="scroll">
-    <details class="sec" open>
+    <!-- STEP 1 -->
+    <details class="sec" open data-pane="vMap">
       <summary><svg class="i"><use href="#i-pin"/></svg>대상지 범위<span class="val" id="valSite"></span><svg class="i chev"><use href="#i-chev"/></svg></summary>
       <div class="body">
         <div class="row">
-          <div><label>가로</label><div class="unit"><input id="siteW" type="number" value="800" min="50" max="3000" step="10"><span>m</span></div></div>
-          <div><label>세로</label><div class="unit"><input id="siteH" type="number" value="600" min="50" max="3000" step="10"><span>m</span></div></div>
+          <div><label>가로</label><div class="unit"><input id="siteW" type="number" value="800" min="50" max="3000" step="10" autocomplete="off"><span>m</span></div></div>
+          <div><label>세로</label><div class="unit"><input id="siteH" type="number" value="600" min="50" max="3000" step="10" autocomplete="off"><span>m</span></div></div>
         </div>
         <button class="btn" id="drawBtn" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-ruler"/></svg>지도에서 범위 직접 그리기</button>
-        <div class="hint">지도를 끌어 옮기면 가운데 주황색 상자가 대상지가 돼요. 위 버튼을 누르고 지도에서 끌면 원하는 크기로 그릴 수 있어요. 최대 3km.</div>
+        <div class="hint">지도를 끌어 옮기면 가운데 주황색 상자가 대상지가 돼요. 최대 3km.</div>
       </div>
     </details>
 
-    <details class="sec" open>
+    <details class="sec" open data-pane="vMap">
       <summary><svg class="i"><use href="#i-layers"/></svg>데이터 출처<span class="val" id="valSrc"></span><svg class="i chev"><use href="#i-chev"/></svg></summary>
       <div class="body">
         <div class="chips" id="srcChips">
@@ -293,7 +330,18 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
       </div>
     </details>
 
-    <details class="sec" open>
+    <details class="sec" open data-pane="vMap">
+      <summary><svg class="i"><use href="#i-tool"/></svg>무엇으로 만들까요<svg class="i chev" style="margin-left:auto"><use href="#i-chev"/></svg></summary>
+      <div class="body">
+        <div id="modeSeg">
+          <button data-m="laser" class="on"><img src="assets/laser.jpg" alt=""><b>레이저 적층</b><small>MDF·보드를 등고선대로 잘라 쌓기</small></button>
+          <button data-m="print"><img src="assets/print.jpg" alt=""><b>3D 프린트</b><small>지형+건물을 STL로 한 번에</small></button>
+        </div>
+      </div>
+    </details>
+
+    <!-- STEP 1 + 2 -->
+    <details class="sec" open data-pane="vMap v3d">
       <summary><svg class="i"><use href="#i-ruler"/></svg>축척 · 재료<span class="val" id="valScale"></span><svg class="i chev"><use href="#i-chev"/></svg></summary>
       <div class="body">
         <label style="margin-top:0">축척</label>
@@ -320,50 +368,43 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
       </div>
     </details>
 
-    <details class="sec" open>
-      <summary><svg class="i"><use href="#i-tool"/></svg>제작 방식<svg class="i chev" style="margin-left:auto"><use href="#i-chev"/></svg></summary>
+    <!-- STEP 2 -->
+    <details class="sec" open data-pane="v3d">
+      <summary><svg class="i"><use href="#i-tool"/></svg>세부 옵션<span class="val" id="valMode"></span><svg class="i chev"><use href="#i-chev"/></svg></summary>
       <div class="body">
-        <div id="modeSeg">
-          <button data-m="laser" class="on"><img src="assets/laser.jpg" alt=""><b>레이저 적층</b><small>MDF·보드를 등고선대로 잘라 쌓기</small></button>
-          <button data-m="print"><img src="assets/print.jpg" alt=""><b>3D 프린트</b><small>지형+건물을 STL로 한 번에</small></button>
-        </div>
-
         <div id="laserOpts">
-          <label>레이저 작업판 크기</label>
-          <select id="bed">
-            <option value="600x400" selected>600 × 400 mm (소형 레이저)</option>
-            <option value="900x600">900 × 600 mm</option>
-            <option value="1200x900">1200 × 900 mm</option>
-            <option value="420x297">A3 420 × 297 mm</option>
-          </select>
           <div class="row">
-            <div><label>커프 보정 (레이저 선 폭)</label><div class="unit"><input id="kerf" type="number" value="0.15" min="0" max="1" step="0.01"><span>mm</span></div></div>
-            <div><label>커팅 속도</label><div class="unit"><input id="speed" type="number" value="20" min="1" max="200"><span>mm/s</span></div></div>
+            <div><label style="margin-top:0">레이저 작업판</label>
+              <select id="bed">
+                <option value="600x400" selected>600 × 400 mm</option>
+                <option value="900x600">900 × 600 mm</option>
+                <option value="1200x900">1200 × 900 mm</option>
+                <option value="420x297">A3 420 × 297</option>
+              </select></div>
+            <div style="flex:0 0 110px"><label style="margin-top:0">커팅 속도</label><div class="unit"><input id="speed" type="number" value="20" min="1" max="200"><span>mm/s</span></div></div>
           </div>
-          <div class="hint">커프: 조각 바깥은 절반만큼 키우고 구멍은 절반만큼 줄여요(받는 파일에만). MDF 3mm는 보통 0.1~0.2mm. 속도는 시간 계산용이에요.</div>
-          <div style="margin-top:10px">
+          <div style="margin-top:8px">
             <label class="sw"><input type="checkbox" id="engNext" checked><span>윗층 위치선 각인<small>붙일 자리가 보여서 맞추기 쉬워요</small></span></label>
             <label class="sw"><input type="checkbox" id="engBld" checked><span>건물 자리 각인</span></label>
             <label class="sw"><input type="checkbox" id="engRoad" checked><span>도로 각인</span></label>
-            <label class="sw"><input type="checkbox" id="hollow"><span>속 비우기<small>테두리만 남겨 가볍게, 빈 가운데에 위층 조각을 배치 · 커팅 길이는 늘어요</small></span></label>
+            <label class="sw"><input type="checkbox" id="hollow"><span>속 비우기<small>테두리만 남겨 가볍게 · 빈 가운데에 위층 조각 배치</small></span></label>
             <div class="row" id="ringRow" style="display:none;padding:0 0 6px 44px">
               <div><label style="margin-top:0">테두리 폭</label><div class="unit"><input id="ringW" type="number" value="8" min="3" max="30"><span>mm</span></div></div>
             </div>
             <label class="sw"><input type="checkbox" id="cutBld"><span>건물 매스도 판으로 자르기<small>건물 높이만큼 같은 판을 여러 장 쌓아요</small></span></label>
           </div>
         </div>
-
         <div id="printOpts" style="display:none">
           <div class="row">
-            <div><label>프린터 가로</label><div class="unit"><input id="pW" type="number" value="220"><span>mm</span></div></div>
-            <div><label>프린터 세로</label><div class="unit"><input id="pH" type="number" value="220"><span>mm</span></div></div>
+            <div><label style="margin-top:0">프린터 가로</label><div class="unit"><input id="pW" type="number" value="220"><span>mm</span></div></div>
+            <div><label style="margin-top:0">프린터 세로</label><div class="unit"><input id="pH" type="number" value="220"><span>mm</span></div></div>
           </div>
           <div class="row">
             <div><label>바닥 두께</label><div class="unit"><input id="pBase" type="number" value="3" min="1" step="0.5"><span>mm</span></div></div>
             <div><label>지형 표현</label>
               <select id="pStyle"><option value="smooth">매끈하게</option><option value="terrace">계단식(등고선)</option></select></div>
           </div>
-          <div style="margin-top:10px">
+          <div style="margin-top:8px">
             <label class="sw"><input type="checkbox" id="pFit" checked><span>프린터 크기에 맞게 자동 축소</span></label>
             <label class="sw"><input type="checkbox" id="pBld" checked><span>건물 포함</span></label>
           </div>
@@ -371,8 +412,47 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
       </div>
     </details>
 
-    <div class="hint" style="padding:2px 4px">
-      데이터: 지형 AWS Terrain Tiles(SRTM 기반, 약 30m) · 건물/도로 © OpenStreetMap<br>
+    <section class="sec infocard" data-pane="v3d">
+      <div class="ih"><svg class="i"><use href="#i-cube"/></svg>모형 정보</div>
+      <div id="info"><div class="hint" style="margin:0">아직 만든 모형이 없어요. STEP 1에서 <b>모형 만들기</b>를 눌러 주세요.</div></div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="sec xsec" data-pane="vSheets">
+      <div class="ih"><svg class="i"><use href="#i-layers"/></svg>레이저 커팅<span class="tag">SVG · DXF</span></div>
+      <div class="xlist">
+        <button class="xbtn" data-proxy="dlDxfAll"><b>전체 판 DXF</b><small>판들을 한 파일에 · CUT / ENGRAVE 레이어</small></button>
+        <button class="xbtn" data-proxy="dlAll"><b>판별 SVG</b><small>레이저 프로그램(LightBurn 등)에 바로</small></button>
+        <button class="xbtn" data-proxy="dlAsm"><b>조립 순서표 CSV</b><small>층 · 조각 · 판 번호</small></button>
+        <button class="xbtn" data-proxy="dlBldStl"><b>건물만 STL</b><small>흰 건물을 3D 프린트해서 나무 지형 위에</small></button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label style="margin-top:0">커프 보정 (레이저 선 폭)</label><div class="unit"><input id="kerf" type="number" value="0.15" min="0" max="1" step="0.01"><span>mm</span></div></div>
+      </div>
+      <div class="hint">받는 파일에만 적용돼요. 바깥선은 절반만큼 키우고 구멍은 절반만큼 줄여요. MDF 3mm는 보통 0.1~0.2mm.</div>
+    </section>
+
+    <section class="sec xsec" data-pane="vSheets">
+      <div class="ih"><svg class="i"><use href="#i-print"/></svg>3D 프린트<span class="tag">STL</span></div>
+      <div class="xlist">
+        <button class="xbtn" data-proxy="stlAll"><b>지형 + 건물</b><small>한 덩어리로</small></button>
+        <button class="xbtn" data-proxy="stlT"><b>지형만</b><small>바닥 포함 솔리드</small></button>
+        <button class="xbtn" data-proxy="stlB"><b>건물만</b><small>다른 색 필라멘트·레진용</small></button>
+      </div>
+      <div class="hint xoff">3D 프린트로 만들면 생겨요. <a href="#" id="toPrint">3D 프린트로 바꾸기</a></div>
+    </section>
+
+    <section class="sec xsec" data-pane="vSheets">
+      <div class="ih"><svg class="i"><use href="#i-pin"/></svg>사이트 데이터<span class="tag">Rhino · SketchUp</span></div>
+      <div class="xlist">
+        <button class="xbtn" data-proxy="xDxf"><b>3D DXF (실제 크기 m)</b><small>등고선 · 지형 · 건물 매스 · 도로 · 필지</small></button>
+        <button class="xbtn" data-proxy="xGeo"><b>GeoJSON</b><small>위경도 + 건물 높이·층수 속성 (QGIS)</small></button>
+      </div>
+      <div class="hint">등고선 간격 등 세부 설정은 오른쪽 화면 맨 아래에서 바꿀 수 있어요.</div>
+    </section>
+
+    <div class="hint" style="padding:2px 4px" data-pane="vMap">
+      데이터: 지형 AWS Terrain Tiles(SRTM, 약 30m) · 건물/도로 © OpenStreetMap(OpenFreeMap 벡터 타일) 또는 브이월드<br>
       파일 색 약속: <b style="color:var(--cut)">빨강 = 자르기</b> · <b style="color:var(--eng)">파랑 = 각인</b>
     </div>
   </div>
@@ -380,6 +460,7 @@ header{background:rgba(251,250,247,.86);backdrop-filter:blur(10px)}
   <div class="foot">
     <div id="calc"></div>
     <button id="go"><svg class="i"><use href="#i-cube"/></svg>모형 만들기</button>
+    <button id="nextBtn" class="next" style="display:none"></button>
     <div id="status"></div>
   </div>
 </aside>
@@ -492,6 +573,9 @@ const yieldUI = () => new Promise(r => {
 /* ---------------- 탭 / 모드 ---------------- */
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.v));
 function showTab(v) {
+  S.tab = v;
+  document.querySelector('aside').dataset.tab = v;
+  setTimeout(() => { updateFoot(); syncProxies(); }, 0);
   const order = ['vMap', 'v3d', 'vSheets'], cur = order.indexOf(v);
   document.querySelectorAll('.tabs button').forEach(x => {
     x.classList.toggle('on', x.dataset.v === v);
@@ -557,6 +641,49 @@ map.on('mouseup', e => {
 function syncChips() { $('scaleChips').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === $('scale').value)); }
 syncChips();
 $('hollow').onchange = () => { $('ringRow').style.display = $('hollow').checked ? '' : 'none'; };
+
+/* ── 단계별 패널: 아래 버튼, 파일 받기 버튼, 실시간 다시 계산 ── */
+function updateFoot() {
+  const go = $('go'), nx = $('nextBtn'), has = !!S.model, t = S.tab || 'vMap';
+  const show = (el, on) => { el.style.display = on ? '' : 'none'; };
+  if (t === 'vMap') {
+    show(go, true); go.innerHTML = `<svg class="i"><use href="#i-cube"/></svg>${has ? '이 범위로 새로 만들기' : '모형 만들기'}`;
+    show(nx, has); nx.innerHTML = '3D 미리보기 →'; nx.onclick = () => showTab('v3d');
+  } else if (t === 'v3d') {
+    show(go, !has); show(nx, has); nx.innerHTML = '제작 파일 받기 →'; nx.onclick = () => showTab('vSheets');
+  } else {
+    show(go, !has);
+    const id = S.mode === 'laser' ? 'dlDxfAll' : 'stlAll';
+    show(nx, has && !!$(id)); nx.innerHTML = `<svg class="i"><use href="#i-down"/></svg>${S.mode === 'laser' ? '전체 판 DXF 받기' : 'STL 받기 (지형+건물)'}`;
+    nx.onclick = () => { if ($(id)) $(id).click(); };
+  }
+  $('valMode').textContent = S.mode === 'laser' ? '레이저 적층' : '3D 프린트';
+}
+function syncProxies() {
+  document.querySelectorAll('[data-proxy]').forEach(b => { b.disabled = !$(b.dataset.proxy); });
+  document.querySelectorAll('.xsec').forEach(sec => {
+    const any = [...sec.querySelectorAll('[data-proxy]')].some(b => !b.disabled);
+    sec.classList.toggle('off', !any && !!sec.querySelector('.xoff'));
+  });
+}
+document.querySelectorAll('[data-proxy]').forEach(b => b.onclick = () => { const t = $(b.dataset.proxy); if (t) t.click(); });
+$('toPrint').onclick = e => { e.preventDefault(); document.querySelector('#modeSeg button[data-m=print]').click(); };
+function renderInfo(M) {
+  const st = M.st, o = M.d.osm, kv = (k, v, cls = '') => `<div class="${cls}"><i>${k}</i><b>${v}</b></div>`;
+  let h = kv('데이터 출처', o.src, 'wide') + kv('건물', `${M.bld.length}동`) + kv('도로', `${M.roads.length}개`) + kv('지형 해발', `${M.emin.toFixed(0)}~${M.emax.toFixed(0)}m`) + kv('모형 크기', `${M.mw.toFixed(0)}×${M.mh.toFixed(0)}mm`);
+  if (S.mode === 'laser' && M.laser) h += kv('층 수', `${M.N + 1}장 · ${((M.N + 1) * st.t).toFixed(0)}mm`) + kv('필요한 판', `${M.laser.sheets.length}장`) + kv('예상 커팅 시간', (m => m < 60 ? m.toFixed(0) + '분' : (m / 60).toFixed(1) + '시간')(M.laser.cutLen / st.speed / 60), 'wide');
+  if (S.mode === 'print' && M.print) h += kv('출력 크기', `${(M.mw * M.print.fit).toFixed(0)}×${(M.mh * M.print.fit).toFixed(0)}×${M.print.zmax.toFixed(0)}mm`, 'wide');
+  $('info').innerHTML = `<div class="kv">${h}</div>` + (M.d.osmErr ? `<div class="hint" style="color:var(--warn)">${M.d.osmErr}</div>` : '');
+}
+// STEP 2에서 설정을 바꾸면 데이터를 다시 받지 않고 바로 다시 계산
+let liveT = null;
+['scale', 'mat', 'exag', 'bed', 'engNext', 'engBld', 'engRoad', 'hollow', 'ringW', 'cutBld', 'pW', 'pH', 'pBase', 'pStyle', 'pFit', 'pBld'].forEach(id => {
+  const h = () => {
+    if (!S.data || S.tab !== 'v3d' || $('go').disabled) return;
+    clearTimeout(liveT); liveT = setTimeout(() => rebuild().catch(e => setStatus('실패: ' + e.message, true)), 450);
+  };
+  $(id).addEventListener('input', h); $(id).addEventListener('change', h);
+});
 
 /* ---------------- 지도 ---------------- */
 const map = L.map('map', { zoomControl: true }).setView([37.5512, 126.9882], 15);
@@ -697,6 +824,121 @@ async function fetchOSM(b) {
   return { buildings, roads, parcels: [], src: 'OpenStreetMap' };
 }
 
+/* ---------------- OSM 벡터 타일 (OpenFreeMap, 키 없음 · CDN이라 빠름) ----------------
+   OpenMapTiles 규격: building(render_height), transportation(class) 레이어를 z14 타일에서 읽음.
+   .pbf(Mapbox Vector Tile)를 직접 해석하는 작은 디코더 */
+function mvtDecode(u8) {
+  let p = 0;
+  const td = new TextDecoder();
+  const varint = () => { let r = 0, s = 1, b; do { b = u8[p++]; r += (b & 0x7f) * s; s *= 128; } while (b & 0x80); return r; };
+  const skip = w => { if (w === 0) varint(); else if (w === 1) p += 8; else if (w === 2) { const n = varint(); p += n; } else if (w === 5) p += 4; };
+  const str = () => { const n = varint(), s = td.decode(u8.subarray(p, p + n)); p += n; return s; };
+  const readMsg = (end, fn) => { while (p < end) { const k = varint(); if (!fn(k >> 3, k & 7)) skip(k & 7); } };
+  const packed = () => { const end = (n => p + n)(varint()), a = []; while (p < end) a.push(varint()); return a; };
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const layers = {};
+  readMsg(u8.length, (f, w) => {
+    if (f !== 3 || w !== 2) return false;
+    const end = (n => p + n)(varint()), L = { name: '', extent: 4096, keys: [], values: [], features: [] };
+    p = p; // 길이 읽은 뒤 바로 본문
+    readMsg(end, (lf, lw) => {
+      if (lf === 1) { L.name = str(); return true; }
+      if (lf === 3) { L.keys.push(str()); return true; }
+      if (lf === 5) { L.extent = varint(); return true; }
+      if (lf === 4 && lw === 2) {
+        const e = (n => p + n)(varint()); let v = null;
+        readMsg(e, (vf) => {
+          if (vf === 1) { v = str(); return true; }
+          if (vf === 2) { v = dv.getFloat32(p, true); p += 4; return true; }
+          if (vf === 3) { v = dv.getFloat64(p, true); p += 8; return true; }
+          if (vf === 4 || vf === 5) { v = varint(); return true; }
+          if (vf === 6) { const n = varint(); v = n % 2 ? -(n + 1) / 2 : n / 2; return true; }
+          if (vf === 7) { v = !!varint(); return true; }
+          return false;
+        });
+        L.values.push(v); return true;
+      }
+      if (lf === 2 && lw === 2) {
+        const e = (n => p + n)(varint()), F = { type: 0, tags: [], geom: [] };
+        readMsg(e, (ff, fw) => {
+          if (ff === 2 && fw === 2) { F.tags = packed(); return true; }
+          if (ff === 3) { F.type = varint(); return true; }
+          if (ff === 4 && fw === 2) { F.geom = packed(); return true; }
+          return false;
+        });
+        L.features.push(F); return true;
+      }
+      return false;
+    });
+    layers[L.name] = L; return true;
+  });
+  return layers;
+}
+// 그리기 명령 배열 → 고리/선 목록 (타일 좌표)
+function mvtGeom(g) {
+  const parts = []; let cur = null, x = 0, y = 0, i = 0;
+  const zz = n => (n % 2 ? -(n + 1) / 2 : n / 2);
+  while (i < g.length) {
+    const c = g[i++], id = c & 7, n = Math.floor(c / 8);
+    if (id === 1 || id === 2) for (let k = 0; k < n; k++) {
+      x += zz(g[i++]); y += zz(g[i++]);
+      if (id === 1) { cur = [[x, y]]; parts.push(cur); } else if (cur) cur.push([x, y]);
+    } else if (id === 7 && cur) cur.push([cur[0][0], cur[0][1]]);
+  }
+  return parts;
+}
+const ROAD_W = { motorway: 20, trunk: 18, primary: 15, secondary: 12, tertiary: 10, minor: 6, service: 4 };
+let OFM_URL = null;
+async function fetchVectorTiles(b, onProg = () => { }) {
+  if (!OFM_URL) OFM_URL = (await (await fetch('https://tiles.openfreemap.org/planet')).json()).tiles[0];
+  const z = 14, n2 = 2 ** z;
+  const x0 = Math.floor(lon2tx(b.w, z)), x1 = Math.floor(lon2tx(b.e, z)), y0 = Math.floor(lat2ty(b.n, z)), y1 = Math.floor(lat2ty(b.s, z));
+  const toLocal = ([lon, lat]) => [(lon - b.lon) * 111320 * Math.cos(b.lat * Math.PI / 180), (lat - b.lat) * 110540];
+  const buildings = [], roads = [];
+  const total = (x1 - x0 + 1) * (y1 - y0 + 1); let done = 0;
+  const ringArea2 = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a; };
+  await Promise.all(d3.range(x0, x1 + 1).flatMap(tx => d3.range(y0, y1 + 1).map(async ty => {
+    const r = await fetch(OFM_URL.replace('{z}', z).replace('{x}', tx).replace('{y}', ty));
+    if (!r.ok) throw new Error('벡터 타일 응답 ' + r.status);
+    const L = mvtDecode(new Uint8Array(await r.arrayBuffer()));
+    const ll = (px, py, ext) => { const X = (tx + px / ext) / n2, Y = (ty + py / ext) / n2; return [X * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * Y))) * 180 / Math.PI]; };
+    const props = (Ly, F) => { const o = {}; for (let k = 0; k < F.tags.length; k += 2) o[Ly.keys[F.tags[k]]] = Ly.values[F.tags[k + 1]]; return o; };
+    const inTile = (pt, ext) => pt[0] >= 0 && pt[0] < ext && pt[1] >= 0 && pt[1] < ext;
+    const bl = L.building;
+    if (bl) for (const F of bl.features) {
+      if (F.type !== 3) continue;
+      const P = props(bl, F); if (P.hide_3d) continue;
+      const rings = mvtGeom(F.geom); if (!rings.length) continue;
+      const s0 = Math.sign(ringArea2(rings[0]));
+      for (const ring of rings) {
+        if (ring.length < 4 || Math.sign(ringArea2(ring)) !== s0) continue; // 중정(구멍)은 건너뜀
+        if (!inTile(centroid(ring), bl.extent)) continue;                   // 타일 경계 여유분 중복 제거
+        const h = (+P.render_height || 0) - (+P.render_min_height || 0);
+        buildings.push({ pts: ring.map(([px, py]) => toLocal(ll(px, py, bl.extent))), h: h > 0 ? h : 9, hsrc: h > 0 ? 'tile' : 'default', name: '', floors: null, use: '', year: '' });
+      }
+    }
+    const tl = L.transportation;
+    if (tl) for (const F of tl.features) {
+      if (F.type !== 2) continue;
+      const P = props(tl, F); if (!(P.class in ROAD_W) || P.brunnel === 'tunnel') continue;
+      for (const line of mvtGeom(F.geom)) {
+        let cur = [];
+        const flush = () => { if (cur.length > 1) roads.push({ pts: cur.map(([px, py]) => toLocal(ll(px, py, tl.extent))), type: P.class, width: ROAD_W[P.class], name: '' }); cur = []; };
+        for (let i = 0; i < line.length; i++) { // 타일 밖 여유분은 잘라서 이웃 타일과 겹치지 않게
+          const a = inTile(line[i], tl.extent), pa = i > 0 && inTile(line[i - 1], tl.extent);
+          if (a && !cur.length && i > 0) cur.push(line[i - 1]);
+          if (a || pa) cur.push(line[i]); else flush();
+        }
+        flush();
+      }
+    }
+    onProg(++done / total);
+  })));
+  const W2 = (b.e - b.w) * 111320 * Math.cos(b.lat * Math.PI / 180) / 2 + 20, H2 = (b.n - b.s) * 110540 / 2 + 20;
+  const inside = ([x, y]) => Math.abs(x) < W2 && Math.abs(y) < H2;
+  return { buildings: buildings.filter(bd => inside(centroid(bd.pts))), roads: roads.filter(r => r.pts.some(inside)), parcels: [], src: 'OpenStreetMap (벡터 타일)' };
+}
+
 /* ---------------- 브이월드 (국토교통부 공간정보 오픈플랫폼) ----------------
    - 2D 데이터 API 2.0: https://api.vworld.kr/req/data  (브라우저 직접 호출은 CORS로 막혀서 JSONP 사용)
    - LT_C_BLDGINFO 건축물정보: height(건물높이 m), grnd_flr(지상층수), usability(용도), useapr_day(사용승인일)
@@ -788,9 +1030,19 @@ $('go').onclick = async () => {
       catch (e) { osmErr = ' (브이월드 실패: ' + e.message + ' → OpenStreetMap으로 대신 받았어요)'; }
     }
     if (st.src !== 'vworld' || osmErr) {
-      const stop = creep(Math.max(18, S.prog || 0), 39, 'OpenStreetMap 건물·도로 받는 중…');
-      try { osm = await fetchOSM(b); } catch (e) { osmErr += ' (건물/도로 못 받음: ' + e.message + ')'; }
-      finally { stop(); }
+      // 1순위: OSM 벡터 타일(빠르고 안정적) → 실패하면 2순위: Overpass 서버
+      let got = false;
+      try {
+        const p0 = Math.max(18, S.prog || 0);
+        setProgress(p0, '건물·도로 받는 중… (OSM 벡터 타일)');
+        osm = await fetchVectorTiles(b, f => setProgress(p0 + (39 - p0) * f));
+        got = true;
+      } catch (e) { console.warn('벡터 타일 실패', e); }
+      if (!got) {
+        const stop = creep(Math.max(18, S.prog || 0), 39, '건물·도로 받는 중… (Overpass 예비 서버)');
+        try { osm = await fetchOSM(b); } catch (e) { osmErr += ' (건물/도로 못 받음: ' + e.message + ')'; }
+        finally { stop(); }
+      }
     }
     S.data = { b, sample, osm, W: st.W, H: st.H, osmErr };
     await rebuild();
@@ -890,6 +1142,7 @@ async function rebuild() {
   if (S.mode === 'laser') await buildLaser(S.model);
   else await buildPrint(S.model);
   setStatus('완료! ' + (d.osmErr || '') + ' 3D 미리보기와 제작 파일 탭을 확인하세요.');
+  renderInfo(S.model);
   showTab('v3d');
 }
 
@@ -1317,6 +1570,7 @@ function renderSheets(M) {
     <button class="btn pri" id="dlDxfAll"><svg class="i"><use href="#i-down"/></svg>전체 DXF (한 파일)</button>
     <button class="btn" id="dlAll"><svg class="i"><use href="#i-down"/></svg>전체 SVG</button>
     <button class="btn" id="dlAsm"><svg class="i"><use href="#i-file"/></svg>조립표 CSV</button>
+    ${M.bld.length ? `<button class="btn" id="dlBldStl" title="나무 지형 위에 올릴 흰 건물을 3D 프린터로 뽑을 때"><svg class="i"><use href="#i-cube"/></svg>건물 ${M.bld.length}동 STL</button>` : ''}
     <button class="btn" onclick="document.getElementById('xDxf').scrollIntoView({behavior:'smooth',block:'center'})"><svg class="i"><use href="#i-pin"/></svg>사이트 데이터 (Rhino용)</button></div>
   <div class="stats">
     <div class="stat"><div class="k">모형 크기</div><div class="v">${M.mw.toFixed(0)}×${M.mh.toFixed(0)}<small>mm</small></div></div>
@@ -1369,6 +1623,11 @@ function renderSheets(M) {
       out.push('0', 'TEXT', '8', 'SHEET', '10', String(i * (st.bedW + gapX)), '20', String(st.bedH + 8), '30', '0', '40', '10', '1', `SHEET ${i + 1}`);
     }), n * (st.bedW + gapX), st.bedH + 20);
     download(`site_1-${st.scale}_${st.t}mm_all_sheets.dxf`, doc, 'application/dxf');
+  };
+  // 건물만 STL: 바닥을 모두 0에 맞춰 대상지 배치 그대로 (프린트 후 각인된 자리에 붙이기)
+  if ($('dlBldStl')) $('dlBldStl').onclick = () => {
+    const grp = new THREE.Group(); addBuildings3d(grp, M, () => 0);
+    download(`buildings_1-${st.scale}_${M.bld.length}.stl`, stlFrom(grp, () => true), 'model/stl');
   };
   $('dlAsm').onclick = () => {
     let csv = '﻿순서,층,조각,판번호\n';
@@ -1477,6 +1736,20 @@ function render3dLaser(M) {
   const tmp = new THREE.Group();
   addBuildings3d(tmp, M, () => 0);
   [...tmp.children].forEach(m => { const k = M.layerOf(m.userData.b.e); m.position.y = st.t; layers[k].add(m); });
+  // 도로: 해당 층 윗면에 선으로 (각인되는 자리와 같음)
+  if (M.roads.length) {
+    const byLayer = {}, inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
+    for (const r of M.roads) for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], c = r[i]; if (!inMod(a) || !inMod(c)) continue;
+      const k = M.layerOf(M.elevAtMM((a[0] + c[0]) / 2, (a[1] + c[1]) / 2));
+      (byLayer[k] = byLayer[k] || []).push(a[0], st.t + .06, a[1], c[0], st.t + .06, c[1]);
+    }
+    const rm = new THREE.LineBasicMaterial({ color: 0x4a3a2c, transparent: true, opacity: .6 });
+    for (const k in byLayer) {
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3));
+      layers[k].add(new THREE.LineSegments(lg, rm));
+    }
+  }
   R.root.add(g);
   R.layers = layers; R.t = st.t;
   $('stackR').max = M.N; $('stackR').value = M.N; $('expR').value = 0; applyStack();
@@ -1547,6 +1820,22 @@ async function buildPrint(M) {
     let lo = Infinity; for (const [x, y] of b.pts) { const ii = clamp(Math.round(x / cell / step), 0, gx - 1), jj = clamp(Math.round(y / cell / step), 0, gy - 1); lo = Math.min(lo, hAt(ii, jj)); }
     return Math.min(lo, hAt(i, j));
   }, 1.5);
+  // 도로: 지형 위에 선으로 (미리보기용, STL에는 안 들어감)
+  if (M.roads.length) {
+    const pos = [], inMod = ([x, y]) => x >= 0 && y >= 0 && x <= M.mw && y <= M.mh;
+    const hAtMM = (x, y) => hAt(clamp(Math.round(x / cell / step), 0, gx - 1), clamp(Math.round(y / cell / step), 0, gy - 1)) + .25;
+    for (const r of M.roads) for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], c = r[i]; if (!inMod(a) || !inMod(c)) continue;
+      const n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / (cell * step))); // 지형 따라 잘게 나눔
+      for (let s = 0; s < n; s++) {
+        const p = [a[0] + (c[0] - a[0]) * s / n, a[1] + (c[1] - a[1]) * s / n], q = [a[0] + (c[0] - a[0]) * (s + 1) / n, a[1] + (c[1] - a[1]) * (s + 1) / n];
+        pos.push(p[0], hAtMM(...p), p[1], q[0], hAtMM(...q), q[1]);
+      }
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x6d5a48, transparent: true, opacity: .7 }));
+    lines.userData.road = true; g.add(lines);
+  }
   g.scale.setScalar(fit);
   g.position.set(-mw * fit / 2, 0, -mh * fit / 2);
   R.root.add(g);
@@ -1615,6 +1904,7 @@ $('introGo').onclick = closeIntro; $('introOpen').onclick = openIntro;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('intro').classList.contains('on')) closeIntro(); });
 $('introSkip').checked = store.get('smm_intro') === 'off';
 if (store.get('smm_intro') !== 'off') openIntro();
+updateFoot(); syncProxies();
 updateRect();
 </script>
 </body>
