@@ -59,7 +59,7 @@ nav>*{pointer-events:auto}
 .cap span{display:block;font-size:12px;color:var(--sub);margin-top:8px;line-height:1.6;max-height:0;opacity:0;overflow:hidden;transition:opacity .4s,max-height .4s}
 .cap.deck span{opacity:1;max-height:60px}
 .cap b.swap{opacity:0;transform:translateY(6px)}
-.hello{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);text-align:center;transition:opacity .4s;pointer-events:none;width:min(330px,56vw)}
+.hello{position:absolute;z-index:3;left:50%;top:53%;transform:translate(-50%,-50%);text-align:center;transition:opacity .4s;pointer-events:none;width:min(250px,44vw)}
 .hello h1{font-size:clamp(16px,1.45vw,20px);font-weight:300;letter-spacing:-.02em;margin:0;line-height:1.65;color:rgba(255,255,255,.55)}
 .hello h1 em{font-style:normal;color:#fff;font-weight:400}
 .hello p{font-family:var(--mono);text-transform:uppercase;letter-spacing:.18em;font-size:10px;color:var(--faint);margin:14px 0 0}
@@ -96,9 +96,31 @@ footer{position:relative;z-index:1;display:flex;justify-content:space-between;fl
 .rv.in{opacity:1;transform:none}
 @media (max-width:760px){.mid{display:none}.grid4{grid-template-columns:1fr 1fr}.vline{display:none}.counter{right:30px}nav{padding:18px 20px}section{padding:14vh 30px}.frame{inset:8px;border-radius:20px}}
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
+
+/* ══ 리퀴드 글래스 ══ */
+:root{--lg-blur:blur(22px) saturate(1.9) brightness(1.06);--lg-edge:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 20px rgba(255,255,255,.14)}
+nav{inset:22px 22px auto;width:auto;padding:10px 12px 10px 18px;border-radius:999px;background:radial-gradient(130% 80% at 15% -20%,rgba(255,255,255,.5),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.3),rgba(255,255,255,.08));-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur);border:1px solid rgba(255,255,255,.5);box-shadow:var(--lg-edge),0 18px 40px -24px rgba(14,38,54,.55);pointer-events:auto;left:50%;right:auto;transform:translateX(-50%);width:min(980px,calc(100% - 60px))}
+.open,.formats span,.cta,.hello{position:relative}
+.open,.formats span{background:radial-gradient(circle at var(--mx,30%) var(--my,0%),rgba(255,255,255,.55),rgba(255,255,255,0) 55%),linear-gradient(160deg,rgba(255,255,255,.32),rgba(255,255,255,.08))!important;-webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6);border:1px solid rgba(255,255,255,.6)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 18px -12px rgba(14,38,54,.5)}
+.cta{background:radial-gradient(circle at var(--mx,30%) var(--my,0%),#fff,rgba(255,255,255,.7) 60%),linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.6))!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.4),0 20px 40px -18px rgba(14,38,54,.6)!important}
+/* 원 가운데 문구: 유리 렌즈 */
+.lens{position:absolute;left:0;top:0;z-index:1;border-radius:50%;pointer-events:none;-webkit-backdrop-filter:blur(10px) saturate(1.5) brightness(1.08);backdrop-filter:blur(10px) saturate(1.5) brightness(1.08);background:radial-gradient(120% 80% at 30% 0%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),radial-gradient(circle,rgba(255,255,255,.08),rgba(255,255,255,.02) 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -2px 6px rgba(255,255,255,.25),inset 0 0 40px rgba(255,255,255,.18),0 30px 60px -30px rgba(14,38,54,.45);will-change:transform,opacity}
+.grid4 div{background:radial-gradient(130% 70% at 15% -10%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.06));-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur);border:1px solid rgba(255,255,255,.4)!important;border-radius:18px;padding:22px!important;margin:18px 12px 0 0;box-shadow:var(--lg-edge),0 18px 36px -26px rgba(14,38,54,.5)}
+.grid4{border-top:0}
+.card::after{box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.45),inset 0 -20px 30px -20px rgba(255,255,255,.25)}
+.cap b,.cap small{text-shadow:0 1px 10px rgba(14,38,54,.2)}
+
+/* 리퀴드 글래스 렌즈 (메뉴) */
+.lg-bar{position:relative}.lg-bar>a{position:relative;z-index:1;padding:7px 12px;border-radius:999px}
+.mid{gap:4px!important}
+.lg-lens{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;transform-origin:50% 50%;will-change:transform,width;transition:opacity .2s;
+  background:radial-gradient(130% 100% at 30% -10%,rgba(255,255,255,calc(.95 - var(--lift,0)*.55)),rgba(255,255,255,calc(.62 - var(--lift,0)*.4)) 48%,rgba(255,255,255,calc(.42 - var(--lift,0)*.3)));
+  -webkit-backdrop-filter:blur(2px) saturate(1.9) brightness(1.1);backdrop-filter:blur(2px) saturate(1.9) brightness(1.1);
+  backdrop-filter:url(#lgRefract) blur(1px) saturate(1.9) brightness(1.12);
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div class="glow"></div><div class="frame"></div>
 <nav>
   <a class="mark" href="#">
@@ -113,7 +135,7 @@ footer{position:relative;z-index:1;display:flex;justify-content:space-between;fl
 <div class="scroller" id="top">
   <div class="stage" id="stage">
     <div class="hello" id="hello"><h1>지도에서 고른 땅을, <em>손에 잡히는 모형</em>으로.</h1><p>레이저 적층 · 3D 프린트 · Rhino 사이트 데이터</p></div>
-    <div class="ring" id="ring"><i></i><i></i><i></i><i></i><span>Laser</span><span>Print</span><span>Data</span><span>Make</span></div><div class="knob" id="knob"></div>
+    <div class="ring" id="ring"><i></i><i></i><i></i><i></i><span>Laser</span><span>Print</span><span>Data</span><span>Make</span></div><div class="knob" id="knob"></div><div class="lens" id="lens"></div>
     <div class="cards" id="cards"></div>
     <div class="cap" id="cap"><small>대지를 이해하는 방식을 바꿔요</small><b id="capT">Site Model Maker</b><span id="capD"></span></div>
     <div class="hint"><i></i>스크롤해 보세요</div>
@@ -171,7 +193,11 @@ const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
 const mix = (A, B, t) => { const o = {}; for (const k in A) o[k] = lerp(A[k], B[k], t); return o; };
 const scroller = document.getElementById('top'), cap = document.getElementById('cap'), capT = document.getElementById('capT'), capD = document.getElementById('capD');
 let mx = 0, my = 0, tmx = 0, tmy = 0, intro = 0, lastCat = '', P = 0;
-addEventListener('pointermove', e => { tmx = e.clientX / innerWidth - .5; tmy = e.clientY / innerHeight - .5; }, { passive: true });
+addEventListener('pointermove', e => {
+  tmx = e.clientX / innerWidth - .5; tmy = e.clientY / innerHeight - .5;
+  const el = e.target.closest && e.target.closest('.open,.cta,.formats span'); // 유리 반사광이 커서를 따라감
+  if (el) { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%'); el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%'); }
+}, { passive: true });
 
 function frame(t) {
   const vw = innerWidth, vh = innerHeight, m = Math.min(vw, vh);
@@ -207,6 +233,10 @@ function frame(t) {
     const kth = Math.PI + Math.sin(t / 1600) * .08;
     knob.style.transform = `translate(${(cx + Rr * Math.cos(kth)).toFixed(1)}px,${(cy + Rr * Math.sin(kth)).toFixed(1)}px)`;
     knob.style.opacity = (ro * (1 - pA * .7)).toFixed(3);
+    const lens = document.getElementById('lens'), Lr = Rr * .62;
+    lens.style.width = lens.style.height = (2 * Lr).toFixed(1) + 'px';
+    lens.style.transform = `translate(${(cx - Lr).toFixed(1)}px,${(cy - Lr).toFixed(1)}px)`;
+    lens.style.opacity = (ro * (1 - pA)).toFixed(3);
   }
   els.forEach((el, i) => {
     const phi = spin + i / N * Math.PI * 2 - Math.PI / 2;
@@ -251,6 +281,72 @@ addEventListener('scroll', () => {
   let on = 'nTop'; for (const k in navs) if (navs[k].getBoundingClientRect().top < innerHeight * .5) on = k;
   for (const k in navs) document.getElementById(k).classList.toggle('on', k === on);
 }, { passive: true });
+/* ── 리퀴드 글래스 렌즈 (21st.dev "Liquid Glass Tab Bar"(MIT) 설명을 참고해 순수 JS로 다시 만듦) ──
+   스프링으로 미끄러지는 유리 렌즈 · 속도에 따라 늘어나고 눌림 · 끌어서 고르기(끝에서는 고무줄처럼) · SVG 굴절 */
+function liquidLens(bar, btnSel, onPick, axis = 'x') {
+  const lens = document.createElement('span'); lens.className = 'lg-lens'; bar.prepend(lens);
+  bar.classList.add('lg-bar');
+  const X = axis === 'x';
+  let p = 0, s = 0, vp = 0, vs = 0, tp = 0, ts = 0, drag = null, raf = 0, lift = 0, tlift = 0, ready = false;
+  const btns = () => [...bar.querySelectorAll(btnSel)].filter(b => b.offsetParent);
+  const measure = b => { const r = b.getBoundingClientRect(), R = bar.getBoundingClientRect(); return X ? [r.left - R.left, r.width, r.top - R.top, r.height] : [r.top - R.top, r.height, r.left - R.left, r.width]; };
+  let cross = [0, 0];
+  const paint = () => {
+    const st = Math.min(.32, Math.abs(vp) / 55), L = 1 + lift * .12;
+    const sx = X ? (1 + st) * L : (1 - st * .5) * L, sy = X ? (1 - st * .5) * L : (1 + st) * L;
+    lens.style.width = (X ? s : cross[1]) + 'px'; lens.style.height = (X ? cross[1] : s) + 'px';
+    lens.style.transform = `translate(${X ? p : cross[0]}px,${X ? cross[0] : p}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    lens.style.setProperty('--lift', lift.toFixed(3));
+  };
+  const tick = () => {
+    if (!drag) { vp = vp * .74 + (tp - p) * .17; vs = vs * .74 + (ts - s) * .17; p += vp; s += vs; }
+    lift += (tlift - lift) * .2;
+    paint();
+    const moving = drag || Math.abs(vp) > .04 || Math.abs(tp - p) > .25 || Math.abs(ts - s) > .25 || Math.abs(tlift - lift) > .01;
+    raf = moving ? requestAnimationFrame(tick) : 0;
+    if (!moving) { p = tp; s = ts; vp = 0; paint(); }
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  function moveTo(b, instant) {
+    if (!b) { lens.style.opacity = 0; return; }
+    lens.style.opacity = 1;
+    const m = measure(b); [tp, ts] = m; cross = [m[2], m[3]];
+    if (instant || !ready) { p = tp; s = ts; vp = 0; ready = true; paint(); return; }
+    kick();
+  }
+  // 끌어서 고르기
+  bar.addEventListener('pointerdown', e => {
+    const b = e.target.closest(btnSel); if (!b || e.button) return;
+    drag = { start: X ? e.clientX : e.clientY, p0: p, moved: false, b }; tlift = 1; kick();
+  });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const d = (X ? e.clientX : e.clientY) - drag.start; if (Math.abs(d) > 5) drag.moved = true;
+    if (!drag.moved) return;
+    const R = bar.getBoundingClientRect(), max = (X ? R.width : R.height) - s;
+    let np = drag.p0 + d;
+    if (np < 0) np = -Math.pow(-np, .62); if (np > max) np = max + Math.pow(np - max, .62); // 고무줄
+    vp = np - p; p = np;
+  });
+  addEventListener('pointerup', () => {
+    if (!drag) return; tlift = 0;
+    if (drag.moved) {
+      const c = p + s / 2; let best = null, bd = 1e9;
+      btns().forEach(b => { const [l, w] = measure(b); const dd = Math.abs(l + w / 2 - c); if (dd < bd) { bd = dd; best = b; } });
+      if (best) onPick(best);
+      bar.dataset.lgDragged = '1'; setTimeout(() => delete bar.dataset.lgDragged, 0);
+    }
+    drag = null; kick();
+  });
+  // 끌고 난 직후 원래 버튼의 클릭이 또 눌리지 않게
+  bar.addEventListener('click', e => { if (bar.dataset.lgDragged) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // 켜진 버튼이 바뀌면 렌즈가 따라감
+  new MutationObserver(() => { const on = bar.querySelector(btnSel + '.on'); moveTo(on); }).observe(bar, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  addEventListener('resize', () => { const on = bar.querySelector(btnSel + '.on'); if (on) moveTo(on, true); });
+  return { moveTo };
+}
+const navLens = liquidLens(document.querySelector('.mid'), 'a', a => a.click());
+requestAnimationFrame(() => navLens.moveTo(document.querySelector('.mid a.on'), true));
 </script>
 </body>
 </html>
