@@ -486,6 +486,45 @@ input:focus,select:focus{box-shadow:inset 0 1px 2px rgba(14,38,54,.1),0 0 0 3px 
 .seg2 .lg-lens{border-radius:9px}
 .drawbar.lg-bar .lg-lens{border-radius:11px;background:radial-gradient(130% 100% at 30% -10%,rgba(60,90,106,.95),rgba(28,45,54,.92) 55%);box-shadow:inset 0 1px 1px rgba(255,255,255,.4),inset 0 -1px 1px rgba(0,0,0,.25),0 10px 20px -8px rgba(14,38,54,.7)}
 .drawbar.lg-bar button.on{background:transparent!important;box-shadow:none!important;color:#fff}
+
+/* ══ v1.0 레이아웃: 지도·3D가 창 전체에 깔리고 그 위에 유리 섬들이 떠 있음 ══ */
+.float.lg-bar,.drawbar.lg-bar{position:absolute}  /* 렌즈 때문에 풀렸던 위치 고정 (지도 가림 오류 수정) */
+:root{--side:356px;--gap:16px;--topbar:72px}
+body{overflow:hidden}
+header{position:fixed;top:12px;left:12px;right:12px;height:var(--topbar);z-index:700;background:transparent!important;border:0!important;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0 18px;pointer-events:none}
+header>*{pointer-events:auto}
+main{position:fixed;inset:12px;height:auto!important;border-radius:24px;overflow:hidden}
+section#views{position:absolute;inset:0}
+/* 왼쪽 유리 섬 */
+aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--topbar) + 4px);bottom:var(--gap);width:var(--side);min-width:0;border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,.6)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 30px 60px -30px rgba(14,38,54,.55)!important}
+/* 위쪽: 로고 · 단계 · 버튼도 각각 떠 있는 유리 알약 */
+.brand,.hdr-right{min-width:0}
+.brand{padding:7px 16px 7px 7px;border-radius:999px;background:radial-gradient(130% 80% at 15% -20%,rgba(255,255,255,.45),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.32),rgba(255,255,255,.1));-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 26px -16px rgba(14,38,54,.5)}
+.brand h1{color:var(--ink)!important;font-size:14px}
+.brand small{color:var(--sub)!important}
+.hdr-right{gap:6px}
+.hdr-right .hbtn{color:var(--ink)!important}
+.ver{color:var(--sub)!important}
+.tabs button{color:var(--sub)!important}
+.tabs button.on{color:var(--ink)!important}
+.tabs button .n{background:rgba(24,38,46,.1)!important;color:var(--ink)!important}
+.tabs button.on .n{background:var(--deep)!important;color:#fff!important}
+/* 지도 · 3D 위의 도구들은 왼쪽 섬을 피해서 */
+.leaflet-top.leaflet-left{left:calc(var(--side) + var(--gap));top:calc(var(--topbar) + 4px)}
+.leaflet-top.leaflet-right{top:calc(var(--topbar) + 4px);right:4px}
+.drawbar{left:calc(var(--side) + var(--gap) * 2)!important;top:calc(var(--topbar) + 6px)!important}
+.leaflet-bottom.leaflet-right{bottom:30px;right:8px}
+.searchbar{left:calc(50% + var(--side) / 2)!important;top:calc(var(--topbar) + 6px)!important;width:min(460px,calc(100% - var(--side) - 220px))!important}
+.drawhint{left:calc(50% + var(--side) / 2)!important;top:calc(var(--topbar) + 66px)!important}
+.sitechip{left:calc(var(--side) + var(--gap) * 2)!important;bottom:var(--gap)!important}
+.ov3d{left:calc(var(--side) + var(--gap) * 2)!important;top:calc(var(--topbar) + 6px)!important}
+.tool3d{left:calc(50% + var(--side) / 2)!important;bottom:var(--gap)!important}
+.empty{padding-left:calc(var(--side) + var(--gap));padding-top:var(--topbar)}
+#sheets{padding:calc(var(--topbar) + 14px) 24px 30px calc(var(--side) + var(--gap) * 2)!important}
+.toolbar{top:calc(var(--topbar) * -1 - 14px)!important;margin:calc(var(--topbar) * -1 - 14px) -24px 16px calc((var(--side) + var(--gap) * 2) * -1)!important;padding:calc(var(--topbar) + 10px) 24px 12px calc(var(--side) + var(--gap) * 2)!important;border-radius:0}
+#busy{left:var(--side)}
+.leaflet-control-attribution{border-radius:8px 0 0 0}
+@media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 </style>
 </head>
 <body>
@@ -524,7 +563,7 @@ input:focus,select:focus{box-shadow:inset 0 1px 2px rgba(14,38,54,.1),0 0 0 3px 
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v0.9</span>
+    <span class="ver">v1.0</span>
   </div>
 </header>
 
@@ -1070,8 +1109,9 @@ let liveT = null;
 });
 
 /* ---------------- 지도 ---------------- */
-const map = L.map('map', { zoomControl: true }).setView([37.5512, 126.9882], 15);
+const map = L.map('map', { zoomControl: false }).setView([37.5512, 126.9882], 15);
 // 배경지도: 기본은 키 없는 OpenStreetMap, 브이월드 키가 있으면 브이월드 지도·위성도 선택 가능
+L.control.zoom({ position: 'bottomright' }).addTo(map);
 const baseOSM = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', className: 'tiles-soft'
 }).addTo(map);
