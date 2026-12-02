@@ -2,7 +2,8 @@
 
 지도에서 대상지를 고르면 **실물 모형 제작 파일**을 만들어 주는 웹 앱이에요. (Claude AI 수업 프로젝트 · 프로토타입)
 
-**바로 쓰기 → https://paik1434-cpu.github.io/site-model-maker/**
+**소개 페이지 → https://paik1434-cpu.github.io/site-model-maker/**  
+**앱 바로 열기 → https://paik1434-cpu.github.io/site-model-maker/app.html**
 
 ## 할 수 있는 것
 - **레이저 적층 모형**: MDF·보드를 등고선대로 자르는 SVG / DXF 파일
