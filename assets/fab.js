@@ -2997,13 +2997,13 @@ addRoads3d = (function () {
       decals.forEach(m => { grp.remove(m); m.geometry.dispose(); });
       const ref = (li % 250) + 1;
       const top = new Float32Array(P.length), bot = new Float32Array(P.length);
-      for (let i = 0; i < P.length; i += 3) { top[i] = P[i]; top[i + 1] = t + .001; top[i + 2] = P[i + 2]; bot[i] = P[i]; bot[i + 1] = t - depth; bot[i + 2] = P[i + 2]; }
+      for (let i = 0; i < P.length; i += 3) { top[i] = P[i]; top[i + 1] = t; top[i + 2] = P[i + 2]; bot[i] = P[i]; bot[i + 1] = t - depth; bot[i + 2] = P[i + 2]; }
       // 벽: 도로 양옆 선만 (층 경계·다른 도로와 겹친 곳은 빼기)
       const wl = [], wd = [], ln = [], sun = [-.6, -.45], sides = floorM.userData.sides || [], lw = Math.min(.6, Math.max(.4, (M.roads[0] && M.roads[0].w || 6) * .06));
       const segs = []; for (const r of M.roads) for (let i = 1; i < r.length; i++) segs.push([r[i - 1], r[i], Math.max(.6, r.w) / 2]);
       const HC = 15, hash = new Map(); segs.forEach((sg, n) => { const [a, b] = sg; for (let i = Math.floor(Math.min(a[0], b[0]) / HC) - 1; i <= Math.floor(Math.max(a[0], b[0]) / HC) + 1; i++) for (let j = Math.floor(Math.min(a[1], b[1]) / HC) - 1; j <= Math.floor(Math.max(a[1], b[1]) / HC) + 1; j++) { const kk = i + ',' + j; (hash.get(kk) || hash.set(kk, []).get(kk)).push(n); } });
       const inRoad = (x, y) => { for (const n of hash.get(Math.floor(x / HC) + ',' + Math.floor(y / HC)) || []) { const [a, b, h] = segs[n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); if (Math.hypot(x - a[0] - tt * dx, y - a[1] - tt * dy) < h - .02) return true; } return false; };
-      for (const [A, B, nx, nz] of sides) {
+      for (const [A, B, nx, nz, hw] of sides) {
         const [ax, az] = A, [bx, bz] = B, dx = bx - ax, dz = bz - az; if (Math.hypot(dx, dz) < 1e-4) continue;
         const mx = (ax + bx) / 2 - nx * .08, mz = (az + bz) / 2 - nz * .08; if (inRoad(mx, mz)) continue; // 바깥쪽 바로 옆이 또 도로면 벽 없음
         const y1 = t + .001, y0 = t - depth, h = y1 - y0, fx = dz * h, fz = -dx * h;
@@ -3011,19 +3011,26 @@ addRoads3d = (function () {
         if (fx * nx + fz * nz < 0) v = [ax, y1, az, bx, y0, bz, bx, y1, bz, ax, y1, az, ax, y0, az, bx, y0, bz];
         ((nx * sun[0] + nz * sun[1]) < 0 ? wl : wd).push(...v);
         // 도로 가장자리 선 (레이저 각인처럼 진한 선, 판 윗면에)
-        const yl = t + .002, ox = -nx * lw, oz = -nz * lw;
+        const lwi = Math.min(1.4, Math.max(lw, (hw || 3) * .12)), yl = t, ox = -nx * lwi, oz = -nz * lwi;
         ln.push(ax, yl, az, bx, yl, bz, bx + ox, yl, bz + oz, ax, yl, az, bx + ox, yl, bz + oz, ax + ox, yl, az + oz);
       }
       const stencil = (m, write) => Object.assign(m, write
         ? { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp }
         : { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, depthFunc: THREE.AlwaysDepth, depthWrite: false });
-      const mesh = (arr, mat, order) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); mat.transparent = true; mat.opacity = 1; const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.terrain = true; m.userData.road = true; m.userData.groove = true; grp.add(m); return m; };
-      const mask = stencil(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), true);
-      mesh(top, mask, 10);
+      const mesh = (arr, mat, order) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); mat.transparent = true; mat.opacity = 1; const m = new THREE.Mesh(g, mat); m.renderOrder = 10 + li * .01 + (order - 10) * .002; m.userData.terrain = true; m.userData.road = true; m.userData.groove = true; grp.add(m); return m; };
+      // 창(스텐실)은 '이 층 윗면이 실제로 보이는 곳'에만: (1) 윗면보다 살짝 뒤에서 깊이>= 통과하면 표시,
+      // (2) 살짝 앞에서도 무언가에 가려지면(건물·윗층) 지움. 그래서 층 가장자리 밖 허공이나 건물 위로 안 삐져나가요.
+      const sm = o => Object.assign(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true }), o);
+      const KS = { stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp };
+      const onTop = (arr, r, order) => {
+        mesh(arr, sm(Object.assign({ polygonOffsetFactor: 2, polygonOffsetUnits: 6, depthFunc: THREE.GreaterEqualDepth, stencilRef: r, stencilZPass: THREE.ReplaceStencilOp }, KS)), order);
+        mesh(arr, sm(Object.assign({ polygonOffsetFactor: -2, polygonOffsetUnits: -6, depthFunc: THREE.GreaterDepth, stencilRef: 0, stencilZPass: THREE.ZeroStencilOp }, KS)), order + .1);
+      };
+      onTop(top, ref, 10);
       mesh(bot, stencil(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: base.clone().multiplyScalar(f) }), false), 11);
       if (wd.length) mesh(wd, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.5) }), false), 12);
       if (wl.length) mesh(wl, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.86) }), false), 12);
-      if (ln.length) { const lm = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(S.look && S.look.road === 'light' ? .45 : .26), side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); mesh(ln, lm, 13); }
+      if (ln.length) { onTop(ln, 255, 13); mesh(ln, Object.assign(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(S.look && S.look.road === 'light' ? .45 : .26), side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.AlwaysDepth }), { stencilWrite: true, stencilRef: 255, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ZeroStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp }), 13.2); }
     }
   };
 })();
