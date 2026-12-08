@@ -173,18 +173,27 @@ function xfItem(e) {
   const { bx, by, bw, bh } = e.it, r = e.r || 0;
   return p => { const q = rotPt(r, p[0] - bx, p[1] - by, bw, bh); return [q[0] + e.X, q[1] + e.Y]; };
 }
-async function nestPieces(items, W, H, margin, gap, onProg) {
-  const c = clamp(Math.max(W, H) / 380, .8, 3), gen = FAB_GEN;
+/* 판 배치 v2 (빠르게 + 판 적게)
+   - 같은 모양(매스 판 복사본)은 래스터 마스크를 한 번만 만들고 다시 씀
+   - 같은 모양을 다시 찾을 땐 지난번에 찾은 줄부터 (그 앞은 이미 막혀 있어서 결과는 같고 훨씬 빠름)
+   - 남은 칸 수가 조각보다 적은 판은 바로 건너뜀
+   - 시간 기준으로만 화면에 양보 (조각마다 양보하던 지연 제거)
+   - nestBest: 여러 정렬 순서(넓이·긴 변·높이·둘레)로 배치해 보고 판이 가장 적은 결과를 고름 */
+async function nestPieces(items, W, H, margin, gap, onProg, opt = {}) {
+  const c = clamp(Math.max(W, H) / (opt.fine || 420), .6, 3), gen = FAB_GEN;
   const Gw = Math.floor(W / c), Gh = Math.floor(H / c), mg = Math.ceil(margin / c), dg = Math.max(1, Math.ceil(gap / c));
-  const sheets = [];
-  const rfRow = (sh, y) => { const o = y * Gw; let run = 0; for (let x = Gw - 1; x >= 0; x--) { run = sh.occ[o + x] ? 0 : run + 1; sh.rf[o + x] = run; } };
+  const sheets = [], cache = opt.cache || new Map();
+  // rowMax = 그 줄에서 가장 긴 빈칸 길이 → 조각의 가장 긴 줄보다 짧은 줄은 X를 훑지 않고 건너뜀
+  const rfRow = (sh, y) => { const o = y * Gw; let run = 0, mx = 0; for (let x = Gw - 1; x >= 0; x--) { run = sh.occ[o + x] ? 0 : run + 1; sh.rf[o + x] = run; if (run > mx) mx = run; } sh.rowMax[y] = mx; };
   const newSheet = () => {
-    const sh = { items: [], occ: new Uint8Array(Gw * Gh), rf: new Int32Array(Gw * Gh), area: 0 };
+    const sh = { items: [], occ: new Uint8Array(Gw * Gh), rf: new Int32Array(Gw * Gh), rowMax: new Int32Array(Gh), area: 0, free: (Gw - 2 * mg) * (Gh - 2 * mg), last: new Map() };
     for (let y = 0; y < Gh; y++) for (let x = 0; x < Gw; x++) if (x < mg || y < mg || x >= Gw - mg || y >= Gh - mg) sh.occ[y * Gw + x] = 1;
     for (let y = 0; y < Gh; y++) rfRow(sh, y);
     sheets.push(sh); return sh;
   };
   const masksOf = it => {
+    const ck = it.shapeKey ? it.shapeKey + '|' + it.bw.toFixed(2) + '|' + it.bh.toFixed(2) + '|' + c : null;
+    if (ck && cache.has(ck)) return cache.get(ck);
     const out = [];
     for (const r of [0, 1, 2, 3]) {
       const rw = r % 2 ? it.bh : it.bw, rh = r % 2 ? it.bw : it.bh;
@@ -192,15 +201,21 @@ async function nestPieces(items, W, H, margin, gap, onProg) {
       if (w > Gw - 2 * mg || h > Gh - 2 * mg) continue;
       const polys = it.polys.map(p => p.map(ring => ring.map(([x, y]) => rotPt(r, x - it.bx, y - it.by, it.bw, it.bh))));
       const m = rasterPolys(polys, c, w, h, true);
+      let cells = 0; for (let k = 0; k < m.length; k++) cells += m[k];
       const dm = dilate(m, w, h, dg);
-      out.push({ r, w, h, runs: maskRuns(m, w, h), druns: maskRuns(dm, w + 2 * dg, h + 2 * dg) });
+      const runs = maskRuns(m, w, h), need = new Int32Array(h);
+      runs.forEach((rr, y) => { let mx = 0; for (let k = 0; k < rr.length; k += 2) mx = Math.max(mx, rr[k + 1] - rr[k]); need[y] = mx; });
+      out.push({ r, w, h, cells, runs, need, druns: maskRuns(dm, w + 2 * dg, h + 2 * dg) });
     }
+    // 정사각형·대칭에 가까운 모양은 180°가 0°와 거의 같아서 빼도 됨 (속도)
+    if (ck) cache.set(ck, out);
     return out;
   };
-  const find = (sh, mk, limit) => {
-    const { w, h, runs } = mk, rf = sh.rf;
-    for (let Y = 0; Y + h <= Gh; Y++) {
+  const find = (sh, mk, limit, y0) => {
+    const { w, h, runs, need } = mk, rf = sh.rf, rm = sh.rowMax;
+    rows: for (let Y = y0; Y + h <= Gh; Y++) {
       if (Y * Gw >= limit) return null;
+      for (let r = 0; r < h; r++) if (rm[Y + r] < need[r]) continue rows;
       let X = 0;
       scan: while (X + w <= Gw) {
         for (let r = 0; r < h; r++) {
@@ -216,7 +231,7 @@ async function nestPieces(items, W, H, margin, gap, onProg) {
     return null;
   };
   const put = (sh, it, mk, X, Y) => {
-    const { druns, h } = mk;
+    const { druns } = mk;
     for (let r = 0; r < druns.length; r++) {
       const y = Y + r - dg; if (y < 0 || y >= Gh) continue;
       const rr = druns[r];
@@ -224,13 +239,26 @@ async function nestPieces(items, W, H, margin, gap, onProg) {
       rfRow(sh, y);
     }
     sh.items.push({ it, X: X * c, Y: Y * c, r: mk.r });
-    sh.area += pieceArea(it);
+    sh.area += pieceArea(it); sh.free -= mk.cells;
   };
-  const order = items.slice().sort((a, b) => b.bw * b.bh - a.bw * a.bh);
+  const tryOn = (sh, it, mks) => {
+    let best = null;
+    for (const mk of mks) {
+      if (mk.cells > sh.free) continue;
+      const lk = it.shapeKey ? it.shapeKey + '|' + mk.r : null, y0 = lk ? (sh.last.get(lk) || 0) : 0;
+      const lim = best ? best.score : Infinity, p = find(sh, mk, lim, y0);
+      // 이 줄 앞은 다음 복사본도 안 들어감 (끝까지 못 본 경우엔 본 데까지만)
+      if (lk) sh.last.set(lk, p ? p.Y : (lim === Infinity ? Gh : Math.max(y0, Math.floor(lim / Gw))));
+      if (p && (!best || p.score < best.score)) best = Object.assign(p, { mk });
+    }
+    return best;
+  };
+  const order = opt.order ? items.slice().sort(opt.order) : items.slice().sort((a, b) => b.bw * b.bh - a.bw * a.bh);
   const startOf = {};
+  let tY = performance.now();
   for (let n = 0; n < order.length; n++) {
     const it = order[n];
-    if (n % 4 === 3) { onProg && onProg(n / order.length); await yieldUI(); if (gen !== FAB_GEN) throw new Error('cancel'); }
+    if (performance.now() - tY > 40) { onProg && onProg(n / order.length); await yieldUI(); tY = performance.now(); if (gen !== FAB_GEN) throw new Error('cancel'); }
     const mks = masksOf(it);
     if (!mks.length) { // 작업판보다 큰 조각: 따로 한 장
       it.oversize = true; const sh = newSheet(); sh.items.push({ it, X: margin, Y: margin, r: 0 }); sh.area += pieceArea(it); sh.full = true; continue;
@@ -238,21 +266,36 @@ async function nestPieces(items, W, H, margin, gap, onProg) {
     let done = false;
     for (let si = startOf[it.shapeKey] || 0; si < sheets.length && !done; si++) {
       const sh = sheets[si]; if (sh.full) continue;
-      let best = null;
-      for (const mk of mks) { const p = find(sh, mk, best ? best.score : Infinity); if (p && (!best || p.score < best.score)) best = Object.assign(p, { mk }); }
+      const best = tryOn(sh, it, mks);
       if (best) { put(sh, it, best.mk, best.X, best.Y); if (it.shapeKey) startOf[it.shapeKey] = si; done = true; }
     }
     if (!done) {
-      const sh = newSheet(); let best = null;
-      for (const mk of mks) { const p = find(sh, mk, best ? best.score : Infinity); if (p && (!best || p.score < best.score)) best = Object.assign(p, { mk }); }
+      const sh = newSheet(), best = tryOn(sh, it, mks);
       if (best) put(sh, it, best.mk, best.X, best.Y);
       else { sh.items.push({ it, X: margin, Y: margin, r: 0 }); it.oversize = true; }
       if (it.shapeKey) startOf[it.shapeKey] = sheets.length - 1;
     }
   }
   onProg && onProg(1);
-  for (const sh of sheets) { sh.use = sh.area / (W * H); delete sh.occ; delete sh.rf; }
+  for (const sh of sheets) { sh.use = sh.area / (W * H); delete sh.occ; delete sh.rf; delete sh.last; delete sh.rowMax; }
   return sheets;
+}
+// 여러 순서로 배치해 보고 판이 가장 적은(같으면 마지막 판이 가장 빈) 결과
+const NEST_ORDERS = [
+  (a, b) => b.bw * b.bh - a.bw * a.bh,
+  (a, b) => Math.max(b.bw, b.bh) - Math.max(a.bw, a.bh),
+  (a, b) => Math.min(b.bw, b.bh) - Math.min(a.bw, a.bh),
+  (a, b) => (b.bw + b.bh) - (a.bw + a.bh) || b.bw * b.bh - a.bw * a.bh,
+];
+async function nestBest(items, W, H, margin, gap, onProg, tries) {
+  const n = tries || (items.length > 600 ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
+  let best = null;
+  for (let k = 0; k < n; k++) {
+    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache });
+    const score = sh.length * 10 + (sh.length ? sh.at(-1).use : 0);
+    if (!best || score < best.score) best = { sh, score, k };
+  }
+  return best.sh;
 }
 function pieceArea(it) { let a = 0; for (const p of it.polys) p.forEach((r, i) => { a += (i ? -1 : 1) * ringArea(r); }); return Math.max(0, a); }
 
@@ -305,7 +348,7 @@ async function massTemplates(M, MASS) {
     }
   }
   if (!items.length) return null;
-  const sheets = await nestPieces(items, 297, 210, 10, 4);
+  const sheets = await nestPieces(items, 297, 210, 10, 4, null, { fine: 300 });
   return { sheets, list, W: 297, H: 210 };
 }
 function templateSVG(t, i, MASS, st) {
@@ -423,12 +466,13 @@ function renderSheets(M) {
     <div class="sheetgrid tpl">${M.templates.sheets.map((s, i) => `<div class="sheet"><div class="head"><b>도안 ${i + 1}</b><span><button data-tpl="${i}">SVG</button></span></div>${templateSVG(M.templates, i, MS, st)}</div>`).join('')}</div>`;
 
   // 쌓는 순서
-  const where = new Map(); laser.sheets.forEach((s, i) => s.items.forEach(x => where.set(x.it, i + 1)));
+  const where = new Map(), whereAll = new Map();
+  laser.sheets.forEach((s, i) => s.items.forEach(x => { const p = x.it.parent || x.it; where.set(x.it, i + 1); if (!where.has(p)) where.set(p, i + 1); if (!whereAll.has(p)) whereAll.set(p, new Set()); whereAll.get(p).add(i + 1); }));
   html += `<div class="howto"><div class="order"><h4 class="sub">쌓는 순서 <small>판에 새긴 숫자대로 1번(바닥판)부터</small></h4><table class="asm"><tr><th>순서</th><th>조각</th><th>판</th><th>올라가는 매스</th></tr>`;
   for (let k = 0; k <= N; k++) {
     const ps = laser.pieces.filter(p => p.layer === k); if (!ps.length) continue;
     const bs = M.bld.filter(b => b.k === k);
-    html += `<tr><td><span class="ord">${k + 1}</span></td><td>${ps.length}개${ps.some(p => p.tile) ? ` <small>(${[...new Set(ps.map(p => p.tile))].join(' ')})</small>` : ''}${ps.some(p => p.noLabel) ? ' <small>번호 없는 작은 조각 포함</small>' : ''}</td><td>${[...new Set(ps.map(p => where.get(p)))].map(n => n <= tS.length ? n : '').join(', ')}</td><td>${bs.length ? bs.slice(0, 8).map(b => 'B' + b.n).join(' ') + (bs.length > 8 ? ` 외 ${bs.length - 8}` : '') : ''}</td></tr>`;
+    html += `<tr><td><span class="ord">${k + 1}</span></td><td>${ps.length}개${ps.some(p => p.split) ? ' <small>(네 쪽으로 나눔)</small>' : ''}${ps.some(p => p.tile) ? ` <small>(${[...new Set(ps.map(p => p.tile))].join(' ')})</small>` : ''}${ps.some(p => p.noLabel) ? ' <small>번호 없는 작은 조각 포함</small>' : ''}</td><td>${[...new Set(ps.flatMap(p => [...(whereAll.get(p) || [])]))].sort((a, b) => a - b).filter(n => n <= tS.length).join(', ')}</td><td>${bs.length ? bs.slice(0, 8).map(b => 'B' + b.n).join(' ') + (bs.length > 8 ? ` 외 ${bs.length - 8}` : '') : ''}</td></tr>`;
   }
   html += `</table></div><div class="tips"><h4 class="sub">효율적으로 뽑는 순서</h4><ol>
     <li><b>판 번호 순서대로</b> 잘라요. 파일 안에서도 각인 → 번호 → 안쪽 구멍 → 바깥선 순서라서 조각이 중간에 빠지지 않아요.</li>
@@ -1144,10 +1188,13 @@ async function fabEnsure(M, visible) {
     const prog = visible ? (p, t) => setProgress(86 + 7 * p, t) : () => { };
     try {
       if (visible) { setProgress(86, '판에 조각 배치하는 중… (빈틈에 끼워 넣기)'); await yieldUI(); }
-      const sheets = await nestPieces(L.pieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .7, '판에 조각 배치하는 중…'));
+      // 속을 비운 테두리 조각은 네 쪽(ㄱ자)으로 나눠야 서로 끼워져서 판이 크게 줄어요
+      const nestItems = splitForNest(L.pieces, st);
+      L.splitN = nestItems.length - L.pieces.length;
+      const sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .7, '판을 적게 쓰는 배치 찾는 중…'));
       sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
       let msheets = [];
-      if (L.bldPieces.length) { msheets = await nestPieces(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…')); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…')); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
       const tpl = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
       if (gen !== FAB_GEN || S.model !== M) throw new Error('cancel');
       Object.assign(L, { sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, pending: false });
@@ -1351,4 +1398,87 @@ function addGone3d(M, layers, t) {
     const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), edge); grp.add(ln);
     layers[k].add(grp);
   }
+}
+
+/* =====================================================================
+   판 아끼기: 속을 비운 테두리(채움 32% 미만, 큰 조각)는 가운데 십자로 잘라 ㄱ자 4쪽으로
+   → 같은 크기 테두리끼리도 서로 맞물려 들어가서 판 수가 크게 줄어요
+   각 쪽에는 같은 순서 번호가 새겨지고, 아래 판의 위치선에 맞춰 이어 붙이면 돼요
+   ===================================================================== */
+function clipSeg(a, b, x0, y0, x1, y1) { // Liang-Barsky
+  let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+}
+function clipLines(lines, x0, y0, x1, y1) {
+  const out = [];
+  for (const l of lines || []) {
+    let cur = null;
+    for (let i = 1; i < l.length; i++) {
+      const s = clipSeg(l[i - 1], l[i], x0, y0, x1, y1);
+      if (!s) { cur = null; continue; }
+      if (cur && Math.hypot(cur.at(-1)[0] - s[0][0], cur.at(-1)[1] - s[0][1]) < 1e-6) cur.push(s[1]);
+      else { cur = [s[0], s[1]]; out.push(cur); }
+      if (s[1][0] !== l[i][0] || s[1][1] !== l[i][1]) cur = null;
+    }
+  }
+  return out;
+}
+function splitForNest(pieces, st) {
+  const lvl = +fabStore.get('smm_split', 1);
+  if (!st.hollow || !lvl || !window.polygonClipping) return pieces;
+  const SPLIT = lvl === 2 ? { max: 6, k: .25 } : { max: 4, k: .35 };
+  const out = [], big = Math.min(st.bedW, st.bedH) * .3;
+  for (const pc of pieces) {
+    const fill = pieceArea(pc) / Math.max(1, pc.bw * pc.bh);
+    if (fill > .32 || Math.max(pc.bw, pc.bh) < big) { out.push(pc); continue; }
+    // 칸 수: 조각이 클수록 더 잘게 (한 칸이 작업판 짧은 변의 절반 정도)
+    const n = Math.max(2, Math.min(SPLIT.max, Math.ceil(Math.max(pc.bw, pc.bh) / (Math.min(st.bedW, st.bedH) * SPLIT.k))));
+    const xs = d3.range(n + 1).map(i => pc.bx + pc.bw * i / n), ys = d3.range(n + 1).map(i => pc.by + pc.bh * i / n);
+    xs[0] -= 1; ys[0] -= 1; xs[n] += 1; ys[n] += 1;
+    const cells = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cells.push([xs[i], ys[j], xs[i + 1], ys[j + 1]]);
+    const subs = [];
+    try {
+      for (const [x0, y0, x1, y1] of cells) {
+        const res = polygonClipping.intersection(pc.polys, [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]);
+        for (const poly of res) {
+          const sub = Object.assign({}, pc, { polys: [poly], engrave: clipLines(pc.engrave, x0, y0, x1, y1), labels: [], noLabel: false, parent: pc });
+          if (pieceArea(sub) < 2) continue;
+          let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+          for (const [x, y] of poly[0]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+          Object.assign(sub, { bx: a, by: b, bw: c - a, bh: d - b });
+          placeLabelPoly(sub, pc.name, 2.4);
+          subs.push(sub);
+        }
+      }
+    } catch (e) { out.push(pc); continue; }
+    if (subs.length < 2) { out.push(pc); continue; }
+    pc.split = subs.length; out.push(...subs);
+  }
+  return out;
+}
+
+// 제작 파일 화면: 판 아끼기 강도 (다시 배치만 하면 돼서 빠름)
+{
+  const og = renderSheets;
+  renderSheets = function (M) {
+    og(M);
+    const L = M.laser, st = M.st, top = document.querySelector('#sheets .fabtop'); if (!top || !L) return;
+    const lvl = +fabStore.get('smm_split', 1), pc = L.pieces.length;
+    const box = document.createElement('div'); box.className = 'savebar';
+    box.innerHTML = st.hollow
+      ? `<b>판 아끼기</b><div class="seg-mini" role="radiogroup" aria-label="테두리 나누기">${[['0', '안 나눔'], ['1', '보통'], ['2', '최대']].map(([v, t]) => `<button data-split="${v}" class="${+v === lvl ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <span>${lvl ? `속을 비운 테두리를 잘게 나눠 서로 끼워 넣었어요 · 조각 ${pc}개 → ${pc + (L.splitN || 0)}개` : '테두리를 통째로 잘라요. 조각은 적지만 판을 많이 써요.'}</span>`
+      : `<b>판 아끼기 꺼짐</b><span>속 비우기를 켜면 판이 보통 절반 이하로 줄어요.</span><button class="btn pri" id="saveOn">판 아끼기 켜기</button>`;
+    top.parentNode.insertBefore(box, top);
+    box.querySelectorAll('[data-split]').forEach(b => b.onclick = () => {
+      fabStore.set('smm_split', b.dataset.split); L.pending = true; FAB_GEN++;
+      const bz = $('busy'); bz && bz.classList.add('on');
+      fabEnsure(M, true).catch(() => { }).finally(() => { bz && bz.classList.remove('on'); setProgress(100, '완성!'); });
+    });
+    const on = $('saveOn'); if (on) on.onclick = () => { $('hollow').checked = true; $('hollow').dispatchEvent(new Event('change')); if (S.data) rebuild(); };
+  };
 }
