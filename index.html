@@ -5,482 +5,113 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사이트 모형 메이커</title>
 <meta name="description" content="지도에서 대상지를 고르면 레이저커팅 판, 3D 프린트 STL, Rhino용 사이트 데이터까지 한 번에 만들어 주는 웹 도구.">
-<meta name="theme-color" content="#86a9bd">
+<meta name="theme-color" content="#6f9fc2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%231c2d36'/%3E%3Cg fill='none' stroke='%23fff' stroke-linecap='round' stroke-width='2'%3E%3Cpath d='M8.6 27.2 Q14 24.4 20 25.3 T31.4 27.2'/%3E%3Cpath d='M11.8 23 Q16.2 20.6 20.6 21.5 T28.4 23' opacity='.8'/%3E%3Cpath d='M14.8 18.9 Q18.2 17 21.2 17.7 T25.4 18.9' opacity='.6'/%3E%3C/g%3E%3Crect x='18.5' y='12.4' width='3.8' height='3.6' rx='.5' fill='%23fff'/%3E%3C/svg%3E">
 <meta property="og:title" content="사이트 모형 메이커">
 <meta property="og:description" content="지도에서 고른 땅을 손에 잡히는 모형으로">
 <meta property="og:image" content="assets/hero.jpg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
-<style>
-/* 무드: 하늘색 → 세이지 그라데이션 · 얇은 흰 선 · 작은 고정폭 대문자 라벨 · 흰 테두리 프레임 */
-:root{
-  --sky:#6f9fc2; --mist:#9db7c2; --sage:#c4c3a1; --frame:#f2f3f1;
-  --ink:#ffffff; --sub:rgba(255,255,255,.74); --faint:rgba(255,255,255,.52); --line:rgba(255,255,255,.32);
-  --deep:#20323d;
-  --mono:"IBM Plex Mono",ui-monospace,monospace;
-}
-*{box-sizing:border-box}
-html,body{margin:0;color:var(--ink);font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;font-weight:300;-webkit-font-smoothing:antialiased;word-break:keep-all}
-body{background:linear-gradient(180deg,var(--sky) 0%,var(--mist) 50%,var(--sage) 100%) fixed;background-color:var(--mist)}
-a{color:inherit;text-decoration:none}
-img{display:block}
-.frame{position:fixed;inset:14px;border-radius:30px;pointer-events:none;z-index:30;box-shadow:0 0 0 80px var(--frame),inset 0 0 0 1px rgba(255,255,255,.35)}
-.glow{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(60% 45% at 50% 38%,rgba(255,255,255,.22),transparent 70%),radial-gradient(40% 30% at 80% 85%,rgba(233,227,201,.35),transparent 70%)}
-
-nav{position:fixed;inset:14px 14px auto;z-index:40;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:22px 30px;pointer-events:none}
-nav>*{pointer-events:auto}
-.mark{display:flex;align-items:center;gap:9px;font-weight:500;font-size:12.5px;color:#fff}
-.mark svg{width:20px;height:20px}
-.mid{display:flex;gap:28px}
-.mid a{font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:10px;color:var(--faint);transition:color .25s}
-.mid a:hover,.mid a.on{color:#fff}
-.right{justify-self:end;display:flex;align-items:center;gap:10px}
-.open{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:10px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.55);color:#fff;background:rgba(255,255,255,.1);backdrop-filter:blur(8px);transition:background .2s,transform .15s}
-.open:hover{background:rgba(255,255,255,.22)}.open:active{transform:scale(.96)}
-.open i{width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
-.vline{position:fixed;right:44px;top:110px;bottom:110px;width:1px;background:var(--line);z-index:35}
-.vline b{position:absolute;left:0;top:0;width:1px;height:0;background:#fff}
-
-.scroller{height:560vh;position:relative;z-index:1}
-.stage{position:sticky;top:0;height:100vh;overflow:hidden;perspective:1600px;perspective-origin:50% 45%}
-.cards{position:absolute;inset:0;transform-style:preserve-3d}
-.ring{position:absolute;left:0;top:0;border-radius:50%;border:1px solid rgba(255,255,255,.6);pointer-events:none;will-change:transform,opacity}
-.ring i{position:absolute;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fff;opacity:.85}
-.ring span{position:absolute;font-family:var(--mono);text-transform:uppercase;letter-spacing:.18em;font-size:10px;color:rgba(255,255,255,.9);white-space:nowrap;transform:translate(-50%,-50%)}
-.knob{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px;border-radius:50%;background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.14),0 0 30px rgba(255,255,255,.6);pointer-events:none}
-.card{position:absolute;left:0;top:0;width:150px;height:200px;margin:-100px 0 0 -75px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.2);box-shadow:0 24px 50px -26px rgba(20,40,55,.55);will-change:transform,opacity;cursor:pointer;backface-visibility:hidden}
-.card img{width:100%;height:100%;object-fit:cover;pointer-events:none;transition:transform .6s cubic-bezier(.2,.8,.2,1);filter:saturate(.9)}
-.card:hover img{transform:scale(1.06)}
-.card::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
-.cap{position:absolute;left:50%;bottom:8vh;transform:translateX(-50%);text-align:center;pointer-events:none;width:min(560px,90vw)}
-.cap small{display:block;font-family:var(--mono);text-transform:uppercase;letter-spacing:.18em;font-size:10px;color:var(--faint);margin-bottom:8px}
-.cap b{display:block;font-size:15px;font-weight:400;letter-spacing:-.01em;transition:opacity .35s,transform .35s}
-.cap span{display:block;font-size:12px;color:var(--sub);margin-top:8px;line-height:1.6;max-height:0;opacity:0;overflow:hidden;transition:opacity .4s,max-height .4s}
-.cap.deck span{opacity:1;max-height:60px}
-.cap b.swap{opacity:0;transform:translateY(6px)}
-.hello{position:absolute;z-index:3;left:50%;top:53%;transform:translate(-50%,-50%);text-align:center;transition:opacity .4s;pointer-events:none;width:min(250px,44vw)}
-.hello h1{font-size:clamp(16px,1.45vw,20px);font-weight:300;letter-spacing:-.02em;margin:0;line-height:1.65;color:rgba(255,255,255,.55)}
-.hello h1 em{font-style:normal;color:#fff;font-weight:400}
-.hello p{font-family:var(--mono);text-transform:uppercase;letter-spacing:.18em;font-size:10px;color:var(--faint);margin:14px 0 0}
-.hint{position:absolute;left:44px;bottom:40px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:10px;color:var(--faint);display:flex;align-items:center;gap:10px}
-.hint i{width:14px;height:22px;border:1px solid var(--faint);border-radius:8px;position:relative}
-.hint i::after{content:"";position:absolute;left:50%;top:4px;width:2px;height:5px;margin-left:-1px;background:#fff;border-radius:2px;animation:wheel 1.6s ease-in-out infinite}
-@keyframes wheel{50%{transform:translateY(6px);opacity:.3}}
-.counter{position:absolute;right:64px;bottom:40px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--faint);font-variant-numeric:tabular-nums}
-.counter b{color:#fff;font-weight:400}
-
-section{position:relative;z-index:1;padding:18vh 60px;max-width:1280px;margin:0 auto}
-.label{font-family:var(--mono);text-transform:uppercase;letter-spacing:.18em;font-size:10px;color:var(--faint);margin-bottom:26px}
-.state{font-size:clamp(26px,3.8vw,56px);font-weight:300;letter-spacing:-.045em;line-height:1.22;margin:0;max-width:1000px;color:rgba(255,255,255,.55)}
-.state em{font-style:normal;color:#fff;font-weight:400}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);margin-top:12vh}
-.grid4 div{padding:24px 24px 0 0;border-right:1px solid rgba(255,255,255,.12)}
-.grid4 div:last-child{border-right:0}
-.grid4 small{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--faint)}
-.grid4 b{display:block;font-size:16px;font-weight:400;letter-spacing:-.02em;margin:16px 0 8px}
-.grid4 p{font-size:13px;line-height:1.75;color:var(--sub);margin:0}
-.wide{border-radius:22px;overflow:hidden;margin-top:14vh;box-shadow:0 40px 80px -50px rgba(20,40,55,.6);outline:1px solid rgba(255,255,255,.45);outline-offset:-1px}
-.wide img{width:100%;aspect-ratio:16/7.5;object-fit:cover;transform:scale(1.08);transition:transform 1.6s cubic-bezier(.2,.8,.2,1)}
-.wide.in img{transform:scale(1)}
-.wcap{display:flex;justify-content:space-between;font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:10px;color:var(--faint);margin-top:14px}
-.formats{display:flex;flex-wrap:wrap;gap:8px;margin-top:30px}
-.formats span{font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em;font-size:10px;border:1px solid var(--line);border-radius:999px;padding:8px 13px;color:var(--sub);background:rgba(255,255,255,.06)}
-.end{position:relative;z-index:1;text-align:center;padding:24vh 28px 18vh}
-.end h2{font-size:clamp(24px,3vw,44px);font-weight:300;letter-spacing:-.04em;margin:0 0 34px;line-height:1.3}
-.cta{display:inline-flex;align-items:center;gap:10px;background:#fff;color:var(--deep);border-radius:999px;padding:16px 26px;font-size:14px;font-weight:500;transition:transform .15s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;box-shadow:0 16px 40px -16px rgba(20,40,55,.55)}
-.cta:hover{transform:translateY(-2px)}.cta:active{transform:scale(.96)}
-.cta span{transition:transform .2s}.cta:hover span{transform:translateX(4px)}
-footer{position:relative;z-index:1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:26px 60px 50px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em;font-size:10px;color:var(--faint);border-top:1px solid var(--line)}
-.rv{opacity:0;transform:translateY(24px);transition:opacity 1s cubic-bezier(.2,.8,.2,1),transform 1s cubic-bezier(.2,.8,.2,1)}
-.rv.in{opacity:1;transform:none}
-@media (max-width:760px){.mid{display:none}.grid4{grid-template-columns:1fr 1fr}.vline{display:none}.counter{right:30px}nav{padding:18px 20px}section{padding:14vh 30px}.frame{inset:8px;border-radius:20px}}
-@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
-
-/* ══ 리퀴드 글래스 ══ */
-:root{--lg-blur:blur(22px) saturate(1.9) brightness(1.06);--lg-edge:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.28),inset 0 0 20px rgba(255,255,255,.14)}
-nav{inset:22px 22px auto;width:auto;padding:10px 12px 10px 18px;border-radius:999px;background:radial-gradient(130% 80% at 15% -20%,rgba(255,255,255,.5),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.3),rgba(255,255,255,.08));-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur);border:1px solid rgba(255,255,255,.5);box-shadow:var(--lg-edge),0 18px 40px -24px rgba(14,38,54,.55);pointer-events:auto;left:50%;right:auto;transform:translateX(-50%);width:min(980px,calc(100% - 60px))}
-.open,.formats span,.cta,.hello{position:relative}
-.open,.formats span{background:radial-gradient(circle at var(--mx,30%) var(--my,0%),rgba(255,255,255,.55),rgba(255,255,255,0) 55%),linear-gradient(160deg,rgba(255,255,255,.32),rgba(255,255,255,.08))!important;-webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6);border:1px solid rgba(255,255,255,.6)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 18px -12px rgba(14,38,54,.5)}
-.cta{background:radial-gradient(circle at var(--mx,30%) var(--my,0%),#fff,rgba(255,255,255,.7) 60%),linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.6))!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.4),0 20px 40px -18px rgba(14,38,54,.6)!important}
-/* 원 가운데 문구: 유리 렌즈 */
-.lens{position:absolute;left:0;top:0;z-index:1;border-radius:50%;pointer-events:none;-webkit-backdrop-filter:blur(10px) saturate(1.5) brightness(1.08);backdrop-filter:blur(10px) saturate(1.5) brightness(1.08);background:radial-gradient(120% 80% at 30% 0%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),radial-gradient(circle,rgba(255,255,255,.08),rgba(255,255,255,.02) 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -2px 6px rgba(255,255,255,.25),inset 0 0 40px rgba(255,255,255,.18),0 30px 60px -30px rgba(14,38,54,.45);will-change:transform,opacity}
-.grid4 div{background:radial-gradient(130% 70% at 15% -10%,rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.06));-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur);border:1px solid rgba(255,255,255,.4)!important;border-radius:18px;padding:22px!important;margin:18px 12px 0 0;box-shadow:var(--lg-edge),0 18px 36px -26px rgba(14,38,54,.5)}
-.grid4{border-top:0}
-.card::after{box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.45),inset 0 -20px 30px -20px rgba(255,255,255,.25)}
-.cap b,.cap small{text-shadow:0 1px 10px rgba(14,38,54,.2)}
-
-/* 리퀴드 글래스 렌즈 (메뉴) */
-.lg-bar{position:relative}.lg-bar>a{position:relative;z-index:1;padding:7px 12px;border-radius:999px}
-.mid{gap:4px!important}
-.lg-lens{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;transform-origin:50% 50%;will-change:transform,width;transition:opacity .2s;
-  background:radial-gradient(130% 100% at 30% -10%,rgba(255,255,255,calc(.95 - var(--lift,0)*.55)),rgba(255,255,255,calc(.62 - var(--lift,0)*.4)) 48%,rgba(255,255,255,calc(.42 - var(--lift,0)*.3)));
-  -webkit-backdrop-filter:blur(2px) saturate(1.9) brightness(1.1);backdrop-filter:blur(2px) saturate(1.9) brightness(1.1);
-  backdrop-filter:url(#lgRefract) blur(1px) saturate(1.9) brightness(1.12);
-  box-shadow:inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -1.5px 1px rgba(255,255,255,.55),inset 2px 0 2px -1px rgba(255,255,255,.8),inset -2px 0 2px -1px rgba(255,255,255,.8),inset 0 0 0 .5px rgba(255,255,255,.6),0 10px 22px -10px rgba(14,38,54,.55),0 calc(var(--lift,0)*14px) calc(var(--lift,0)*26px) calc(var(--lift,0)*-8px) rgba(14,38,54,.35)}
-
-/* ── 벤토 그리드 (크기가 다른 유리 타일) ── */
-.intro2{display:grid;grid-template-columns:200px 1fr;gap:40px;align-items:start}
-.intro2 .label{margin-top:14px}
-.bento{display:grid;grid-auto-flow:dense;grid-template-columns:repeat(4,1fr);grid-auto-rows:210px;gap:14px;margin-top:12vh}
-.b{position:relative;margin:0;border-radius:24px;overflow:hidden;padding:22px;
-  background:radial-gradient(130% 70% at 15% -10%,rgba(255,255,255,.42),rgba(255,255,255,0) 50%),linear-gradient(140deg,rgba(255,255,255,.24),rgba(255,255,255,.06));
-  -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
-  border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 20px rgba(255,255,255,.12),0 24px 48px -30px rgba(14,38,54,.55);
-  transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s}
-.b:hover{transform:translateY(-4px);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 0 20px rgba(255,255,255,.16),0 34px 60px -30px rgba(14,38,54,.6)}
-.b small{font-family:var(--mono);text-transform:uppercase;letter-spacing:.16em;font-size:10px;color:var(--faint)}
-.b b{display:block;font-size:19px;font-weight:400;letter-spacing:-.03em;margin:12px 0 8px;color:#fff}
-.b p{font-size:13px;line-height:1.7;color:var(--sub);margin:0}
-.b .ico{position:absolute;right:20px;bottom:16px;font-style:normal;font-size:40px;color:rgba(255,255,255,.35);line-height:1}
-.b-big{grid-column:span 2;grid-row:span 2;padding:0}
-.b-tall{grid-row:span 2;padding:0}
-.b-img{padding:0}
-.b-wide{grid-column:span 2}
-.b img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.2s cubic-bezier(.2,.8,.2,1)}
-.b:hover img{transform:scale(1.05)}
-.b figcaption{position:absolute;left:18px;right:18px;bottom:18px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.b figcaption b{font-size:clamp(20px,2vw,28px);line-height:1.25;margin:0;text-shadow:0 2px 20px rgba(14,38,54,.4)}
-.b .tag{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:10px;color:#fff;padding:7px 11px;border-radius:999px;background:linear-gradient(140deg,rgba(255,255,255,.35),rgba(255,255,255,.12));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
-.b-big::after,.b-tall::after,.b-img::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(14,38,54,.45),transparent 50%);pointer-events:none}
-.b figcaption{z-index:2}
-.b-num{display:flex;flex-direction:column;justify-content:flex-end}
-.b-num b{font-size:clamp(56px,6vw,88px);font-weight:300;letter-spacing:-.06em;margin:0;line-height:1}
-.b-num b small{font-family:inherit;text-transform:none;letter-spacing:0;font-size:.4em;color:var(--sub);margin-left:4px}
-.b-wide .formats{margin-top:18px}
-.b-data{display:flex;flex-direction:column;justify-content:space-between}
-.b-data p{font-size:14px;color:#fff;line-height:1.6}
-@media (max-width:900px){.bento{grid-template-columns:1fr 1fr;grid-auto-rows:190px}.b-big{grid-column:span 2}.b-wide{grid-column:span 2}.intro2{grid-template-columns:1fr;gap:0}}
-@media (max-width:560px){.bento{grid-template-columns:1fr}.b-big,.b-wide{grid-column:span 1}.b-tall{grid-row:span 1}}
-/* 새 로고 · 마스코트 */.mark{gap:10px}.mark .logo2{width:28px;height:28px;color:#fff;filter:drop-shadow(0 2px 6px rgba(14,38,54,.25))}.wm b{display:block;font-size:12.5px;font-weight:500;letter-spacing:-.01em;line-height:1.2}.wm small{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}.mascot{position:absolute;left:0;top:0;z-index:2;pointer-events:none;opacity:0;filter:drop-shadow(0 18px 24px rgba(14,38,54,.25))}.hello{top:auto}.hello h1{font-size:clamp(14px,1.2vw,17px)}
-/* ══════════════════════════════════════════════════════════════════
-   v1.2 디자인 정리: 앱(app.html)과 같은 언어
-   밝은 하늘→세이지 바탕 · 짙은 글자 · 불투명 흰 카드 + 머리카락 선 · 포인트는 짙은 슬레이트 하나
-   유리는 위쪽 메뉴 알약에만 약하게 · 고정폭 대문자 라벨 대신 한글 라벨 · 둥글기 카드 20 / 알약 999
-   ══════════════════════════════════════════════════════════════════ */
-:root{
-  --sky:#86a9bd; --mist:#b9c9ce; --sage:#d2cfb3; --frame:#f1f2f0;
-  --ink:#17232a; --sub:#4f5f66; --faint:#7d8b90; --line:rgba(23,35,42,.12); --hair:rgba(23,35,42,.1);
-  --deep:#1c2d36; --card:#fff;
-  --shadow-s:0 1px 2px rgba(23,35,42,.05); --shadow-m:0 18px 40px -24px rgba(23,45,58,.45),0 2px 6px -2px rgba(23,45,58,.12);
-}
-html,body{font-weight:400}
-.glow{background:radial-gradient(60% 45% at 50% 34%,rgba(255,255,255,.3),transparent 70%),radial-gradient(40% 30% at 80% 85%,rgba(240,236,214,.4),transparent 70%)}
-.frame{box-shadow:0 0 0 80px var(--frame),inset 0 0 0 1px rgba(255,255,255,.5)}
-/* 메뉴: 흰 알약 */
-nav{background:rgba(250,250,248,.9)!important;-webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important;border:1px solid rgba(255,255,255,.8)!important;box-shadow:var(--shadow-m)!important}
-.mark,.wm b{color:var(--ink)}
-.mark .logo2{color:var(--deep);filter:none}
-.wm small{font-family:inherit;text-transform:none;letter-spacing:0;font-size:11px;color:var(--sub)}
-.mid a{font-family:inherit!important;text-transform:none!important;letter-spacing:-.005em!important;font-size:13px!important;font-weight:600;color:var(--sub)!important}
-.mid a:hover,.mid a.on{color:var(--ink)!important}
-.lg-lens{background:#fff!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:0 1px 2px rgba(23,35,42,.08),0 6px 14px -8px rgba(23,45,58,.35)!important}
-.open{background:var(--deep)!important;color:#fff!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:0 8px 18px -10px rgba(23,45,58,.7)!important;font-family:inherit!important;text-transform:none!important;letter-spacing:-.005em!important;font-size:13px!important;font-weight:600;padding:9px 16px}
-.open:hover{background:#0f1c23!important}
-.open i{background:#8fd0a6;box-shadow:0 0 0 3px rgba(143,208,166,.25)}
-.vline{background:rgba(23,35,42,.1)}.vline b{background:var(--deep)}
-/* 첫 화면 원 */
-.ring{border-color:rgba(255,255,255,.75)}
-.ring span{font-family:inherit;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--ink);background:rgba(250,250,248,.85);padding:4px 10px;border-radius:999px;box-shadow:var(--shadow-s)}
-.lens{background:radial-gradient(120% 80% at 30% 0%,rgba(255,255,255,.55),rgba(255,255,255,.12) 55%)!important;-webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 30px 60px -34px rgba(23,45,58,.45)!important}
-.hello h1{color:var(--sub);font-weight:400}
-.hello h1 em{color:var(--ink);font-weight:700}
-.hello p,.cap small,.hint,.counter,.label,.wcap,footer{font-family:inherit!important;text-transform:none!important;letter-spacing:-.005em!important;font-size:12px!important;color:var(--sub)!important}
-.hello p{font-weight:500}
-.cap b{color:var(--ink);font-weight:600;font-size:16px;text-shadow:none!important}
-.cap small{text-shadow:none!important}
-.cap span{color:var(--sub)}
-.hint i{border-color:var(--sub)}.hint i::after{background:var(--deep)}
-.counter{font-family:var(--mono)!important}.counter b{color:var(--ink);font-weight:600}
-.card{border-radius:12px;box-shadow:0 20px 40px -24px rgba(23,45,58,.55)}
-.card::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)!important}
-/* 소개 문장 */
-.label{font-weight:600}
-.state{color:var(--sub);font-weight:400;letter-spacing:-.04em}
-.state em{color:var(--ink);font-weight:700}
-/* 벤토: 불투명 흰 카드 */
-.b{background:var(--card)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:1px solid var(--hair)!important;border-radius:20px;box-shadow:var(--shadow-s)!important}
-.b:hover{transform:translateY(-3px);box-shadow:var(--shadow-m)!important}
-.b small{font-family:inherit;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--sub)}
-.b b{color:var(--ink);font-weight:700;font-size:19px}
-.b p{color:var(--sub)}
-.b .ico{display:none}
-.b-step small{font-variant-numeric:tabular-nums}
-.b-num b{font-weight:700;letter-spacing:-.05em}
-.b-num b small{color:var(--faint);font-weight:500}
-.b-data p{color:var(--ink);font-weight:500}
-.b figcaption b{color:#fff;font-weight:700}
-.b .tag{font-family:inherit;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--ink);background:rgba(250,250,248,.92);-webkit-backdrop-filter:none;backdrop-filter:none;border:0;box-shadow:var(--shadow-s)}
-.b-big::after,.b-tall::after,.b-img::after{background:linear-gradient(0deg,rgba(15,28,35,.55),transparent 55%)}
-.formats span{font-family:var(--mono)!important;text-transform:none!important;letter-spacing:0!important;font-size:11.5px!important;color:var(--ink)!important;background:#f5f6f4!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:1px solid var(--hair)!important;box-shadow:none!important}
-/* 마지막 권유 */
-.end h2{color:var(--ink);font-weight:700;letter-spacing:-.045em}
-.cta{background:var(--deep)!important;color:#fff!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:14px;box-shadow:0 16px 32px -16px rgba(23,45,58,.75)!important;font-weight:600}
-.cta:hover{background:#0f1c23!important}
-.cta:active{transform:translateY(1px)}
-footer{border-top:1px solid var(--line)}
-footer a{color:var(--ink);font-weight:600}
-a:focus-visible{outline:2px solid var(--deep);outline-offset:3px;border-radius:8px}
-.b-num b{font-size:clamp(56px,6vw,88px)!important;color:var(--ink)}
-.b-num b small{font-size:.32em!important}
-@media (min-width:901px){.b-wide{grid-column:span 4}}
-@media (max-width:760px){nav{grid-template-columns:1fr auto!important;width:calc(100% - 40px)!important}.wm b{white-space:nowrap}.wm small{display:none}}
-@media (prefers-reduced-transparency:reduce){nav,.lens{background:#fafaf8!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
-</style>
+<link rel="stylesheet" href="assets/home.css?v=18">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
-<div class="glow"></div><div class="frame"></div>
-<nav>
-  <a class="mark" href="#">
-    <svg class="logo2" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="20" cy="20" r="16.5" stroke-width="1.3" opacity=".9"/><path d="M8.6 27.2 Q14 24.4 20 25.3 T31.4 27.2" stroke-width="1.6"/><path d="M11.8 23 Q16.2 20.6 20.6 21.5 T28.4 23" stroke-width="1.6" opacity=".8"/><path d="M14.8 18.9 Q18.2 17 21.2 17.7 T25.4 18.9" stroke-width="1.6" opacity=".62"/><rect x="18.5" y="12.4" width="3.8" height="3.6" rx=".5" fill="currentColor" stroke="none"/><circle cx="3.5" cy="20" r="2.4" fill="currentColor" stroke="none"/></svg>
-    <span class="wm"><b>사이트 모형 메이커</b><small>Site Model Maker</small></span>
-  </a>
-  <div class="mid"><a href="#top" class="on" id="nTop">처음</a><a href="#about" id="nAbout">소개</a><a href="#how" id="nHow">과정</a></div>
-  <div class="right"><a class="open" href="app.html?from=home"><i></i>앱 열기</a></div>
-</nav>
-<div class="vline"><b id="vbar"></b></div>
+<div class="frame" aria-hidden="true"></div>
 
-<div class="scroller" id="top">
-  <div class="stage" id="stage">
-    <canvas class="mascot" id="mascot" aria-label="마스코트 등고"></canvas>
-    <div class="hello" id="hello"><h1>지도에서 고른 땅을, <em>손에 잡히는 모형</em>으로.</h1><p>레이저 적층 · 3D 프린트 · Rhino 사이트 데이터</p></div>
-    <div class="ring" id="ring"><i></i><i></i><i></i><i></i><span>레이저</span><span>3D 프린트</span><span>데이터</span><span>제작</span></div><div class="knob" id="knob"></div><div class="lens" id="lens"></div>
-    <div class="cards" id="cards"></div>
-    <div class="cap" id="cap"><small>대지를 이해하는 방식을 바꿔요</small><b id="capT">Site Model Maker</b><span id="capD"></span></div>
-    <div class="hint"><i></i>스크롤해 보세요</div>
-    <div class="counter" id="counter"></div>
-  </div>
-</div>
+<header class="nav">
+  <a class="mark" href="#top"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#1c2d36"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M9 25c4-3 7-6 11-6s7 3 11 6"/><path d="M12 20c3-2 5-4 8-4s5 2 8 4"/><path d="M16 15c1.5-1 2.5-2 4-2s2.5 1 4 2"/></g></svg>사이트 모형 메이커</a>
+  <nav class="links" aria-label="페이지 안 이동"><a href="#how">사용법</a><a href="#tutorial">튜토리얼</a><a href="#materials">재료</a><a href="#faq">자주 묻는 것</a></nav>
+  <a class="open" href="app.html?from=home">앱 열기 <span aria-hidden="true">→</span></a>
+</header>
 
-<section id="about">
-  <div class="intro2">
-    <div class="label rv">무엇을 하나요</div>
-    <p class="state rv">대상지를 그리면 지형과 건물, 도로를 불러와 <em>등고선을 계산하고,</em> 자를 판과 뽑을 파일까지 <em>몇 초 만에</em> 준비해요.</p>
-  </div>
-  <div class="bento" id="how">
-    <figure class="b b-big rv"><img src="assets/morph.jpg" alt="지도가 나무 적층 모형으로 바뀌는 장면" loading="lazy">
-      <figcaption><span class="tag">지도 → 모형</span><b>지도 위의 범위가<br>쌓아 올린 대지 모형으로</b></figcaption></figure>
-    <div class="b b-step rv"><small>01 · 그리기</small><b>지도에서 그리기</b><p>사각형·다각형·자유곡선·원. 검색창에 치는 대로 장소가 떠요.</p><i class="ico">◰</i></div>
-    <div class="b b-step rv"><small>02 · 축척</small><b>축척과 재료</b><p>1:20부터 1:5000까지, 직접 입력도. 대지는 MDF·우드락·아크릴, 매스는 폼보드·아이소핑크.</p><i class="ico">⌗</i></div>
-    <figure class="b b-tall rv"><img src="assets/desk.jpg" alt="작업대 위의 완성된 대지 모형" loading="lazy"><figcaption><span class="tag">작업대 위에서</span></figcaption></figure>
-    <div class="b b-step rv"><small>03 · 미리보기</small><b>3D로 다듬기</b><p>건물을 눌러 지우거나 내 모델로 바꾸고, 매스 디테일을 3단계로. 설정을 바꾸면 즉시 다시 계산.</p><i class="ico">◇</i></div>
-    <div class="b b-num rv"><b data-count="2">0<small>s</small></b><p>건물·도로를 불러오는 시간</p></div>
-    <figure class="b b-img rv"><img src="assets/sheets.jpg" alt="번호가 새겨진 레이저 판" loading="lazy"><figcaption><span class="tag">04 · 제작</span></figcaption></figure>
-    <div class="b b-wide rv"><small>내보내기</small><b>받을 수 있는 파일</b>
-      <div class="formats"><span>SVG</span><span>DXF</span><span>STL</span><span>3D DXF · m</span><span>GeoJSON</span><span>쌓는 순서 CSV</span><span>매스 재단 도안</span><span>투명 PNG</span></div></div>
-    <div class="b b-data rv"><small>공개 데이터</small><p>OpenStreetMap · 브이월드(국토교통부) · AWS Terrain · Esri 위성사진 · Photon</p></div>
-  </div>
-</section>
+<main id="top">
+  <section class="hero">
+    <div class="hero-t">
+      <p class="lab">SITE MODEL MAKER · v1.8</p>
+      <h1>지도에서 고른 땅을<br><b>판 몇 장</b>으로.</h1>
+      <p class="lead">대상지를 그리면 등고선을 MDF 판 크기에 맞춰 잘라 배치하고, 건물 매스·도로 각인·쌓는 순서까지 파일로 만들어 줘요. 설치 없이 브라우저에서.</p>
+      <div class="hero-a">
+        <a class="btn pri" href="app.html?from=home">지금 만들어 보기</a>
+        <a class="btn ghost" href="#tutorial">3분 튜토리얼 보기</a>
+      </div>
+      <dl class="facts">
+        <div><dt>파일</dt><dd>SVG · DXF · STL · CSV</dd></div>
+        <div><dt>축척</dt><dd>1:20 ~ 1:5000</dd></div>
+        <div><dt>데이터</dt><dd>OSM · 브이월드 · 지형 30m</dd></div>
+      </dl>
+    </div>
+    <figure class="hero-v">
+      <img src="assets/hero.jpg" alt="레이저로 자른 MDF 판을 쌓아 만든 대지 모형" width="1200" height="900">
+      <figcaption><span>MDF 3T</span><span>600 × 400</span><span>1 : 2000</span></figcaption>
+    </figure>
+  </section>
 
-<div class="end">
-  <h2 class="rv">다음 과제의 대상지,<br>지금 쌓아 보세요.</h2>
-  <a class="cta rv" href="app.html?from=home">사이트 모형 메이커 열기 <span>→</span></a>
-</div>
-<footer><span>© 사이트 모형 메이커 · Claude AI 수업 프로젝트</span><span><a href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a> · 이미지 Higgsfield 생성</span></footer>
+  <section class="how" id="how">
+    <div class="sec-h"><p class="lab">HOW IT WORKS</p><h2>세 화면이면 끝나요</h2></div>
+    <ol class="flow">
+      <li><span class="n">01</span><h3>대상지</h3><p>장소를 검색하고 범위를 끌어서 늘리고 돌려요. 판 크기를 누르면 그 판에 맞는 축척을 알아서 찾아요.</p></li>
+      <li><span class="n">02</span><h3>3D 미리보기</h3><p>층 수·매스·도로를 바로 바꿔 보고, <em>한 번에 다듬기</em>로 좁은 대지도 보기 좋게 정리해요. 내 모델도 올려 놓을 수 있어요.</p></li>
+      <li><span class="n">03</span><h3>제작 파일</h3><p>판별 SVG를 받아 레이저 프로그램에 넣으면 돼요. 재료를 누르면 레이저 시작값과 살 곳이 같이 떠요.</p></li>
+    </ol>
+  </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="assets/mascot.js"></script>
-<script>
-const CARDS = [
-  ['hero', '레이저 적층', '판 두께와 축척으로 등고선 간격을 계산해 쌓아요'],
-  ['c1', '레이저 적층', '레이저가 태운 선까지 그대로'],
-  ['laser', '레이저 적층', '언덕 위 건물 자리까지 각인'],
-  ['c2', '판 배치', '작업판에 맞춰 나누고, 번호를 새겨요'],
-  ['sheets', '판 배치', '커프 보정 · 속 비우기 · 조립표'],
-  ['c7', '판 배치', '번호대로 쌓으면 끝'],
-  ['print', '3D 프린트', '지형과 건물을 닫힌 솔리드 STL로'],
-  ['c5', '3D 프린트', '건물만 따로 뽑아 나무 지형 위에'],
-  ['exploded', '분해도', '층을 벌려 판넬용 분해도를 만들어요'],
-  ['c3', '재료', '아크릴 · 우드락 · 하드보드지 · MDF'],
-  ['c4', '재료', '흰 보드로 만드는 스터디 모형'],
-  ['c6', '재료', '골판지 적층도 같은 방식으로'],
-  ['morph', '사이트 데이터', '지도에서 모형으로, Rhino까지'],
-  ['c8', '지형', '실제 지형 높이 데이터로 계산해요'],
-  ['desk', '작업대 위', '설치 없이, 브라우저에서 바로'],
-];
-const N = CARDS.length, box = document.getElementById('cards');
-const els = CARDS.map(([src, cat], i) => {
-  const d = document.createElement('a'); d.className = 'card'; d.href = 'app.html?from=home'; d.setAttribute('aria-label', cat);
-  d.innerHTML = `<img src="assets/${src}.jpg" alt="${cat}" ${i > 6 ? 'loading="lazy"' : ''}>`;
-  box.appendChild(d); return d;
-});
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
-const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
-const mix = (A, B, t) => { const o = {}; for (const k in A) o[k] = lerp(A[k], B[k], t); return o; };
-const scroller = document.getElementById('top'), cap = document.getElementById('cap'), capT = document.getElementById('capT'), capD = document.getElementById('capD');
-let mx = 0, my = 0, tmx = 0, tmy = 0, intro = 0, lastCat = '', P = 0;
-addEventListener('pointermove', e => {
-  tmx = e.clientX / innerWidth - .5; tmy = e.clientY / innerHeight - .5;
-  const el = e.target.closest && e.target.closest('.open,.cta,.formats span'); // 유리 반사광이 커서를 따라감
-  if (el) { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%'); el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%'); }
-}, { passive: true });
+  <section class="tut" id="tutorial">
+    <div class="sec-h"><p class="lab">TUTORIAL</p><h2>처음 만드는 사람을 위한 6단계</h2><p class="sub">단계를 누르면 실제 화면이 바뀌어요. ← → 키로도 넘길 수 있어요.</p></div>
+    <div class="tut-w">
+      <ol class="tut-steps" role="tablist" aria-label="튜토리얼 단계">
+        <li><button role="tab" aria-selected="true" data-i="0"><span>1</span>장소 찾기</button></li>
+        <li><button role="tab" data-i="1"><span>2</span>범위와 판 크기</button></li>
+        <li><button role="tab" data-i="2"><span>3</span>모형 만들기</button></li>
+        <li><button role="tab" data-i="3"><span>4</span>다듬고 고치기</button></li>
+        <li><button role="tab" data-i="4"><span>5</span>파일 받기</button></li>
+        <li><button role="tab" data-i="5"><span>6</span>자르고 쌓기</button></li>
+      </ol>
+      <div class="tut-view" role="tabpanel" aria-live="polite">
+        <div class="tut-img"><img id="tutImg" src="assets/shots/map.jpg" alt=""></div>
+        <div class="tut-txt">
+          <p class="lab" id="tutLab">STEP 1 · 대상지</p>
+          <h3 id="tutH">장소를 검색해요</h3>
+          <p id="tutP"></p>
+          <ul id="tutTips"></ul>
+          <div class="tut-nav"><button id="tutPrev" aria-label="이전 단계">←</button><span id="tutCnt">1 / 6</span><button id="tutNext" aria-label="다음 단계">→</button><a class="btn pri sm" href="app.html?from=home">앱에서 해보기</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-function frame(t) {
-  const vw = innerWidth, vh = innerHeight, m = Math.min(vw, vh);
-  const r = scroller.getBoundingClientRect();
-  const target = clamp(-r.top / (scroller.offsetHeight - vh), 0, 1);
-  P += (target - P) * .12;                       // 부드럽게 따라가기
-  intro = Math.min(1, intro + .018);              // 처음 열릴 때 원이 펼쳐짐
-  mx += (tmx - mx) * .06; my += (tmy - my) * .06;
-  const pA = ease(seg(P, 0, .38)), pB = ease(seg(P, .36, .56)), pC = ease(seg(P, .54, .72)), pD = seg(P, .7, 1);
-  const iE = ease(intro);
-  // 원(바퀴): 작게 시작 → 커지며 회전 (윗부분만 보이게)
-  const R = lerp(m * .38, Math.max(vw * .62, 760), pA) * lerp(.4, 1, iE);
-  const cw = lerp(44, 150, pA);
-  const cy = lerp(vh * .53, vh * .44 + R, pA);
-  const spin = -pA * Math.PI * .55 - (1 - iE) * 1.2 + mx * .08;
-  // 맨 위에 가장 가까운 카드 = 주인공
-  let focus = 0, best = 9;
-  for (let i = 0; i < N; i++) { const a = ((spin + i / N * Math.PI * 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2); const dd = Math.min(a, Math.PI * 2 - a); if (dd < best) { best = dd; focus = i; } }
-  const deckActive = Math.min(N - 1, Math.floor(pD * N * .999));
-  // 얇은 흰 원 + 네 방향 라벨 + 흰 손잡이 (레퍼런스의 원형 UI)
-  {
-    const ring = document.getElementById('ring'), knob = document.getElementById('knob');
-    const Rr = R * lerp(.72, .86, pA), cx = vw / 2, ro = (1 - pB) * iE;
-    ring.style.width = ring.style.height = (2 * Rr).toFixed(1) + 'px';
-    ring.style.transform = `translate(${(cx - Rr).toFixed(1)}px,${(cy - Rr).toFixed(1)}px)`;
-    ring.style.opacity = ro.toFixed(3);
-    const dots = ring.querySelectorAll('i'), labs = ring.querySelectorAll('span');
-    for (let k = 0; k < 4; k++) {
-      const th = spin * .6 + k * Math.PI / 2 - Math.PI / 2;
-      dots[k].style.left = (Rr + (Rr - 18) * Math.cos(th)) + 'px'; dots[k].style.top = (Rr + (Rr - 18) * Math.sin(th)) + 'px';
-      labs[k].style.left = (Rr + (Rr + 26) * Math.cos(th)) + 'px'; labs[k].style.top = (Rr + (Rr + 26) * Math.sin(th)) + 'px';
-    }
-    const kth = Math.PI + Math.sin(t / 1600) * .08;
-    knob.style.transform = `translate(${(cx + Rr * Math.cos(kth)).toFixed(1)}px,${(cy + Rr * Math.sin(kth)).toFixed(1)}px)`;
-    knob.style.opacity = (ro * (1 - pA * .7)).toFixed(3);
-    const lens = document.getElementById('lens'), Lr = Rr * .62;
-    lens.style.width = lens.style.height = (2 * Lr).toFixed(1) + 'px';
-    lens.style.transform = `translate(${(cx - Lr).toFixed(1)}px,${(cy - Lr).toFixed(1)}px)`;
-    lens.style.opacity = (ro * (1 - pA)).toFixed(3);
-    const mc = document.getElementById('mascot'), ms = Lr * 1.25;
-    mc.style.width = mc.style.height = ms.toFixed(0) + 'px';
-    mc.style.transform = `translate(${(cx - ms / 2).toFixed(1)}px,${(cy - Lr * .98).toFixed(1)}px)`;
-    mc.style.opacity = (ro * (1 - pA)).toFixed(3);
-    const hl = document.getElementById('hello'); hl.style.top = (cy + Lr * .42).toFixed(0) + 'px';
-  }
-  els.forEach((el, i) => {
-    const phi = spin + i / N * Math.PI * 2 - Math.PI / 2;
-    const A = { x: vw / 2 + R * Math.cos(phi), y: cy + R * Math.sin(phi), z: 0, rz: (phi + Math.PI / 2) * 180 / Math.PI, ry: -Math.cos(phi) * 26 * pA, s: cw / 150, o: iE };
-    // 흩어지기: 주인공만 가운데 남음
-    const away = i === focus ? 0 : 1;
-    const B = i === focus
-      ? { x: vw / 2, y: vh * .47, z: 0, rz: 0, ry: 0, s: .82, o: 1 }
-      : { x: vw / 2 + R * 1.5 * Math.cos(phi), y: cy + R * 1.5 * Math.sin(phi), z: -300, rz: A.rz * 1.3, ry: A.ry * 1.5, s: cw / 150 * 1.1, o: 0 };
-    // 덱: 주인공부터 오른쪽 뒤로 겹겹이
-    const rank = (i - focus + N) % N, rel = rank - deckActive;
-    const C = rel >= 0
-      ? { x: vw * .44 + rel * 46 + mx * 30, y: vh * .46 + my * 14, z: -rel * 110, rz: 0, ry: -32 + mx * 8, s: 1.95 - Math.min(rel, 8) * .02, o: rel > 14 ? 0 : 1 }
-      : { x: vw * .5 - 260 + rel * 40, y: vh * .46, z: 260, rz: 0, ry: -10, s: 1.6, o: 0 };
-    let S = mix(A, B, pB * (away ? 1 : 1));
-    if (pB >= 1 || pC > 0) S = mix(S, C, pC);
-    if (away && pC > 0) S.o = lerp(S.o, C.o, pC);
-    el.style.transform = `translate3d(${S.x.toFixed(1)}px,${S.y.toFixed(1)}px,${S.z.toFixed(1)}px) rotateZ(${S.rz.toFixed(2)}deg) rotateY(${S.ry.toFixed(2)}deg) scale(${S.s.toFixed(3)})`;
-    el.style.opacity = S.o.toFixed(3);
-    el.style.zIndex = pC > .5 ? 100 - rel : (i === focus ? 50 : 10);
-    el.style.pointerEvents = S.o > .4 ? 'auto' : 'none';
-  });
-  // 설명 글 바꾸기
-  const cur = pC > .5 ? (focus + deckActive) % N : focus;
-  const cat = CARDS[cur][1];
-  if (cat !== lastCat) { lastCat = cat; capT.classList.add('swap'); setTimeout(() => { capT.textContent = cat; capT.classList.remove('swap'); }, 180); }
-  capD.textContent = CARDS[cur][2];
-  cap.classList.toggle('deck', pC > .5);
-  document.getElementById('hello').style.opacity = (1 - seg(P, .04, .16)) * iE;
-  document.getElementById('hello').style.transform = `translate(-50%, ${-seg(P, 0, .16) * 30}px)`;
-  document.getElementById('counter').innerHTML = `<b>${String(cur + 1).padStart(2, '0')}</b> / ${String(N).padStart(2, '0')}`;
-  document.getElementById('vbar').style.height = (target * 100) + '%';
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+  <section class="mat" id="materials">
+    <div class="sec-h"><p class="lab">MATERIALS</p><h2>무엇으로 자를까</h2><p class="sub">학교 레이저실에서 흔히 쓰는 재료예요. 누르면 쇼핑 검색으로 바로 넘어가요. 레이저 값은 CO2 40~60W 기준 시작값이라 꼭 시험 컷을 해 보세요.</p></div>
+    <div class="mat-t" role="table" aria-label="재료 비교">
+      <div class="mr mh" role="row"><span role="columnheader">재료</span><span role="columnheader">느낌</span><span role="columnheader">자르기 시작값</span><span role="columnheader">사러 가기</span></div>
+      <div class="mr" role="row"><span role="cell"><i style="background:#c79a6b"></i><b>MDF 3T</b></span><span role="cell">가장 무난 · 단면이 타서 등고선이 또렷</span><span role="cell" class="num">15~20mm/s · 60~70%</span><span role="cell" class="buy" data-q="MDF 3T 600x400"></span></div>
+      <div class="mr" role="row"><span role="cell"><i style="background:#c79a6b"></i><b>MDF 2.5T</b></span><span role="cell">층이 촘촘 · 경사가 부드러움</span><span role="cell" class="num">18~22mm/s · 55~65%</span><span role="cell" class="buy" data-q="MDF 2.5T"></span></div>
+      <div class="mr" role="row"><span role="cell"><i style="background:#d8cfc0"></i><b>하드보드지 2mm</b></span><span role="cell">싸고 가벼움 · 불 조심</span><span role="cell" class="num">25~35mm/s · 40~50%</span><span role="cell" class="buy" data-q="하드보드지 2mm"></span></div>
+      <div class="mr" role="row"><span role="cell"><i style="background:#cfe3ea"></i><b>아크릴 3T</b></span><span role="cell">투명 · 필름 붙인 채로 자르기</span><span role="cell" class="num">6~10mm/s · 80~90%</span><span role="cell" class="buy" data-q="아크릴판 3T 투명"></span></div>
+      <div class="mr" role="row"><span role="cell"><i style="background:#f1f1ee"></i><b>폼보드 5T</b></span><span role="cell">건물 매스용 · 칼로 자르기</span><span role="cell" class="num">레이저 비추천</span><span role="cell" class="buy" data-q="폼보드 5mm"></span></div>
+    </div>
+    <p class="note">판이 몇 장 필요한지는 앱의 <b>제작 파일</b> 화면에서 정확히 알려줘요. 판이 너무 많으면 3D 미리보기의 <b>판 층 수</b>에서 6·8·12층처럼 정해 높이를 눌러 담을 수 있어요.</p>
+  </section>
 
-// 아래 내용 나타나기 + 내비게이션 표시
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .2 });
-document.querySelectorAll('.rv,.wide').forEach(el => io.observe(el));
-const navs = { nTop: document.getElementById('top'), nAbout: document.getElementById('about'), nHow: document.getElementById('how') };
-addEventListener('scroll', () => {
-  let on = 'nTop'; for (const k in navs) if (navs[k].getBoundingClientRect().top < innerHeight * .5) on = k;
-  for (const k in navs) document.getElementById(k).classList.toggle('on', k === on);
-}, { passive: true });
-/* ── 리퀴드 글래스 렌즈 (21st.dev "Liquid Glass Tab Bar"(MIT) 설명을 참고해 순수 JS로 다시 만듦) ──
-   스프링으로 미끄러지는 유리 렌즈 · 속도에 따라 늘어나고 눌림 · 끌어서 고르기(끝에서는 고무줄처럼) · SVG 굴절 */
-function liquidLens(bar, btnSel, onPick, axis = 'x') {
-  const lens = document.createElement('span'); lens.className = 'lg-lens'; bar.prepend(lens);
-  bar.classList.add('lg-bar');
-  const X = axis === 'x';
-  let p = 0, s = 0, vp = 0, vs = 0, tp = 0, ts = 0, drag = null, raf = 0, lift = 0, tlift = 0, ready = false;
-  const btns = () => [...bar.querySelectorAll(btnSel)].filter(b => b.offsetParent);
-  const measure = b => { const r = b.getBoundingClientRect(), R = bar.getBoundingClientRect(); return X ? [r.left - R.left, r.width, r.top - R.top, r.height] : [r.top - R.top, r.height, r.left - R.left, r.width]; };
-  let cross = [0, 0];
-  const paint = () => {
-    const st = Math.min(.32, Math.abs(vp) / 55), L = 1 + lift * .12;
-    const sx = X ? (1 + st) * L : (1 - st * .5) * L, sy = X ? (1 - st * .5) * L : (1 + st) * L;
-    lens.style.width = (X ? s : cross[1]) + 'px'; lens.style.height = (X ? cross[1] : s) + 'px';
-    lens.style.transform = `translate(${X ? p : cross[0]}px,${X ? cross[0] : p}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
-    lens.style.setProperty('--lift', lift.toFixed(3));
-  };
-  const tick = () => {
-    if (!drag) { vp = vp * .74 + (tp - p) * .17; vs = vs * .74 + (ts - s) * .17; p += vp; s += vs; }
-    lift += (tlift - lift) * .2;
-    paint();
-    const moving = drag || Math.abs(vp) > .04 || Math.abs(tp - p) > .25 || Math.abs(ts - s) > .25 || Math.abs(tlift - lift) > .01;
-    raf = moving ? requestAnimationFrame(tick) : 0;
-    if (!moving) { p = tp; s = ts; vp = 0; paint(); }
-  };
-  const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
-  function moveTo(b, instant) {
-    if (!b) { lens.style.opacity = 0; return; }
-    lens.style.opacity = 1;
-    const m = measure(b); [tp, ts] = m; cross = [m[2], m[3]];
-    if (instant || !ready) { p = tp; s = ts; vp = 0; ready = true; paint(); return; }
-    kick();
-  }
-  // 끌어서 고르기
-  bar.addEventListener('pointerdown', e => {
-    const b = e.target.closest(btnSel); if (!b || e.button) return;
-    drag = { start: X ? e.clientX : e.clientY, p0: p, moved: false, b }; tlift = 1; kick();
-  });
-  addEventListener('pointermove', e => {
-    if (!drag) return;
-    const d = (X ? e.clientX : e.clientY) - drag.start; if (Math.abs(d) > 5) drag.moved = true;
-    if (!drag.moved) return;
-    const R = bar.getBoundingClientRect(), max = (X ? R.width : R.height) - s;
-    let np = drag.p0 + d;
-    if (np < 0) np = -Math.pow(-np, .62); if (np > max) np = max + Math.pow(np - max, .62); // 고무줄
-    vp = np - p; p = np;
-  });
-  addEventListener('pointerup', () => {
-    if (!drag) return; tlift = 0;
-    if (drag.moved) {
-      const c = p + s / 2; let best = null, bd = 1e9;
-      btns().forEach(b => { const [l, w] = measure(b); const dd = Math.abs(l + w / 2 - c); if (dd < bd) { bd = dd; best = b; } });
-      if (best) onPick(best);
-      bar.dataset.lgDragged = '1'; setTimeout(() => delete bar.dataset.lgDragged, 0);
-    }
-    drag = null; kick();
-  });
-  // 끌고 난 직후 원래 버튼의 클릭이 또 눌리지 않게
-  bar.addEventListener('click', e => { if (bar.dataset.lgDragged) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-  // 켜진 버튼이 바뀌면 렌즈가 따라감
-  new MutationObserver(() => { const on = bar.querySelector(btnSel + '.on'); moveTo(on); }).observe(bar, { attributes: true, subtree: true, attributeFilter: ['class'] });
-  addEventListener('resize', () => { const on = bar.querySelector(btnSel + '.on'); if (on) moveTo(on, true); });
-  return { moveTo };
-}
-if (window.mountMascot) mountMascot(document.getElementById('mascot'), { mode: 'follow' });
-const navLens = liquidLens(document.querySelector('.mid'), 'a', a => a.click());
-requestAnimationFrame(() => navLens.moveTo(document.querySelector('.mid a.on'), true));
-// 숫자 세기
-const cio = new IntersectionObserver(es => es.forEach(e => {
-  if (!e.isIntersecting) return; cio.unobserve(e.target);
-  const to = +e.target.dataset.count, unit = e.target.querySelector('small').outerHTML, t0 = performance.now();
-  const step = t => { const p = Math.min(1, (t - t0) / 900); e.target.innerHTML = Math.round(to * (1 - Math.pow(1 - p, 3))) + unit; if (p < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-}), { threshold: .6 });
-document.querySelectorAll('[data-count]').forEach(el => cio.observe(el));
-document.querySelectorAll('.b').forEach(el => io.observe(el));
-</script>
+  <section class="gal">
+    <figure class="g1"><img src="assets/shots/look3d.jpg" alt="3D 미리보기에서 다듬은 성수동 대지 모형" loading="lazy"><figcaption>3D 미리보기 · 한 번에 다듬기</figcaption></figure>
+    <figure class="g2"><img src="assets/shots/sheets.jpg" alt="판 배치 화면" loading="lazy"><figcaption>판 배치 · 재료비</figcaption></figure>
+    <figure class="g3"><img src="assets/exploded.jpg" alt="분해한 적층 모형" loading="lazy"><figcaption>층마다 번호 각인</figcaption></figure>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="sec-h"><p class="lab">FAQ</p><h2>자주 묻는 것</h2></div>
+    <details><summary>회원가입이나 설치가 필요한가요?</summary><p>아니요. 브라우저에서 바로 돌아가고, 설정은 이 컴퓨터에만 저장돼요.</p></details>
+    <details><summary>지형이 실제와 조금 달라요.</summary><p>지형은 전 세계 공개 데이터(약 30m 간격)라 좁은 대지에선 거칠게 보일 수 있어요. 3D 미리보기의 <b>한 번에 다듬기</b>가 자연스러운 경사로 정리해 줘요. 정밀한 측량 자료가 필요하면 국토정보플랫폼 수치지형도를 함께 쓰세요.</p></details>
+    <details><summary>내가 만든 건물 모델을 넣을 수 있나요?</summary><p>GLB · OBJ · STL 파일을 올리면 돼요. 이미 1:200처럼 줄여 만든 모델이면 <b>원본 축척</b>에 200을 넣으면 지금 모형 축척에 맞게 크기가 바뀌어요.</p></details>
+    <details><summary>Rhino나 SketchUp에서 이어서 작업하고 싶어요.</summary><p>제작 파일 화면의 <b>사이트 데이터</b>에서 실제 크기(m) 3D DXF를 받으면 등고선·건물·도로가 레이어별로 들어 있어요.</p></details>
+    <details><summary>레이저 값이 안 맞아요.</summary><p>기계·렌즈·판 습도마다 달라요. 판 구석에 작은 네모를 잘라 보고, 안 빠지면 속도를 낮추거나 한 번 더 자르세요.</p></details>
+  </section>
+
+  <section class="end">
+    <h2>다음 과제의 대상지,<br>오늘 쌓아 보세요.</h2>
+    <a class="btn pri lg" href="app.html?from=home">사이트 모형 메이커 열기 →</a>
+  </section>
+</main>
+<footer class="foot"><span>© 2026 사이트 모형 메이커</span><span>지도 © OpenStreetMap 기여자 · 위성 © Esri · 지형 AWS Terrain Tiles</span><a href="https://github.com/paik1434-cpu/site-model-maker">GitHub</a></footer>
+<script src="assets/home.js?v=18"></script>
 </body>
 </html>
