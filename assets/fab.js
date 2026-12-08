@@ -2268,3 +2268,94 @@ function capSync() {
 })();
 { const og = render3dLaser; render3dLaser = function (M) { og(M); capSync(); }; }
 { const og = renderSheets; renderSheets = function (M) { og(M); capSync(); }; }
+
+/* =====================================================================
+   v1.8 화면 배치: 왼쪽 = 지금 단계의 핵심 흐름, 오른쪽 = 재료·옵션·정보, 아래 = 3D 도구, 위 = 단계·검색
+   ① 대상지: 왼쪽 범위·축척 / 오른쪽 만들 방법·재료와 판·데이터 출처
+   ② 3D: 왼쪽 다듬기·대지 / 오른쪽 종류·매스·세부 옵션·정보 (건물을 고르면 오른쪽이 건물 카드로 바뀜)
+   ③ 제작 파일: 왼쪽 받을 파일 / 가운데 넓게 판 배치
+   ===================================================================== */
+(function layout2() {
+  const left = document.querySelector('aside:not(.side-r)'); if (!left || document.querySelector('aside.side-r')) return;
+  const right = document.createElement('aside'); right.className = 'side-r'; right.dataset.tab = left.dataset.tab;
+  right.innerHTML = '<div class="scroll"></div>'; left.parentNode.insertBefore(right, left.nextSibling);
+  const sc = right.querySelector('.scroll');
+  const secOf = id => { const el = $(id); return el && el.closest('.sec'); };
+  // 재료·판 고르기 (오른쪽, 1·2단계 공통)
+  const pick = document.createElement('section'); pick.className = 'sec infocard matpick'; pick.dataset.pane = 'vMap v3d'; pick.id = 'matPick';
+  pick.innerHTML = `<div class="ih"><svg class="i"><use href="#i-layers"/></svg>재료 · 판<span class="tag" id="mpSum"></span></div>
+    <div class="mp-row"><span>재료</span><div class="mp-chips" id="mpType"></div></div>
+    <div class="mp-row"><span>두께</span><div class="mp-chips" id="mpT"></div></div>
+    <div class="mp-row"><span>판 크기</span><div class="mp-chips" id="mpBed"></div></div>
+    <div class="mp-custom" id="mpCustom" hidden><div class="unit"><input id="mpW" type="number" min="100" max="2000" placeholder="가로"><span>mm</span></div><b>×</b><div class="unit"><input id="mpH" type="number" min="100" max="2000" placeholder="세로"><span>mm</span></div><button class="btn pri" id="mpOk">적용</button></div>
+    <div class="hint" id="mpHint"></div>`;
+  const order = [
+    [secOf('modeSeg'), 'vMap'], [pick, null], [secOf('srcChips'), 'vMap'],
+    [secOf('modeSeg2'), 'v3d'], [$('massCard'), 'v3d'], [secOf('laserOpts'), 'v3d'], [secOf('info'), 'v3d'],
+  ];
+  for (const [el] of order) if (el) sc.appendChild(el);
+  // 데이터 출처는 접어 두기 (자주 안 바꿈)
+  const src = secOf('srcChips'); if (src && src.tagName === 'DETAILS') src.open = false;
+  // 왼쪽 축척 카드에서 재료 줄(판 재료 · 수직 과장)은 오른쪽 재료 카드로
+  const matRow = $('mat') && $('mat').closest('.row'); if (matRow) { pick.appendChild(matRow); matRow.classList.add('mp-legacy'); }
+  // 단계가 바뀌면 오른쪽도 같이
+  const sync = () => { right.dataset.tab = left.dataset.tab; document.body.dataset.tab = left.dataset.tab; };
+  new MutationObserver(sync).observe(left, { attributes: true, attributeFilter: ['data-tab'] }); sync();
+  matPickUI();
+})();
+function matPickUI() {
+  const TYPES = [['MDF', '#c79a6b'], ['하드보드지', '#d8cfc0'], ['우드락', '#f1f1ee'], ['아크릴', '#cfe3ea'], ['골판지', '#c9a77a']];
+  const TS = [2, 2.5, 3, 5];
+  const cur = () => { const o = $('mat').options[$('mat').selectedIndex]; const ty = TYPES.find(([n]) => o.textContent.startsWith(n)) || TYPES[0]; return { type: ty[0], c: ty[1], t: +o.value }; };
+  const setMat = (type, t) => {
+    const sel = $('mat'), c = TYPES.find(([n]) => n === type)[1];
+    let i = [...sel.options].findIndex(o => o.textContent.startsWith(type) && +o.value === t);
+    if (i < 0) { const o = document.createElement('option'); o.value = t; o.dataset.c = c; o.textContent = `${type} ${t}mm`; sel.appendChild(o); i = sel.options.length - 1; }
+    if (sel.selectedIndex === i) return;
+    sel.selectedIndex = i; sel.dispatchEvent(new Event('input')); sel.dispatchEvent(new Event('change')); if (S.data) liveRebuild(true, 0);
+  };
+  const setBed = v => { const sel = $('bed'); if (![...sel.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = v.replace('x', ' × ') + ' mm'; sel.appendChild(o); } if (sel.value === v) return; sel.value = v; sel.dispatchEvent(new Event('input')); sel.dispatchEvent(new Event('change')); if (S.data) liveRebuild(true, 0); };
+  const draw = () => {
+    const c = cur(), bed = $('bed').value;
+    $('mpType').innerHTML = TYPES.map(([n, col]) => `<button data-ty="${n}" class="${n === c.type ? 'on' : ''}"><i style="background:${col}"></i>${n}</button>`).join('');
+    const ts = [...new Set([...TS, c.t])].sort((a, b) => a - b);
+    $('mpT').innerHTML = ts.map(t => `<button data-t="${t}" class="${t === c.t ? 'on' : ''}">${t}T</button>`).join('') + `<span class="mp-in"><input id="mpTi" type="number" min="0.5" max="20" step="0.5" placeholder="직접" aria-label="두께 직접 입력"></span>`;
+    $('mpBed').innerHTML = [...$('bed').options].map(o => `<button data-b="${o.value}" class="${o.value === bed ? 'on' : ''}">${o.value.replace('x', '×')}</button>`).join('') + `<button data-b="custom" class="mp-plus" title="판 크기 직접 입력">+ 직접</button>`;
+    $('mpSum').textContent = `${c.type} ${bed.replace('x', '×')} ${c.t}T`;
+    const st = settings(), I = st.t * st.scale / 1000 / st.exag;
+    $('mpHint').innerHTML = `판 한 장(${c.t}mm) = 실제 높이 <b>${I.toFixed(1)}m</b> · 판이 얇을수록 경사가 부드럽고 층은 많아져요`;
+    $('mpType').querySelectorAll('button').forEach(b => b.onclick = () => { const t = cur().t; setMat(b.dataset.ty, t); draw(); });
+    $('mpT').querySelectorAll('button').forEach(b => b.onclick = () => { setMat(cur().type, +b.dataset.t); draw(); });
+    $('mpTi').onchange = () => { const t = Math.round(+$('mpTi').value * 2) / 2; if (t >= .5) { setMat(cur().type, t); draw(); } };
+    $('mpBed').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.b === 'custom') { $('mpCustom').hidden = !$('mpCustom').hidden; $('mpW').focus(); return; } setBed(b.dataset.b); draw(); });
+  };
+  $('mpOk').onclick = () => { const w = Math.round(+$('mpW').value), h = Math.round(+$('mpH').value); if (!(w >= 100 && h >= 100)) return toast('가로·세로를 100mm 이상으로 넣어 주세요.', 'warn'); setBed(`${Math.max(w, h)}x${Math.min(w, h)}`); $('mpCustom').hidden = true; draw(); toast(`판 크기 ${Math.max(w, h)}×${Math.min(w, h)}mm로 맞췄어요.`, 'ok'); };
+  ['mat', 'bed', 'scale', 'exag'].forEach(id => $(id).addEventListener('input', () => setTimeout(draw, 0)));
+  draw();
+}
+// 축척 칩에 마우스를 올리면: 이 축척이면 모형이 얼마나 되는지 미리 보여줌
+(function scaleTips() {
+  const box = $('scaleChips'); if (!box) return;
+  const tip = document.createElement('div'); tip.className = 'scaletip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+  const show = b => {
+    const n = +b.dataset.v; if (!n) return;
+    const st = settings(), mw = st.W * 1000 / n, mh = st.H * 1000 / n, I = st.t * n / 1000 / st.exag;
+    const tx = Math.ceil(mw / (st.bedW - 10)), ty = Math.ceil(mh / (st.bedH - 10)), person = 1.7 * 1000 / n, floor = 3 * 1000 / n;
+    const good = Math.max(mw, mh) > 1600 ? '너무 커요' : Math.max(mw, mh) < 120 ? '아주 작아요' : tx * ty === 1 ? '판 한 장에 쏙' : `판 ${tx}×${ty}로 나눠요`;
+    tip.innerHTML = `<b>1:${n}</b><span class="st-v">${good}</span>
+      <div class="st-g"><i>모형</i><em>${mw.toFixed(0)}×${mh.toFixed(0)}mm</em><i>판 한 층</i><em>실제 ${I.toFixed(1)}m</em><i>건물 한 층(3m)</i><em>${floor.toFixed(floor < 1 ? 2 : 1)}mm</em><i>사람(1.7m)</i><em>${person.toFixed(person < 1 ? 2 : 1)}mm</em></div>`;
+    const r = b.getBoundingClientRect(); tip.style.left = Math.min(innerWidth - 230, r.left) + 'px'; tip.style.top = (r.bottom + 8) + 'px'; tip.classList.add('on');
+  };
+  box.addEventListener('mouseover', e => { const b = e.target.closest('button'); if (b) show(b); });
+  box.addEventListener('mouseleave', () => tip.classList.remove('on'));
+  box.addEventListener('focusin', e => { const b = e.target.closest('button'); if (b) show(b); });
+  box.addEventListener('focusout', () => tip.classList.remove('on'));
+})();
+// 3D 도구 버튼 아이콘
+(function toolIcons() {
+  const ic = { iso: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', top: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 9v6M9 12h6"/>', front: '<rect x="5" y="8" width="14" height="11" rx="1.5"/><path d="M8 8V5h8v3"/>' };
+  document.querySelectorAll('#tool3d [data-cam]').forEach(b => { const p = ic[b.dataset.cam]; if (p) b.innerHTML = `<svg class="i" viewBox="0 0 24 24">${p}</svg><span>${b.textContent}</span>`; });
+  const sh = $('shot'); if (sh) sh.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>저장</span>';
+})();
+// 배경지도 고르기는 오른쪽 아래(확대 버튼 위)로 → 위쪽 검색창과 안 겹치게
+try { if (typeof layerCtl !== 'undefined') layerCtl.setPosition('bottomright'); } catch (e) { }
