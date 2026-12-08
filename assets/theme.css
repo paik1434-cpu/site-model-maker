@@ -138,3 +138,39 @@ aside button.on *,aside button[aria-checked="true"] *{color:#0e0f11!important}
 aside .tag,aside .val,#sheets .tag{background:rgb(255 255 255/.08)!important;color:var(--sub)!important;border:0!important}
 .ft-svg{color:#ff8a7a!important}.ft-dxf{color:#8fb0ff!important}.ft-stl{color:#b9cf8a!important}.ft-csv{color:#e9c477!important}.ft-geojson{color:#8fc7b1!important}
 #sheets thead,#sheets tr:first-child{background:transparent!important}
+.kindseg{display:flex;gap:6px;margin:0 0 14px}
+.kindseg button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 16px;border-radius:16px;border:0;background:rgb(255 255 255/.05)!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important;cursor:pointer}
+.kindseg button small{font-size:11.5px;color:var(--sub)}
+.kindseg button.on{background:var(--lav)!important;color:#0e0f11!important}
+.kindseg button.on small{color:#3b3550!important}
+.kindseg button:disabled{opacity:.35;cursor:default}
+.budget{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px}
+.budget label{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff!important}
+.budget .unit{max-width:180px}
+.bmsg{font-size:12.5px;color:var(--sub);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bmsg .ok{color:var(--sage);font-weight:700}.bmsg .no{color:#ff9a8a;font-weight:700}
+.bmsg .btn{margin-left:auto}
+.rec{margin-top:10px;padding:10px 12px;border-radius:14px;background:rgb(201 184 245/.08);box-shadow:inset 0 0 0 1px rgb(201 184 245/.25)}
+.rec:empty{display:none}
+.rec-h{display:flex;align-items:center;gap:6px;font-weight:800;font-size:12.5px;color:var(--lav)}
+.rec-h svg{width:15px;height:15px}.rec-h small{color:var(--sub);font-weight:600}
+.rec-l{display:grid;gap:3px;margin:6px 0 8px;font-size:12.5px;color:var(--ink)}
+.rec-l small{color:var(--sub);margin-left:4px}
+.rec-ok{font-size:12px;color:var(--sage);font-weight:700}
+.rec .btn{width:100%;justify-content:center}
+.ms-row{display:flex;align-items:center;gap:8px;margin-top:8px}.ms-row .unit{flex:1}
+.ms-q{display:flex;gap:5px;margin-top:8px}
+.ms-q button{flex:1;padding:7px 4px;border-radius:12px;border:0;font-size:12px;font-weight:700}
+/* 더 잘 보이게: 글자 대비·아이콘 크기 */
+:root{--sub:#aeb2b8!important;--faint:#7d828a!important}
+.rail{width:74px}:root{--rail:74px}
+.rail button{width:62px;color:#c3c6cb}
+.rail button svg.ic{width:24px;height:24px;stroke-width:1.8}
+.rail button span{font-size:11.5px}
+aside summary .val,aside .ih .tag,aside summary .tag{color:#d5d8dc!important;background:rgb(255 255 255/.09)!important;font-size:11.5px}
+aside .sec summary,aside .ih{font-size:14.5px!important}
+aside label{font-size:12.5px!important}
+.drawbar button.on,.drawbar .on{background:var(--lav)!important;color:#0e0f11!important}
+.drawbar button svg,.drawbar button .i{width:20px;height:20px}
+.drawbar button{font-size:11px!important}
+svg.i{stroke-width:1.8}

@@ -2645,3 +2645,96 @@ addRoads3d = function (M, layers, t) {
   const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.receiveShadow = true; layers[k].add(m); } };
   add(floor, fm); add(wallD, dm); add(wallL, lm);
 };
+
+/* =====================================================================
+   v2.2 제작 파일: 재료별로 따로 보기 · 예산 맞추기 / 판 크기 고르면 추천 세팅 / 3D에서 모형 크기 바꾸기
+   ===================================================================== */
+const setScaleTo = n => {
+  n = Math.max(10, Math.round(n));
+  if ([...$('scale').options].some(o => +o.value === n)) { $('scale').value = String(n); $('scale').dispatchEvent(new Event('input')); if (typeof syncChips === 'function') syncChips(); }
+  else { $('scaleCustom').value = n; $('scaleCustom').dispatchEvent(new Event('change')); }
+};
+const setThick = t => { const sel = $('mat'), cur = sel.options[sel.selectedIndex].textContent.split(' ')[0]; let i = [...sel.options].findIndex(o => o.textContent.startsWith(cur) && +o.value === t); if (i < 0) i = [...sel.options].findIndex(o => +o.value === t); if (i < 0 || i === sel.selectedIndex) return false; sel.selectedIndex = i; sel.dispatchEvent(new Event('input')); sel.dispatchEvent(new Event('change')); return true; };
+const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync === 'function' && capSync(); };
+{
+  const og = renderSheets;
+  renderSheets = function (M) {
+    og(M);
+    const box = $('sheets'); if (!box || !M.laser) return;
+    // ① 재료별 보기: 대지(등고) / 매스(건물)
+    const subs = [...box.querySelectorAll('h4.sub')];
+    const kindOf = h => /^대지 판/.test(h.textContent) ? 'land' : /^매스/.test(h.textContent) ? 'mass' : null;
+    subs.forEach(h => { const k = kindOf(h); if (!k) return; h.dataset.kind = k; const g = h.nextElementSibling; if (g && g.classList.contains('sheetgrid')) g.dataset.kind = k; });
+    const st = M.st, L = M.laser, MS = L.MASS, hasMass = !!(L.mSheets.length || M.templates);
+    const view = S.sheetView || 'all';
+    const seg = document.createElement('div'); seg.className = 'kindseg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', '보기');
+    seg.innerHTML = [['all', '전체', ''], ['land', '대지 · 등고', `${st.matName} · ${L.tSheets.length}장`], ['mass', '건물 매스', hasMass ? `${MS.name} · ${L.mSheets.length || (M.templates ? M.templates.sheets.length : 0)}장` : '없음']]
+      .map(([k, t, s]) => `<button data-k="${k}" class="${k === view ? 'on' : ''}" ${k === 'mass' && !hasMass ? 'disabled' : ''}><b>${t}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('');
+    const tb = box.querySelector('.toolbar'); tb.insertAdjacentElement('afterend', seg);
+    const applyView = v => { S.sheetView = v; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === v)); box.querySelectorAll('[data-kind]').forEach(e => e.style.display = v === 'all' || e.dataset.kind === v ? '' : 'none'); };
+    seg.querySelectorAll('button').forEach(b => b.onclick = () => applyView(b.dataset.k)); applyView(view);
+    // ② 예산 맞추기
+    const C = fabCost(M), tLine = C.lines.find(l => l.what.startsWith('대지')), other = C.total - (tLine ? tLine.qty * tLine.unit : 0);
+    const budget = +fabStore.get('smm_budget', 0) || 0;
+    const cc = box.querySelector('.costcard'); if (!cc) return;
+    cc.insertAdjacentHTML('beforeend', `<div class="budget"><label>예산<span class="unit"><input id="budgetIn" type="number" min="0" step="1000" value="${budget || ''}" placeholder="예: 15000"><span>원</span></span></label><div class="bmsg" id="bMsg"></div></div>`);
+    const show = () => {
+      const b = +$('budgetIn').value || 0, msg = $('bMsg'); fabStore.set('smm_budget', b);
+      if (!b) { msg.innerHTML = '예산을 넣으면 그 안에서 만들 수 있게 판 층 수·두께를 맞춰 드려요.'; return; }
+      if (C.total <= b) { msg.innerHTML = `<span class="ok">예산 안이에요</span> · ${wonFmt(b - C.total)} 남아요`; return; }
+      if (!tLine) { msg.innerHTML = `<span class="no">${wonFmt(C.total - b)} 넘어요</span> · 매스 재료를 바꿔 보세요`; return; }
+      const allow = Math.floor((b - other) / tLine.unit);
+      if (allow < 1) { msg.innerHTML = `<span class="no">매스만으로 예산을 넘어요</span> · 매스 재료를 아이소핑크·없음으로 바꿔 보세요`; return; }
+      const cap = Math.max(3, Math.floor((M.N + 1) * allow / tLine.qty));
+      msg.innerHTML = `<span class="no">${wonFmt(C.total - b)} 넘어요</span> · 대지 판을 ${tLine.qty}장 → <b>${allow}장</b>으로 줄이면 돼요 <button class="btn pri sm" id="bFit">예산에 맞추기 (${cap}층)</button>`;
+      $('bFit').onclick = () => { S.budgetFit = { b, tries: 0 }; setCap(cap); liveRebuild(true, 0); toast(`판 층 수를 ${cap}층으로 맞추는 중…`); };
+    };
+    $('budgetIn').addEventListener('change', show); show();
+    // 맞춘 뒤에도 넘으면 한 단계씩 더 줄임(최대 4번)
+    if (S.budgetFit && !L.pending) {
+      const f = S.budgetFit;
+      if (C.total <= f.b) { toast(`예산 ${wonFmt(f.b)} 안으로 맞췄어요 · ${M.N + 1}층 · 대지 판 ${L.tSheets.length}장`, 'ok'); S.budgetFit = null; window.SFX && SFX.play('ok'); }
+      else if (++f.tries <= 4 && M.N + 1 > 3) { setCap(Math.max(3, M.N)); liveRebuild(true, 0); }
+      else { toast('층을 더 줄이기 어려워요. 두께 5T나 작은 판을 써 보세요.', 'warn'); S.budgetFit = null; }
+    }
+  };
+}
+// 판 크기를 고르면 추천 세팅 (층 간격이 2~6m가 되도록 두께, 층이 너무 많으면 층 수 제한)
+(function fitRecommend() {
+  const note = $('fitNote'); if (!note) return;
+  const box = document.createElement('div'); box.className = 'rec'; box.id = 'fitRec'; document.querySelector('.fitbox').appendChild(box);
+  const calc = () => {
+    if (!document.querySelector('.fitbox.active')) { box.innerHTML = ''; return; }
+    const st = settings(), sc = st.scale, I = st.t * sc / 1000;
+    const ts = [2, 2.5, 3, 5].map(t => ({ t, I: t * sc / 1000 })).sort((a, b) => Math.abs(Math.log(a.I / 4)) - Math.abs(Math.log(b.I / 4)));
+    const best = ts[0]; let ex = 1; if (best.I > 8) ex = best.I > 16 ? 3 : 2;
+    const relief = S.model ? (S.model.N + 1) * S.model.I : null, layers = relief ? Math.ceil(relief * ex / best.I) : null;
+    const cap = layers && layers > 16 ? 12 : 0;
+    const items = [`두께 <b>${best.t}T</b> <small>한 층 ${best.I.toFixed(1)}m</small>`];
+    if (ex > 1) items.push(`수직 과장 <b>${ex}배</b> <small>축척이 작아 평평해 보여서</small>`);
+    if (cap) items.push(`판 층 수 <b>${cap}층</b> <small>지금 그대로면 ${layers}층</small>`);
+    const same = best.t === st.t && ex === (+$('exag').value || 1) && (!cap || S.layerCap === cap);
+    box.innerHTML = `<div class="rec-h"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg>추천 세팅 <small>1:${sc}</small></div><div class="rec-l">${items.map(x => `<span>${x}</span>`).join('')}</div>${same ? '<div class="rec-ok">지금 추천대로예요</div>' : '<button class="btn pri sm" id="recGo">추천대로 맞추기</button>'}`;
+    const go = $('recGo'); if (go) go.onclick = () => { setThick(best.t); if (ex !== (+$('exag').value || 1)) { $('exag').value = ex; $('exag').dispatchEvent(new Event('input')); } if (cap) setCap(cap); if (S.data) liveRebuild(true, 0); calc(); toast('추천 세팅으로 맞췄어요.', 'ok'); window.SFX && SFX.play('ok'); };
+  };
+  ['scale', 'mat', 'exag', 'bed', 'siteW', 'siteH'].forEach(id => $(id) && $(id).addEventListener('input', () => setTimeout(calc, 150)));
+  document.querySelectorAll('#fitChips button,#fitN button,#fitOri button,#fitMode button').forEach(b => b.addEventListener('click', () => setTimeout(calc, 150)));
+  { const og = render3dLaser; render3dLaser = function (M) { og(M); calc(); }; }
+  calc();
+})();
+// 3D 미리보기에서 모형 크기 바꾸기: 가로 mm를 정하면 축척이 따라 바뀜 (대상지 범위는 그대로)
+(function modelSize() {
+  const card = document.createElement('section'); card.className = 'sec infocard msize'; card.dataset.pane = 'v3d'; card.dataset.grp = 'land info'; card.id = 'mSizeCard';
+  card.innerHTML = `<div class="ih"><svg class="i"><use href="#i-ruler"/></svg>모형 크기<span class="tag" id="msTag"></span></div>
+    <div class="ms-row"><div class="unit"><input id="msW" type="number" min="50" max="3000" step="10" aria-label="모형 가로"><span>mm</span></div><b>×</b><div class="unit"><input id="msH" type="number" min="50" max="3000" step="10" aria-label="모형 세로"><span>mm</span></div></div>
+    <div class="ms-q"><button data-f=".8">작게</button><button data-f="1.25">크게</button><button data-bed="1">판 1장에 맞게</button></div>
+    <div class="hint" id="msHint">범위는 그대로 두고 축척만 바꿔요.</div>`;
+  const sc = document.querySelector('aside .scroll'), anchor = $('siteCard'); anchor ? sc.insertBefore(card, anchor) : sc.appendChild(card);
+  const sync = () => { const st = settings(); $('msW').value = Math.round(st.W * 1000 / st.scale); $('msH').value = Math.round(st.H * 1000 / st.scale); $('msTag').textContent = '1:' + st.scale; };
+  const toW = (mw, which) => { const st = settings(); const n = (which === 'h' ? st.H : st.W) * 1000 / mw; setScaleTo(n); sync(); if (S.data) liveRebuild(true, 0); };
+  $('msW').onchange = () => toW(+$('msW').value, 'w'); $('msH').onchange = () => toW(+$('msH').value, 'h');
+  card.querySelectorAll('[data-f]').forEach(b => b.onclick = () => toW(+$('msW').value * +b.dataset.f, 'w'));
+  card.querySelector('[data-bed]').onclick = () => { const st = settings(); const k = Math.max(st.W * 1000 / (Math.max(st.bedW, st.bedH) - 10), st.H * 1000 / (Math.min(st.bedW, st.bedH) - 10)); setScaleTo(Math.ceil(k)); sync(); if (S.data) liveRebuild(true, 0); };
+  $('scale').addEventListener('input', () => setTimeout(sync, 0)); ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', sync));
+  sync();
+})();
