@@ -668,7 +668,7 @@ function render3dLaser(M) {
   $('ov3d').innerHTML = `<b>레이저 적층</b> · ${st.matName} ${M.N + 1}층 · 높이 ${((M.N + 1) * st.t).toFixed(0)}mm<br>` +
     `<span>매스 ${M.bld.length}동 · ${MS.short}${st.massFix === 'socket' ? ` · 소켓 공차 ${st.tol}mm` : ''}</span><br>` +
     (() => { const q = roadModeTxt(M); return M.roads.length ? `<span>도로 ${q.edge ? `넓은 길 ${q.edge}개는 양쪽 경계선` : ''}${q.edge && q.one ? ' · ' : ''}${q.one ? `좁은 길 ${q.one}개는 한 줄` : ''}${q.skip ? ` · 작은 길 ${q.skip}개 생략` : ''}</span><br>` : ''; })() +
-    `<span class="sub">클릭·끌기 선택 · 휠 누르고 끌기 돌리기 · Ctrl+끌기 옮기기 · Del 지우기</span>`;
+    `<span class="sub">클릭 선택 · 휠끌기 돌리기 · Ctrl+끌기 옮기기 · Del 지우기</span>`;
   fabAfter3d(M);
 }
 function addBuildings3d(g, M, zOf, sinkAdd = 0, forStl = false) {
@@ -3102,9 +3102,9 @@ addRoads3d = (function () {
    ===================================================================== */
 const MOCK_STYLES = [
   { id: 'white', name: '화이트 스터디', sw: ['#f3f1ec', '#e2ddd3', '#d9d4c9'], p: { massColor: '#f6f4ef', treeColor: '#e6e2da', bg: '#eceae5', road: 'light', trees: 1, sat: 0 } },
-  { id: 'wood', name: '우드 대지 + 흰 매스', sw: ['#c79a6b', '#f6f4ef', '#9fb08a'], p: { massColor: '#f6f4ef', treeColor: '#a7b68f', bg: null, road: null, trees: 1, sat: 0 } },
-  { id: 'dark', name: '다크 프레젠테이션', sw: ['#1e2326', '#f3f1ec', '#c9c3b6'], p: { massColor: '#f3f1ec', treeColor: '#cfc9bc', bg: '#1e2326', road: 'deep', trees: 1, sat: 0 } },
-  { id: 'warm', name: '코르크 · 우드톤', sw: ['#e9dcc4', '#b9a27d', '#efe7da'], p: { massColor: '#ead9bd', treeColor: '#b49b72', bg: '#efe7da', road: null, trees: 1, sat: 0 } },
+  { id: 'wood', name: '우드 + 흰 매스', sw: ['#c79a6b', '#f6f4ef', '#9fb08a'], p: { massColor: '#f6f4ef', treeColor: '#a7b68f', bg: null, road: null, trees: 1, sat: 0 } },
+  { id: 'dark', name: '다크 발표용', sw: ['#1e2326', '#f3f1ec', '#c9c3b6'], p: { massColor: '#f3f1ec', treeColor: '#cfc9bc', bg: '#1e2326', road: 'deep', trees: 1, sat: 0 } },
+  { id: 'warm', name: '코르크 우드', sw: ['#e9dcc4', '#b9a27d', '#efe7da'], p: { massColor: '#ead9bd', treeColor: '#b49b72', bg: '#efe7da', road: null, trees: 1, sat: 0 } },
   { id: 'real', name: '위성 맞대기', sw: ['#6f7a5c', '#bfb8a8', '#f3f1ec'], p: { massColor: '#f3f1ec', trees: 0, sat: 1 } },
 ];
 const MASS_TYPES = [
@@ -3300,4 +3300,160 @@ function fitBoard(bw, bh, quiet) {
     document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== b && !b.contains(e.target)) pop.hidden = true; });
   }
   sync();
+})();
+
+/* v2.9 3D 미리보기에서 재료 바꾸기: 도구줄 '재료' 버튼 → 대지 재료(판 두께)와 매스 재료를 바로 고르면 미리보기가 다시 만들어져요 */
+(function matPicker() {
+  const bar = $('tool3d'); if (!bar) return;
+  const b = document.createElement('button'); b.className = 'btn bpbtn matbtn'; b.type = 'button'; b.title = '대지·매스 재료 바꾸기';
+  b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg><span class="glab">재료</span>';
+  const pb = bar.querySelector('.bpbtn'); (pb || $('viewSeg')).insertAdjacentElement('afterend', b);
+  const pop = document.createElement('div'); pop.className = 'bppop bpicker matpop'; pop.hidden = true; bar.parentElement.appendChild(pop);
+  const render = () => {
+    const sel = $('mat'), ms = $('massMat');
+    const land = [...sel.options].map((o, i) => `<button data-li="${i}" class="${i === sel.selectedIndex ? 'on' : ''}"><i style="background:${o.dataset.c}"></i>${o.textContent}</button>`).join('');
+    const mass = FAB_MASS.map(m => `<button data-mid="${m.id}" class="${m.id === ms.value ? 'on' : ''}"><i style="background:${m.color}"></i>${m.short}</button>`).join('');
+    pop.innerHTML = `<div class="bp-h"><b>재료 바꾸기</b><small>고르면 바로 다시 만들어요</small></div>
+      <label>대지(등고 판)</label><div class="bp-chips mp">${land}</div>
+      <label>건물 매스</label><div class="bp-chips mp">${mass}</div>
+      <div class="hint">판 두께가 바뀌면 층 수도 바뀌어요. 재료비는 제작 파일 탭에서 다시 계산돼요.</div>`;
+    pop.querySelectorAll('[data-li]').forEach(x => x.onclick = () => { sel.selectedIndex = +x.dataset.li; sel.dispatchEvent(new Event('input')); sel.dispatchEvent(new Event('change')); window.SFX && SFX.play('ok'); toast(`대지 재료: ${sel.options[sel.selectedIndex].textContent}`, 'ok'); render(); });
+    pop.querySelectorAll('[data-mid]').forEach(x => x.onclick = () => { const btn = document.querySelector(`#massMats [data-id="${x.dataset.mid}"]`); if (btn) btn.click(); else { ms.value = x.dataset.mid; ms.dispatchEvent(new Event('change')); } window.SFX && SFX.play('ok'); toast(`매스 재료: ${massMat(x.dataset.mid).short}`, 'ok'); render(); });
+  };
+  b.onclick = e => { e.stopPropagation(); document.querySelectorAll('.bppop').forEach(p => { if (p !== pop) p.hidden = true; }); pop.hidden = !pop.hidden; if (!pop.hidden) { render(); const r = b.getBoundingClientRect(), pr = bar.parentElement.getBoundingClientRect(); pop.style.left = Math.max(12, r.left - pr.left - 140) + 'px'; } };
+  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !b.contains(e.target)) pop.hidden = true; });
+})();
+
+/* =====================================================================
+   v3.0 도로 다시 만들기: 각진 사각형 조각 → 하나로 이어진 매끈한 도로
+   1) 중심선의 잔떨림을 지우고(단순화) 꺾이는 곳을 곡선으로 둥글게
+   2) 폭만큼 부풀려(이음은 매끈하게, 끝은 둥글게) 모든 도로를 하나의 면으로 합침 → 교차로가 자연스럽게 이어짐
+   3) 각 층에서 '그 층 윗면이 실제로 보이는 곳'에만 홈으로 파서 그림(스텐실) → 층 경계·허공·건물 위로 안 삐져나감
+   ===================================================================== */
+addRoads3d = (function () {
+  const cache = new WeakMap();
+  const dp = (pts, tol) => { // Douglas–Peucker
+    if (pts.length < 3) return pts; const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const st = [[0, pts.length - 1]];
+    while (st.length) { const [i, j] = st.pop(), a = pts[i], b = pts[j], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9; let md = 0, mi = -1;
+      for (let k = i + 1; k < j; k++) { const d = Math.abs((pts[k][0] - a[0]) * dy - (pts[k][1] - a[1]) * dx) / L; if (d > md) { md = d; mi = k; } }
+      if (md > tol) { keep[mi] = 1; st.push([i, mi], [mi, j]); } }
+    return pts.filter((_, i) => keep[i]);
+  };
+  const round = (pts, R) => { // 꺾인 곳마다 이차 곡선으로 둥글게 (옆 구간의 45%까지만 → 이웃 곡선끼리 안 겹침)
+    if (pts.length < 3) return pts; const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+      const d = Math.min(l1 * .45, l2 * .45, R); if (d < .05 || l1 < 1e-6 || l2 < 1e-6) { out.push(b); continue; }
+      const p = [b[0] + (a[0] - b[0]) / l1 * d, b[1] + (a[1] - b[1]) / l1 * d], q = [b[0] + (c[0] - b[0]) / l2 * d, b[1] + (c[1] - b[1]) / l2 * d];
+      const cosA = ((a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1])) / (l1 * l2), n = cosA < -.995 ? 1 : 8;
+      for (let s = 0; s <= n; s++) { const u = n === 1 ? .5 : s / n, v = 1 - u; out.push([v * v * p[0] + 2 * v * u * b[0] + u * u * q[0], v * v * p[1] + 2 * v * u * b[1] + u * u * q[1]]); }
+    }
+    out.push(pts[pts.length - 1]); return out;
+  };
+  const circle = (c, r, n = 20) => { const ring = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; ring.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]); } ring.push(ring[0].slice()); return [ring]; };
+  const ribbon = (P, hw) => { // 폭 hw로 부풀린 띠를 12점씩 끊어서(겹치게) 여러 다각형으로
+    const n = P.length, N = [];
+    for (let i = 0; i < n; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      let s = hw;
+      if (i > 0 && i < n - 1) { const u = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]], lu = Math.hypot(...u) || 1; const cs = (u[0] / lu) * dx + (u[1] / lu) * dy; s = hw / Math.max(.5, cs); }
+      N.push([-dy * s, dx * s]);
+    }
+    const polys = [];
+    for (let i0 = 0; i0 < n - 1; i0 += 11) {
+      const i1 = Math.min(n - 1, i0 + 12), L = [], Rr = [];
+      for (let i = i0; i <= i1; i++) { L.push([P[i][0] + N[i][0], P[i][1] + N[i][1]]); Rr.push([P[i][0] - N[i][0], P[i][1] - N[i][1]]); }
+      const ring = L.concat(Rr.reverse()); ring.push(ring[0].slice()); polys.push([ring]);
+    }
+    return polys;
+  };
+  const build = M => {
+    if (cache.has(M)) return cache.get(M);
+    const { mw, mh } = M, polys = [], cl = [];
+    for (const r of M.roads) {
+      if (!(r.w >= ROAD_MIN_MM) || r.length < 2) continue;
+      const w = Math.max(.6, r.w), hw = w / 2;
+      let P = dp(r.map(p => [p[0], p[1]]), Math.max(.05, w * .08));
+      P = round(P, Math.max(3, w * 3)); P = round(P, Math.max(1, w * .6));
+      cl.push({ P, hw });
+      for (const q of ribbon(P, hw)) polys.push(q);
+      polys.push(circle(P[0], hw), circle(P[P.length - 1], hw));
+    }
+    let U = [];
+    if (polys.length && window.polygonClipping) {
+      try { U = polygonClipping.union(...polys); }
+      catch (e) { U = []; for (const q of polys) { try { U = polygonClipping.union(U, q); } catch (e2) { } } }
+      try { U = polygonClipping.intersection(U, [[[0, 0], [mw, 0], [mw, mh], [0, mh], [0, 0]]]); } catch (e) { }
+    }
+    const res = { U, cl }; cache.set(M, res); return res;
+  };
+  return function (M, layers, t) {
+    if (!M.roads || !M.roads.length) return;
+    const { U, cl } = build(M); if (!U.length) return;
+    const { mw, mh } = M;
+    const Lk = (x, y) => M.layerOf(M.elevAtMM(Math.min(mw - .01, Math.max(0, x)), Math.min(mh - .01, Math.max(0, y))));
+    // 도로가 지나가는 층만 (중심선·양옆을 1mm 간격으로 훑기)
+    const ks = new Set();
+    for (const { P, hw } of cl) for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L)), nx = -(b[1] - a[1]) / (L || 1) * hw, ny = (b[0] - a[0]) / (L || 1) * hw;
+      for (let s = 0; s <= n; s++) { const x = a[0] + (b[0] - a[0]) * s / n, y = a[1] + (b[1] - a[1]) * s / n; ks.add(Lk(x, y)); ks.add(Lk(x + nx, y + ny)); ks.add(Lk(x - nx, y - ny)); }
+    }
+    // 바닥 삼각형 + 경계선(벽·각인 선)
+    const tri = [], edges = [], onBorder = (a, b) => (Math.abs(a[0]) < .01 && Math.abs(b[0]) < .01) || (Math.abs(a[0] - mw) < .01 && Math.abs(b[0] - mw) < .01) || (Math.abs(a[1]) < .01 && Math.abs(b[1]) < .01) || (Math.abs(a[1] - mh) < .01 && Math.abs(b[1] - mh) < .01);
+    for (const poly of U) {
+      const area0 = r => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return Math.abs(s / 2); };
+      const rings = poly.filter((r, ri) => ri === 0 || area0(r) > 6).map(r => r.slice(0, -1));
+      const area = r => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+      const outer = rings[0].map(p => new THREE.Vector2(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new THREE.Vector2(p[0], p[1])));
+      let faces = []; try { faces = THREE.ShapeUtils.triangulateShape(outer, holes); } catch (e) { }
+      const all = outer.concat(...holes);
+      for (const f of faces) for (const i of f) tri.push(all[i].x, 0, all[i].y);
+      rings.forEach((r, ri) => { const ccw = area(r) > 0, wantCcw = ri === 0; // 바깥=반시계, 구멍=시계로 맞춤
+        const rr = ccw === wantCcw ? r : r.slice().reverse();
+        for (let i = 0; i < rr.length; i++) { const a = rr[i], b = rr[(i + 1) % rr.length]; if (!onBorder(a, b)) edges.push([a, b]); } });
+    }
+    const depth = Math.min(.8, Math.max(.4, t * .27));
+    const base = new THREE.Color(M.st.matColor || '#c79a6b');
+    const look = S.look && S.look.road;
+    const f = look === 'deep' ? .5 : look === 'light' ? .9 : S.roadFill ? .74 : .82;
+    const ws = cl.map(c => c.hw * 2).sort((a, b) => a - b), wMed = ws[ws.length >> 1] || 6, lw = Math.min(1.4, Math.max(.35, wMed * .07));
+    const sun = [-.6, -.45];
+    // 벽·선은 층과 무관하게 한 번만 계산(높이는 아래에서 t 기준)
+    const per = {}, bucket = k => per[k] || (per[k] = { wl: [], wd: [], ln: [] });
+    const y1 = t, y0 = t - depth;
+    for (const [a, b] of edges) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 1e-5) continue;
+      const ox = dz / L, oz = -dx / L;
+      const { wl, wd, ln } = bucket(Lk((a[0] + b[0]) / 2 - ox * .3, (a[1] + b[1]) / 2 - oz * .3)); // 이 벽이 실제로 있는 층에만 // 바깥쪽(도로 밖) 방향: 반시계 고리의 오른쪽
+      // 벽: 바깥 가장자리에서 아래로. 안쪽에서 보이도록 면 방향 맞춤
+      const v = [a[0], y1, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], a[0], y0, a[1], b[0], y0, b[1]];
+      ((ox * sun[0] + oz * sun[1]) > 0 ? wd : wl).push(...v);
+      const ex = ox * lw, ez = oz * lw;
+      ln.push(a[0], y1, a[1], b[0], y1, b[1], b[0] + ex, y1, b[1] + ez, a[0], y1, a[1], b[0] + ex, y1, b[1] + ez, a[0] + ex, y1, a[1] + ez);
+    }
+    const top = new Float32Array(tri.length), bot = new Float32Array(tri.length);
+    for (let i = 0; i < tri.length; i += 3) { top[i] = tri[i]; top[i + 1] = t; top[i + 2] = tri[i + 2]; bot[i] = tri[i]; bot[i + 1] = t - depth; bot[i + 2] = tri[i + 2]; }
+    const geo = arr => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+    const G = { top: geo(top), bot: geo(bot) };
+    const E = {}; for (const k in per) { const p = per[k]; E[k] = { wl: p.wl.length && geo(p.wl), wd: p.wd.length && geo(p.wd), ln: p.ln.length && geo(p.ln) }; }
+    const KS = { stencilWrite: true, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp };
+    const maskA = r => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 6, depthFunc: THREE.GreaterEqualDepth, stencilRef: r, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, KS));
+    const maskB = () => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, depthFunc: THREE.GreaterDepth, stencilRef: 0, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ZeroStencilOp }, KS));
+    const fill = (M0, r, zero) => Object.assign(M0, KS, { stencilRef: r, stencilFunc: THREE.EqualStencilFunc, stencilZPass: zero ? THREE.ZeroStencilOp : THREE.KeepStencilOp, depthFunc: THREE.AlwaysDepth, depthWrite: false, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(f) });
+    let li = 0;
+    for (const k of Object.keys(layers)) {
+      li++;
+      const grp = layers[k]; if (!ks.has(+k) && !ks.has(k)) continue;
+      const ref = (li % 250) + 1;
+      const add = (g, mat, step) => { if (!g) return; mat.transparent = true; const m = new THREE.Mesh(g, mat); m.renderOrder = 10 + li * .01 + step * .001; m.userData.terrain = true; m.userData.road = true; m.userData.groove = true; m.frustumCulled = false; grp.add(m); };
+      add(G.top, maskA(ref), 0); add(G.top, maskB(), 1);
+      add(G.bot, fill(floorMat.clone(), ref), 2);
+      const e = E[k] || {};
+      add(e.wd, fill(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.5) }), ref), 3);
+      add(e.wl, fill(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.86) }), ref), 3.5);
+      if (e.ln) { add(e.ln, maskA(255), 4); add(e.ln, maskB(), 5); add(e.ln, fill(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(look === 'light' ? .45 : .28) }), 255, true), 6); }
+    }
+  };
 })();

@@ -279,3 +279,18 @@ aside .ih .tag,aside summary .tag,aside .gtitle .tag{background:rgb(255 255 255/
 .bpbtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px!important;border-radius:999px!important;margin-left:6px;white-space:nowrap}
 .bpbtn svg{width:16px;height:16px}
 .bp-cus input{background:rgb(255 255 255/.07)!important;color:#fff!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;border-radius:10px!important}
+.matpop{width:360px}
+.matpop .mp>button{display:inline-flex;align-items:center;gap:6px}
+.matpop .mp>button i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0/.25)}
+/* v2.9 UI 다듬기 2 */
+#ov3d .sub{white-space:nowrap;font-size:11px}
+#ov3d{max-width:none!important;width:auto!important}
+.look-go small,#lookGoSub{color:rgb(14 15 17/.62)!important}
+.mstyles button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool3d .bpbtn{min-width:38px;justify-content:center}
+.tool3d.compact .bpbtn{padding:0 10px!important}
+.tool3d.compact .qmodel .glab,.tool3d.compact .bpbtn .glab{display:inline}
+.tool3d.compact [data-cam] span,.tool3d.compact #shot span,.tool3d.compact [data-cam] .glab,.tool3d.compact #shot .glab{display:none}
+.tool3d.compact [data-cam],.tool3d.compact #shot{padding:0 9px!important}
+.tool3d.compact input[type=range]{width:64px}
+.tool3d.tiny .qmodel .glab,.tool3d.tiny .bpbtn .glab{display:none}
