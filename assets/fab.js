@@ -1682,7 +1682,10 @@ function splitForNest(pieces, st) {
     if (S.mode !== 'laser' || typeof siteBBox !== 'function') return;
     const st = settings(), b = siteBBox();
     const mw = st.W * 1000 / st.scale, mh = st.H * 1000 / st.scale;
-    const cw = st.bedW - 10, ch = st.bedH - 10, tx = Math.ceil(mw / cw), ty = Math.ceil(mh / ch);
+    // 판은 가로·세로 어느 쪽으로든 놓을 수 있으니 장수가 적은 방향으로
+    let cw = st.bedW - 10, ch = st.bedH - 10;
+    if (Math.ceil(mw / ch) * Math.ceil(mh / cw) < Math.ceil(mw / cw) * Math.ceil(mh / ch)) [cw, ch] = [ch, cw];
+    const tx = Math.ceil(mw / cw), ty = Math.ceil(mh / ch);
     // 상자 좌표(u: 가로, v: 세로, m) → 위경도 (돌린 상자도 맞게)
     const t = (b.rot || 0) * Math.PI / 180, kx = 111320 * Math.cos(b.lat * Math.PI / 180);
     const F = (u, v) => [b.lat + (u * Math.sin(t) + v * Math.cos(t)) / 110540, b.lon + (u * Math.cos(t) - v * Math.sin(t)) / kx];
@@ -1710,7 +1713,36 @@ function splitForNest(pieces, st) {
     const b = siteBBox(); map.flyTo([b.lat, b.lon], siteZoom(), { duration: .6 });
   };
   window.fitView = fitView;
-  $('fitView').onclick = () => { fitView(); haptic && haptic(); };
+  // 맞춤 = 지금 화면에 보이는 곳을 대상지로. 모형(판) 크기는 그대로, 축척만 바뀜 → 강서구 전체든 야구장 하나든 같은 크기 목업
+  const fitToScreen = () => {
+    const sz = map.getSize(), cs = getComputedStyle(document.documentElement);
+    const px = v => parseFloat(cs.getPropertyValue(v)) || 0, gap = px('--gap') || 16;
+    const L0 = px('--side') + gap * 2 + 84, R0 = sz.x - (document.querySelector('aside.side-r') && innerWidth > 900 ? px('--side-r') + gap * 2 : gap);
+    const T0 = (px('--topbar') || 72) + 70, B0 = sz.y - 70;
+    let vw = Math.max(80, R0 - L0) * .86, vh = Math.max(80, B0 - T0) * .86;
+    // 판 비율 (판 맞추기 설정이 없으면 지금 작업판)
+    if (!fit) fit = cur(); fit.mode = 'scale';
+    let [bw, bh] = fit.bed.split('x').map(Number); const n = fit.n || 1;
+    const landView = vw >= vh, o = fit.o || (landView ? 'land' : 'port');
+    if ((o === 'port') !== (bh > bw)) [bw, bh] = [bh, bw];
+    const cols = n === 4 ? 2 : (n === 2 && bw >= bh ? 2 : 1), rows = n === 4 ? 2 : (n === 2 && bw < bh ? 2 : 1);
+    const ar = ((bw - SAFE) * cols) / ((bh - SAFE) * rows);
+    if (vw / vh > ar) vw = vh * ar; else vh = vw / ar;
+    const cx = (L0 + R0) / 2, cy = (T0 + B0) / 2;
+    const c = map.containerPointToLatLng([cx, cy]);
+    let W = map.distance(map.containerPointToLatLng([cx - vw / 2, cy]), map.containerPointToLatLng([cx + vw / 2, cy]));
+    let H = map.distance(map.containerPointToLatLng([cx, cy - vh / 2]), map.containerPointToLatLng([cx, cy + vh / 2]));
+    const k = Math.min(1, 3000 / Math.max(W, H)); W = Math.max(10, Math.round(W * k)); H = Math.max(10, Math.round(H * k));
+    if (S.shape && typeof setShape === 'function') setShape(null);
+    S.box.c = [c.lat, c.lng]; S.box.rot = 0;
+    self = true; $('siteW').value = W; $('siteH').value = H; $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input')); self = false;
+    save(); apply(true); updateRect();
+    toast(`보이는 곳 ${W}×${H}m → ${$('fitNote').textContent}${k < 1 ? ' (최대 3km로 줄였어요)' : ''}`, 'ok');
+  };
+  window.fitToScreen = fitToScreen;
+  $('fitView').onclick = () => { fitToScreen(); haptic && haptic(); };
+  $('fitView').title = '지금 보이는 곳을 대상지로 (모형 크기는 그대로, 축척만 바뀌어요) · 대상지로 돌아가기는 F';
+  document.addEventListener('keydown', e => { if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && S.tab === 'vMap') fitToScreen(); });
   document.addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && S.tab === 'vMap') fitView(); });
   $('myLoc').onclick = () => {
     if (!navigator.geolocation) return toast('이 브라우저는 위치를 알려주지 않아요.', 'warn');
@@ -2420,7 +2452,7 @@ function iconize() {
   // 받기 버튼: 파일 종류 배지
   document.querySelectorAll('.xbtn').forEach(b => {
     if (b.querySelector('.ftype')) return;
-    const m = (b.textContent.match(/\b(DXF|SVG|STL|CSV|GeoJSON)\b/i) || [])[1]; if (!m) return;
+    const m = ((b.querySelector('b') || b).textContent.match(/(GeoJSON|DXF|SVG|STL|CSV)/i) || [])[1]; if (!m) return;
     b.insertAdjacentHTML('afterbegin', `<span class="ftype ft-${m.toLowerCase()}">${m.toUpperCase() === 'GEOJSON' ? 'GEO' : m.toUpperCase()}</span>`);
   });
 }

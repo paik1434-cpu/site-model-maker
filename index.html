@@ -5,113 +5,169 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사이트 모형 메이커</title>
 <meta name="description" content="지도에서 대상지를 고르면 레이저커팅 판, 3D 프린트 STL, Rhino용 사이트 데이터까지 한 번에 만들어 주는 웹 도구.">
-<meta name="theme-color" content="#6f9fc2">
+<meta name="theme-color" content="#0b0c0f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%231c2d36'/%3E%3Cg fill='none' stroke='%23fff' stroke-linecap='round' stroke-width='2'%3E%3Cpath d='M8.6 27.2 Q14 24.4 20 25.3 T31.4 27.2'/%3E%3Cpath d='M11.8 23 Q16.2 20.6 20.6 21.5 T28.4 23' opacity='.8'/%3E%3Cpath d='M14.8 18.9 Q18.2 17 21.2 17.7 T25.4 18.9' opacity='.6'/%3E%3C/g%3E%3Crect x='18.5' y='12.4' width='3.8' height='3.6' rx='.5' fill='%23fff'/%3E%3C/svg%3E">
 <meta property="og:title" content="사이트 모형 메이커">
-<meta property="og:description" content="지도에서 고른 땅을 손에 잡히는 모형으로">
-<meta property="og:image" content="assets/hero.jpg">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="assets/home.css?v=18">
+<meta property="og:description" content="지도에서 고른 땅을 판 몇 장으로">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
+<link rel="stylesheet" href="assets/home.css?v=20">
 </head>
 <body>
-<div class="frame" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gBrand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9b8f5"/><stop offset="1" stop-color="#f7b98f"/></linearGradient>
+    <linearGradient id="gMdf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7c9a3"/><stop offset="1" stop-color="#d99b6c"/></linearGradient>
+  </defs>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M12 2v6"/><path d="M9 8h6l-3 4z"/><path d="M3 17c4-3 7-3 9 0s5 3 9 0M3 21h18"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+</svg>
 
 <header class="nav">
-  <a class="mark" href="#top"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#1c2d36"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M9 25c4-3 7-6 11-6s7 3 11 6"/><path d="M12 20c3-2 5-4 8-4s5 2 8 4"/><path d="M16 15c1.5-1 2.5-2 4-2s2.5 1 4 2"/></g></svg>사이트 모형 메이커</a>
-  <nav class="links" aria-label="페이지 안 이동"><a href="#how">사용법</a><a href="#tutorial">튜토리얼</a><a href="#materials">재료</a><a href="#faq">자주 묻는 것</a></nav>
-  <a class="open" href="app.html?from=home">앱 열기 <span aria-hidden="true">→</span></a>
+  <a class="mark" href="#top" aria-label="사이트 모형 메이커 처음으로"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 16c3-3 5-4.5 8-4.5s5 1.5 8 4.5M7 11.5c2-2 3.5-3 5-3s3 1 5 3M10 7.5c.8-.6 1.3-1 2-1s1.2.4 2 1"/></svg></span>사이트 모형 메이커</a>
+  <nav class="links" aria-label="페이지 안 이동"><a href="#how">작동 방식</a><a href="#tutorial">튜토리얼</a><a href="#materials">재료</a><a href="#faq">질문</a></nav>
+  <button class="snd" data-sfx-toggle aria-label="효과음 켜기/끄기" title="효과음"><svg class="ic"><use href="#i-sound"/></svg></button>
+  <a class="open" href="app.html?from=home">앱 열기<svg class="ic"><use href="#i-arrow"/></svg></a>
 </header>
 
 <main id="top">
   <section class="hero">
     <div class="hero-t">
-      <p class="lab">SITE MODEL MAKER · v1.8</p>
-      <h1>지도에서 고른 땅을<br><b>판 몇 장</b>으로.</h1>
-      <p class="lead">대상지를 그리면 등고선을 MDF 판 크기에 맞춰 잘라 배치하고, 건물 매스·도로 각인·쌓는 순서까지 파일로 만들어 줘요. 설치 없이 브라우저에서.</p>
+      <p class="eyebrow"><i></i>건축과 대지 모형 도우미</p>
+      <h1>지도에서 고른 땅을<br><span class="grad">판 몇 장</span>으로.</h1>
+      <p class="lead">대상지를 그리면 등고선을 판 크기에 맞춰 자르고 배치해요. 건물 매스, 도로 각인, 쌓는 순서까지 파일 하나로.</p>
       <div class="hero-a">
-        <a class="btn pri" href="app.html?from=home">지금 만들어 보기</a>
-        <a class="btn ghost" href="#tutorial">3분 튜토리얼 보기</a>
+        <a class="btn pri" href="app.html?from=home" data-sfx="pop">지금 만들어 보기<svg class="ic"><use href="#i-arrow"/></svg></a>
+        <a class="btn ghost" href="#tutorial">3분 튜토리얼</a>
       </div>
       <dl class="facts">
-        <div><dt>파일</dt><dd>SVG · DXF · STL · CSV</dd></div>
-        <div><dt>축척</dt><dd>1:20 ~ 1:5000</dd></div>
-        <div><dt>데이터</dt><dd>OSM · 브이월드 · 지형 30m</dd></div>
+        <div><dt>받는 파일</dt><dd class="num">SVG · DXF · STL</dd></div>
+        <div><dt>축척</dt><dd class="num">1:20 – 1:25000</dd></div>
+        <div><dt>설치</dt><dd>필요 없음</dd></div>
       </dl>
     </div>
-    <figure class="hero-v">
-      <img src="assets/hero.jpg" alt="레이저로 자른 MDF 판을 쌓아 만든 대지 모형" width="1200" height="900">
-      <figcaption><span>MDF 3T</span><span>600 × 400</span><span>1 : 2000</span></figcaption>
-    </figure>
+
+    <div class="hero-v" id="heroStage">
+      <!-- 등각 적층 다이어그램: 층이 차례로 쌓이고, 맨 위에 등고 캐릭터 -->
+      <svg class="stack" viewBox="0 0 520 440" role="img" aria-label="MDF 판이 등고선 모양으로 한 층씩 쌓이는 그림">
+        <g id="layers"></g>
+      </svg>
+      <canvas id="heroMascot" class="mascot" aria-hidden="true"></canvas>
+      <div class="bubble" id="bubble">안녕! 나는 <b>등고</b>야.<br>판을 한 장씩 쌓아 땅을 만들어.</div>
+      <div class="chips">
+        <span class="chip"><i style="background:#f7b98f"></i>MDF 3T</span>
+        <span class="chip num" id="layerChip">0층</span>
+        <span class="chip num">1 : 2000</span>
+      </div>
+    </div>
   </section>
 
   <section class="how" id="how">
-    <div class="sec-h"><p class="lab">HOW IT WORKS</p><h2>세 화면이면 끝나요</h2></div>
-    <ol class="flow">
-      <li><span class="n">01</span><h3>대상지</h3><p>장소를 검색하고 범위를 끌어서 늘리고 돌려요. 판 크기를 누르면 그 판에 맞는 축척을 알아서 찾아요.</p></li>
-      <li><span class="n">02</span><h3>3D 미리보기</h3><p>층 수·매스·도로를 바로 바꿔 보고, <em>한 번에 다듬기</em>로 좁은 대지도 보기 좋게 정리해요. 내 모델도 올려 놓을 수 있어요.</p></li>
-      <li><span class="n">03</span><h3>제작 파일</h3><p>판별 SVG를 받아 레이저 프로그램에 넣으면 돼요. 재료를 누르면 레이저 시작값과 살 곳이 같이 떠요.</p></li>
-    </ol>
+    <div class="sec-h"><p class="eyebrow"><i></i>작동 방식</p><h2>세 화면이면 끝나요</h2></div>
+    <div class="flow">
+      <article class="card">
+        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true">
+          <g stroke="rgba(255,255,255,.12)" fill="none"><path d="M0 40h320M0 90h320M0 140h320M60 0v180M150 0v180M240 0v180"/><path d="M20 160C80 120 110 60 180 70s100-40 140-60" stroke="rgba(255,255,255,.2)" stroke-width="6"/></g>
+          <g class="box"><rect x="95" y="45" width="130" height="90" rx="3" fill="rgba(201,184,245,.14)" stroke="#c9b8f5" stroke-width="1.6" stroke-dasharray="5 4"/>
+          <path d="M160 45v90" stroke="#c9b8f5" stroke-dasharray="2 3" opacity=".7"/>
+          <circle cx="225" cy="135" r="5" fill="#c9b8f5"/><circle cx="95" cy="45" r="5" fill="#c9b8f5"/><circle cx="160" cy="32" r="5" fill="none" stroke="#c9b8f5" stroke-width="1.6"/></g>
+          <g class="tag"><rect x="98" y="142" width="94" height="22" rx="11" fill="#0e0f11" stroke="rgba(255,255,255,.2)"/><text x="145" y="157" text-anchor="middle">판 2장 · 1:1000</text></g>
+        </svg>
+        <p class="step"><svg class="ic"><use href="#i-map"/></svg>01 대상지</p>
+        <h3>보이는 곳을 맞춤</h3>
+        <p>지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 판 크기에 맞는 대상지가 돼요. 구 하나든 야구장 하나든 모형 크기는 같고 축척만 달라요.</p>
+      </article>
+      <article class="card">
+        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true" id="diaIso"></svg>
+        <p class="step"><svg class="ic"><use href="#i-cube"/></svg>02 3D 미리보기</p>
+        <h3>층 수를 정하고 다듬기</h3>
+        <p>판을 8장 안에서 끝내고 싶다면 <b>8층</b>만 누르면 돼요. 높이를 눌러 담고, 거친 지형은 <b>한 번에 다듬기</b>로 자연스럽게.</p>
+      </article>
+      <article class="card">
+        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true">
+          <rect x="20" y="20" width="280" height="140" rx="4" fill="rgba(247,185,143,.08)" stroke="rgba(247,185,143,.5)"/>
+          <g fill="none" stroke="#ff6b5e" stroke-width="1.5">
+            <path d="M34 34c30-8 60 4 70 20s-6 34-30 38-46-10-48-28 2-26 8-30z"/>
+            <path d="M120 32c40-6 70 10 74 30s-26 30-50 26-40-14-36-34z"/>
+            <path d="M214 34c34 0 72 14 72 34s-30 26-56 22-30-30-16-56z"/>
+            <path d="M40 110c24-10 70-4 84 12s-10 26-40 24-60-24-44-36z"/>
+            <path d="M150 104c34-6 66 2 70 20s-30 22-54 18-34-30-16-38z"/>
+          </g>
+          <g fill="none" stroke="#7aa2ff" stroke-width="1" stroke-dasharray="3 3"><path d="M50 50c20-4 40 4 44 14M136 48c24-2 44 6 46 16M230 50c20 2 40 8 44 18M60 120c20-4 40 0 50 8M166 116c20-2 38 2 42 10"/></g>
+          <g class="hatch" stroke="rgba(255,255,255,.18)"><path d="M236 108l52 0M236 118l52 0M236 128l52 0M236 138l52 0M236 148l52 0"/></g>
+          <text x="262" y="102" text-anchor="middle" class="small">자투리</text>
+        </svg>
+        <p class="step"><svg class="ic"><use href="#i-cut"/></svg>03 제작 파일</p>
+        <h3>빽빽하게 배치해서 받기</h3>
+        <p>빨강은 자르기, 파랑은 각인. 마지막 판의 남는 곳까지 줄이고, 재료를 누르면 레이저 시작값과 <b>살 곳</b>이 바로 떠요.</p>
+      </article>
+    </div>
   </section>
 
   <section class="tut" id="tutorial">
-    <div class="sec-h"><p class="lab">TUTORIAL</p><h2>처음 만드는 사람을 위한 6단계</h2><p class="sub">단계를 누르면 실제 화면이 바뀌어요. ← → 키로도 넘길 수 있어요.</p></div>
+    <div class="sec-h"><p class="eyebrow"><i></i>튜토리얼</p><h2>처음 만드는 사람을 위한 6단계</h2><p class="sub">단계를 누르면 화면 그림에서 어디를 누르는지 보여줘요. ← → 키로도 넘어가요.</p></div>
     <div class="tut-w">
-      <ol class="tut-steps" role="tablist" aria-label="튜토리얼 단계">
-        <li><button role="tab" aria-selected="true" data-i="0"><span>1</span>장소 찾기</button></li>
-        <li><button role="tab" data-i="1"><span>2</span>범위와 판 크기</button></li>
-        <li><button role="tab" data-i="2"><span>3</span>모형 만들기</button></li>
-        <li><button role="tab" data-i="3"><span>4</span>다듬고 고치기</button></li>
-        <li><button role="tab" data-i="4"><span>5</span>파일 받기</button></li>
-        <li><button role="tab" data-i="5"><span>6</span>자르고 쌓기</button></li>
-      </ol>
-      <div class="tut-view" role="tabpanel" aria-live="polite">
-        <div class="tut-img"><img id="tutImg" src="assets/shots/map.jpg" alt=""></div>
+      <div class="tut-steps" role="tablist" aria-label="튜토리얼 단계"></div>
+      <div class="tut-view card" role="tabpanel" aria-live="polite">
+        <div class="tut-pic">
+          <!-- 앱 화면 와이어프레임: 단계마다 해당 부분이 밝아짐 -->
+          <svg viewBox="0 0 640 400" id="wire" aria-hidden="true">
+            <rect x="0" y="0" width="640" height="400" rx="16" fill="#101215"/>
+            <g class="map" opacity=".6"><path d="M0 120c120-40 220 20 340-10s200-60 300-30M0 260c140-30 260 30 380 0s180-40 260-20" stroke="rgba(255,255,255,.07)" stroke-width="18" fill="none"/></g>
+            <rect data-z="top" x="230" y="14" width="180" height="26" rx="13" class="z"/>
+            <rect data-z="search" x="250" y="52" width="220" height="26" rx="13" class="z"/>
+            <rect data-z="left" x="14" y="52" width="150" height="334" rx="14" class="z"/>
+            <rect data-z="tools" x="174" y="52" width="34" height="160" rx="10" class="z"/>
+            <rect data-z="right" x="490" y="52" width="136" height="334" rx="14" class="z"/>
+            <rect data-z="box" x="270" y="130" width="160" height="110" rx="2" class="z dash"/>
+            <rect data-z="go" x="24" y="344" width="130" height="30" rx="15" class="z"/>
+            <rect data-z="dock" x="250" y="352" width="220" height="28" rx="14" class="z"/>
+            <g data-z="stack" class="z3"><path d="M350 260 270 220 350 180 430 220z"/><path d="M350 240 290 210 350 180 410 210z"/><path d="M350 222 308 200 350 180 392 200z"/></g>
+            <g data-z="sheets" class="z3"><rect x="230" y="110" width="110" height="74"/><rect x="350" y="110" width="110" height="74"/><rect x="230" y="194" width="110" height="74"/></g>
+            <circle id="tap" r="14" cx="0" cy="0"/>
+          </svg>
+        </div>
         <div class="tut-txt">
-          <p class="lab" id="tutLab">STEP 1 · 대상지</p>
-          <h3 id="tutH">장소를 검색해요</h3>
+          <p class="step" id="tutLab"></p>
+          <h3 id="tutH"></h3>
           <p id="tutP"></p>
           <ul id="tutTips"></ul>
-          <div class="tut-nav"><button id="tutPrev" aria-label="이전 단계">←</button><span id="tutCnt">1 / 6</span><button id="tutNext" aria-label="다음 단계">→</button><a class="btn pri sm" href="app.html?from=home">앱에서 해보기</a></div>
+          <div class="tut-nav"><button id="tutPrev" aria-label="이전 단계">←</button><span id="tutCnt" class="num"></span><button id="tutNext" aria-label="다음 단계">→</button><a class="btn pri sm" href="app.html?from=home" data-sfx="pop">앱에서 해보기</a></div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="mat" id="materials">
-    <div class="sec-h"><p class="lab">MATERIALS</p><h2>무엇으로 자를까</h2><p class="sub">학교 레이저실에서 흔히 쓰는 재료예요. 누르면 쇼핑 검색으로 바로 넘어가요. 레이저 값은 CO2 40~60W 기준 시작값이라 꼭 시험 컷을 해 보세요.</p></div>
-    <div class="mat-t" role="table" aria-label="재료 비교">
-      <div class="mr mh" role="row"><span role="columnheader">재료</span><span role="columnheader">느낌</span><span role="columnheader">자르기 시작값</span><span role="columnheader">사러 가기</span></div>
-      <div class="mr" role="row"><span role="cell"><i style="background:#c79a6b"></i><b>MDF 3T</b></span><span role="cell">가장 무난 · 단면이 타서 등고선이 또렷</span><span role="cell" class="num">15~20mm/s · 60~70%</span><span role="cell" class="buy" data-q="MDF 3T 600x400"></span></div>
-      <div class="mr" role="row"><span role="cell"><i style="background:#c79a6b"></i><b>MDF 2.5T</b></span><span role="cell">층이 촘촘 · 경사가 부드러움</span><span role="cell" class="num">18~22mm/s · 55~65%</span><span role="cell" class="buy" data-q="MDF 2.5T"></span></div>
-      <div class="mr" role="row"><span role="cell"><i style="background:#d8cfc0"></i><b>하드보드지 2mm</b></span><span role="cell">싸고 가벼움 · 불 조심</span><span role="cell" class="num">25~35mm/s · 40~50%</span><span role="cell" class="buy" data-q="하드보드지 2mm"></span></div>
-      <div class="mr" role="row"><span role="cell"><i style="background:#cfe3ea"></i><b>아크릴 3T</b></span><span role="cell">투명 · 필름 붙인 채로 자르기</span><span role="cell" class="num">6~10mm/s · 80~90%</span><span role="cell" class="buy" data-q="아크릴판 3T 투명"></span></div>
-      <div class="mr" role="row"><span role="cell"><i style="background:#f1f1ee"></i><b>폼보드 5T</b></span><span role="cell">건물 매스용 · 칼로 자르기</span><span role="cell" class="num">레이저 비추천</span><span role="cell" class="buy" data-q="폼보드 5mm"></span></div>
-    </div>
-    <p class="note">판이 몇 장 필요한지는 앱의 <b>제작 파일</b> 화면에서 정확히 알려줘요. 판이 너무 많으면 3D 미리보기의 <b>판 층 수</b>에서 6·8·12층처럼 정해 높이를 눌러 담을 수 있어요.</p>
-  </section>
-
-  <section class="gal">
-    <figure class="g1"><img src="assets/shots/look3d.jpg" alt="3D 미리보기에서 다듬은 성수동 대지 모형" loading="lazy"><figcaption>3D 미리보기 · 한 번에 다듬기</figcaption></figure>
-    <figure class="g2"><img src="assets/shots/sheets.jpg" alt="판 배치 화면" loading="lazy"><figcaption>판 배치 · 재료비</figcaption></figure>
-    <figure class="g3"><img src="assets/exploded.jpg" alt="분해한 적층 모형" loading="lazy"><figcaption>층마다 번호 각인</figcaption></figure>
+  <section class="matsec" id="materials">
+    <div class="sec-h"><p class="eyebrow"><i></i>재료</p><h2>무엇으로 자를까</h2><p class="sub">학교 레이저실에서 흔히 쓰는 재료예요. 레이저 값은 CO2 40~60W 기준 시작값이니 꼭 시험 컷부터.</p></div>
+    <div class="mats" id="mats"></div>
   </section>
 
   <section class="faq" id="faq">
-    <div class="sec-h"><p class="lab">FAQ</p><h2>자주 묻는 것</h2></div>
+    <div class="sec-h"><p class="eyebrow"><i></i>질문</p><h2>자주 묻는 것</h2></div>
     <details><summary>회원가입이나 설치가 필요한가요?</summary><p>아니요. 브라우저에서 바로 돌아가고, 설정은 이 컴퓨터에만 저장돼요.</p></details>
-    <details><summary>지형이 실제와 조금 달라요.</summary><p>지형은 전 세계 공개 데이터(약 30m 간격)라 좁은 대지에선 거칠게 보일 수 있어요. 3D 미리보기의 <b>한 번에 다듬기</b>가 자연스러운 경사로 정리해 줘요. 정밀한 측량 자료가 필요하면 국토정보플랫폼 수치지형도를 함께 쓰세요.</p></details>
-    <details><summary>내가 만든 건물 모델을 넣을 수 있나요?</summary><p>GLB · OBJ · STL 파일을 올리면 돼요. 이미 1:200처럼 줄여 만든 모델이면 <b>원본 축척</b>에 200을 넣으면 지금 모형 축척에 맞게 크기가 바뀌어요.</p></details>
-    <details><summary>Rhino나 SketchUp에서 이어서 작업하고 싶어요.</summary><p>제작 파일 화면의 <b>사이트 데이터</b>에서 실제 크기(m) 3D DXF를 받으면 등고선·건물·도로가 레이어별로 들어 있어요.</p></details>
-    <details><summary>레이저 값이 안 맞아요.</summary><p>기계·렌즈·판 습도마다 달라요. 판 구석에 작은 네모를 잘라 보고, 안 빠지면 속도를 낮추거나 한 번 더 자르세요.</p></details>
+    <details><summary>지형이 실제와 조금 달라요.</summary><p>지형은 공개 데이터(약 30m 간격)라 좁은 대지에선 거칠 수 있어요. 3D 미리보기의 <b>한 번에 다듬기</b>가 자연스러운 경사로 정리해 줘요.</p></details>
+    <details><summary>브이월드 지도를 쓰고 싶어요.</summary><p>브이월드에서 받은 인증키를 앱 <b>데이터 출처</b>에 붙여 넣으면 바로 적용돼요. 키는 이 컴퓨터에만 저장돼요.</p></details>
+    <details><summary>내가 만든 건물 모델을 넣을 수 있나요?</summary><p>GLB · OBJ · STL을 올리면 돼요. 1:200으로 줄여 만든 모델이면 <b>원본 축척</b>에 200을 넣으면 지금 축척에 맞게 바뀌어요.</p></details>
+    <details><summary>Rhino나 SketchUp에서 이어서 작업하고 싶어요.</summary><p>제작 파일의 <b>사이트 데이터</b>에서 실제 크기(m) 3D DXF를 받으면 등고선·건물·도로가 레이어별로 들어 있어요.</p></details>
   </section>
 
-  <section class="end">
-    <h2>다음 과제의 대상지,<br>오늘 쌓아 보세요.</h2>
-    <a class="btn pri lg" href="app.html?from=home">사이트 모형 메이커 열기 →</a>
+  <section class="end card">
+    <canvas id="endMascot" class="mascot sm" aria-hidden="true"></canvas>
+    <div><h2>다음 과제의 대상지,<br>오늘 쌓아 보세요.</h2>
+    <a class="btn pri lg" href="app.html?from=home" data-sfx="pop">사이트 모형 메이커 열기<svg class="ic"><use href="#i-arrow"/></svg></a></div>
   </section>
 </main>
 <footer class="foot"><span>© 2026 사이트 모형 메이커</span><span>지도 © OpenStreetMap 기여자 · 위성 © Esri · 지형 AWS Terrain Tiles</span><a href="https://github.com/paik1434-cpu/site-model-maker">GitHub</a></footer>
-<script src="assets/home.js?v=18"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>
+<script src="assets/mascot.js" defer></script>
+<script src="assets/sfx.js?v=20" defer></script>
+<script src="assets/home.js?v=20" defer></script>
 </body>
 </html>
