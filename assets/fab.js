@@ -2459,3 +2459,120 @@ function iconize() {
 iconize();
 { const og = render3dLaser; render3dLaser = function (M) { og(M); iconize(); }; }
 document.querySelectorAll('#fitN button').forEach(b => { b.title = b.title || `판 ${b.dataset.n}장에 나눠 담기`; b.setAttribute('aria-label', b.title); });
+
+/* =====================================================================
+   v2.0 화면 구조: 왼쪽 세로 아이콘 레일(기능별 대표 아이콘) → 누르면 옆 패널에 그 기능만 보여요
+   · 같은 아이콘을 다시 누르면 패널을 접어 지도/3D를 넓게
+   · 패널 머리를 끌면 옮겨지고, 오른쪽 아래 모서리로 크기 조절 · 마우스를 떼면 반투명
+   ===================================================================== */
+const RAIL = {
+  vMap: [
+    { k: 'site', t: '범위', ic: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>' },
+    { k: 'mat', t: '재료·판', ic: '<path d="M12 3 3 8l9 5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>' },
+    { k: 'scale', t: '축척', ic: '<path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>' },
+    { k: 'src', t: '데이터', ic: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>' },
+  ],
+  v3d: [
+    { k: 'look', t: '다듬기', ic: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>' },
+    { k: 'land', t: '대지·층', ic: '<path d="M2 19c3-5 6-8 10-8s7 3 10 8z"/><path d="M6 14c2-2 4-3 6-3M7 11c1.5-1.5 3-2 5-2"/>' },
+    { k: 'mass', t: '건물', ic: '<rect x="4" y="9" width="7" height="12"/><rect x="13" y="3" width="7" height="18"/><path d="M7 13h1M7 16h1M16 7h1M16 10h1M16 13h1"/>' },
+    { k: 'opt', t: '옵션', ic: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>' },
+    { k: 'info', t: '정보', ic: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' },
+  ],
+  vSheets: [
+    { k: 'files', t: '받기', ic: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>' },
+    { k: 'cost', t: '재료비', ic: '<circle cx="12" cy="12" r="9"/><path d="M8 8l2 8 2-6 2 6 2-8M7 12h10"/>' },
+    { k: 'data', t: 'Rhino', ic: '<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/>' },
+  ],
+};
+S.railSel = Object.assign({ vMap: 'site', v3d: 'look', vSheets: 'files' }, JSON.parse(fabStore.get('smm_rail', '{}') || '{}'));
+(function layout3() {
+  const left = document.querySelector('aside:not(.side-r)'), right = document.querySelector('aside.side-r');
+  const sc = left.querySelector('.scroll');
+  if (right) { [...right.querySelector('.scroll').children].forEach(c => sc.appendChild(c)); right.remove(); }
+  const secOf = id => { const e = $(id); return e && e.closest('.sec'); };
+  const tag = (el, g) => { if (el) el.dataset.grp = ((el.dataset.grp || '') + ' ' + g).trim(); };
+  tag(secOf('siteW'), 'site'); tag($('matPick'), 'mat opt'); tag(secOf('modeSeg'), 'mat'); tag(secOf('scaleChips'), 'scale land');
+  tag(secOf('srcChips'), 'src'); tag($('lookCard'), 'look'); tag($('siteCard'), 'land'); tag($('massCard'), 'mass');
+  tag(secOf('modeSeg2'), 'opt'); tag(secOf('laserOpts'), 'opt'); tag(secOf('info'), 'info'); tag($('costSide'), 'cost');
+  sc.querySelectorAll('.sec.xsec').forEach(x => tag(x, /Rhino|사이트 데이터/.test(x.textContent.slice(0, 80)) ? 'data' : 'files'));
+  sc.querySelectorAll(':scope>.hint[data-pane]').forEach(x => tag(x, 'src'));
+  // 접힌 details는 레일로 고르니 항상 펼침
+  sc.querySelectorAll('details.sec').forEach(d => { d.open = true; d.querySelector('summary').addEventListener('click', e => e.preventDefault()); });
+  // 레일
+  const rail = document.createElement('nav'); rail.className = 'rail'; rail.setAttribute('aria-label', '기능');
+  document.body.appendChild(rail);
+  // 패널 머리에 끌기 손잡이 · 접기 버튼, 모서리에 크기 조절
+  const head = left.querySelector('.pane-head');
+  head.insertAdjacentHTML('afterbegin', `<div class="ptools"><button class="pgrip" title="끌어서 옮기기 · 두 번 누르면 제자리" aria-label="패널 옮기기"><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></button><button class="pclose" title="패널 접기" aria-label="패널 접기"><svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button></div><div class="gtitle" id="gTitle"></div>`);
+  left.insertAdjacentHTML('beforeend', '<div class="presize" title="끌어서 크기 조절" aria-hidden="true"></div>');
+  const root = document.documentElement;
+  const apply = () => {
+    const tab = S.tab || 'vMap', items = RAIL[tab], sel = S.railSel[tab];
+    rail.innerHTML = `<div class="rstep num">${{ vMap: 1, v3d: 2, vSheets: 3 }[tab]}</div>` + items.map(it => `<button data-k="${it.k}" class="${it.k === sel ? 'on' : ''}" aria-pressed="${it.k === sel}" title="${it.t}"><svg class="ic" viewBox="0 0 24 24">${it.ic}</svg><span>${it.t}</span></button>`).join('');
+    rail.querySelectorAll('button').forEach(b => b.onclick = () => { S.railSel[tab] = S.railSel[tab] === b.dataset.k ? null : b.dataset.k; fabStore.set('smm_rail', JSON.stringify(S.railSel)); apply(); });
+    left.dataset.grp = sel || ''; document.body.classList.toggle('pclosed', !sel);
+    const it = items.find(i => i.k === sel); $('gTitle').innerHTML = it ? `<svg class="ic" viewBox="0 0 24 24">${it.ic}</svg>${it.t}` : '';
+    sc.scrollTop = 0;
+    setTimeout(() => { try { map.invalidateSize(); } catch (e) { } if (S.tab === 'v3d' && typeof resize3d === 'function') resize3d(); }, 260);
+  };
+  window.railApply = apply;
+  head.querySelector('.pclose').onclick = () => { S.railSel[S.tab || 'vMap'] = null; apply(); };
+  { const og = showTab; showTab = function (v) { og(v); apply(); }; }
+  // 옮기기 · 크기 조절 (위치는 저장)
+  const pos = JSON.parse(fabStore.get('smm_panel', 'null') || 'null');
+  const setPos = p => { if (!p) { left.classList.remove('floating'); left.style.left = left.style.top = left.style.width = left.style.height = ''; root.style.removeProperty('--side'); return; }
+    left.classList.add('floating'); left.style.left = p.x + 'px'; left.style.top = p.y + 'px'; if (p.w) left.style.width = p.w + 'px'; if (p.h) left.style.height = p.h + 'px'; };
+  setPos(pos);
+  const drag = (e, mode) => {
+    e.preventDefault(); const r = left.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+    const mv = ev => { const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      const p = mode === 'move' ? { x: Math.max(4, Math.min(innerWidth - 120, r.left + dx)), y: Math.max(60, Math.min(innerHeight - 80, r.top + dy)), w: r.width, h: r.height }
+        : { x: r.left, y: r.top, w: Math.max(260, Math.min(640, r.width + dx)), h: Math.max(240, Math.min(innerHeight - r.top - 8, r.height + dy)) };
+      setPos(p); left._p = p; };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (left._p) fabStore.set('smm_panel', JSON.stringify(left._p)); document.body.classList.remove('pdrag'); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); document.body.classList.add('pdrag');
+  };
+  head.querySelector('.pgrip').addEventListener('pointerdown', e => drag(e, 'move'));
+  head.querySelector('.pgrip').addEventListener('dblclick', () => { fabStore.set('smm_panel', 'null'); left._p = null; setPos(null); toast('패널을 제자리로 돌려놨어요.', 'ok'); });
+  left.querySelector('.presize').addEventListener('pointerdown', e => drag(e, 'size'));
+  // 숫자 키 1~5 = 레일 아이콘
+  document.addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; const n = +e.key; const items = RAIL[S.tab || 'vMap']; if (n >= 1 && n <= items.length) { rail.querySelectorAll('button')[n - 1].click(); } });
+  apply();
+})();
+
+/* 브이월드 인증키: 붙여 넣는 즉시 브이월드 지도로 바꾸고 데이터 출처도 브이월드로, 키가 틀리면 바로 알려줌 */
+(function vwInstant() {
+  const inp = $('vwKey'); if (!inp) return; let t = null;
+  const go = () => {
+    const k = inp.value.trim(); if (!/^[A-Za-z0-9-]{20,}$/.test(k)) { if (k) $('vwState').textContent = '키 모양이 아니에요 (영문·숫자 20자 이상)'; return; }
+    refreshVWorldBase(); const base = vwBases[0]; if (!base) return;
+    $('vwState').textContent = '확인 중…'; $('vwState').className = 'vwstate';
+    let ok = false, bad = 0;
+    base.once('tileload', () => { ok = true; $('vwState').textContent = '연결됐어요 · 브이월드 지도로 바꿨어요'; $('vwState').className = 'vwstate ok'; window.SFX && SFX.play('ok'); });
+    base.on('tileerror', () => { if (!ok && ++bad === 3) { $('vwState').textContent = `지도를 못 받았어요. 키 또는 서비스 URL(${location.origin})을 확인해 주세요.`; $('vwState').className = 'vwstate err'; window.SFX && SFX.play('err'); } });
+    [baseOSM, baseSat, ...vwBases].forEach(l => map.hasLayer(l) && map.removeLayer(l)); base.addTo(map);
+    const chip = document.querySelector('#srcChips [data-s="vworld"]'); if (chip && !chip.classList.contains('on')) chip.click();
+    mapSegSync && mapSegSync();
+  };
+  inp.insertAdjacentHTML('afterend', '<div class="vwstate" id="vwState" aria-live="polite"></div>');
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 450); });
+  inp.addEventListener('paste', () => setTimeout(go, 30));
+  if (inp.value.trim()) setTimeout(() => { refreshVWorldBase(); mapSegSync && mapSegSync(); }, 0);
+})();
+
+/* 지도 조작 다듬기: 부드러운 확대(반 단계), 배경지도는 오른쪽 아래 작은 알약 버튼으로 */
+var mapSegSync = null;
+(function mapControls() {
+  Object.assign(map.options, { zoomSnap: .5, zoomDelta: .5, wheelPxPerZoomLevel: 110, wheelDebounceTime: 30 });
+  try { layerCtl.getContainer().style.display = 'none'; } catch (e) { }
+  const box = document.createElement('div'); box.className = 'mapseg'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', '배경지도');
+  document.getElementById('vMap').appendChild(box);
+  mapSegSync = () => {
+    const L2 = [[baseOSM, '지도'], [baseSat, '위성'], ...vwBases.map((l, i) => [l, i ? '브이월드 위성' : '브이월드'])];
+    box.innerHTML = L2.map(([l, t], i) => `<button data-i="${i}" class="${map.hasLayer(l) ? 'on' : ''}" role="radio" aria-checked="${map.hasLayer(l)}">${t}</button>`).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { L2.forEach(([l]) => map.hasLayer(l) && map.removeLayer(l)); L2[+b.dataset.i][0].addTo(map); mapSegSync(); });
+  };
+  { const og = refreshVWorldBase; refreshVWorldBase = function () { og(); mapSegSync(); }; }
+  mapSegSync();
+})();

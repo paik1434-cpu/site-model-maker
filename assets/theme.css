@@ -1,0 +1,140 @@
+/* ===== v2.0 테마: SAI와 같은 언어 — 짙은 유리 패널 · 얇은 흰 선 · Pretendard Variable + Inter 숫자 · 라벤더 포인트 =====
+   지도·3D는 밝게 두고, 그 위에 뜨는 UI만 어둡게(내용이 주인공). 이 파일은 맨 마지막에 읽혀 앞의 색을 덮어써요. */
+:root{
+  --ink:#f2f3f4!important;--sub:#9a9ea5!important;--faint:#6b7078!important;--line:rgb(255 255 255/.11)!important;--hair:rgb(255 255 255/.11)!important;
+  --card:rgb(255 255 255/.055)!important;--panel:rgb(16 17 20/.82)!important;--well:rgb(0 0 0/.3);
+  --accent:#c9b8f5!important;--accent-d:#b3a0ee!important;--accent-soft:rgb(201 184 245/.16)!important;--deep:#c9b8f5!important;
+  --lav:#c9b8f5;--peach:#f7b98f;--sage:#8fc7b1;--cut:#ff6b5e!important;--eng:#7aa2ff!important;
+  --glass:rgb(14 15 18/.80);--glass-idle:rgb(14 15 18/.42);
+  --side-r:0px!important;--rail:68px;--panelW:340px;
+  --side:calc(var(--rail) + var(--panelW) + 8px)!important;
+  --spring:cubic-bezier(.34,1.56,.64,1);
+}
+body.pclosed{--side:calc(var(--rail) + 0px)!important}
+html,body,button,input,select,textarea{font-family:"Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif!important;letter-spacing:-.011em}
+input[type=number],.num,output,#calc b,.stat b,.g-dl dd,.scaletip em,.tag{font-family:"Inter","Pretendard Variable",sans-serif!important;font-feature-settings:"tnum" 1}
+svg.ic{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── 레일 */
+.rail{position:fixed;z-index:720;left:var(--gap);top:calc(var(--topbar) + 4px);bottom:var(--gap);width:var(--rail);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:24px;
+  background:var(--glass);backdrop-filter:blur(20px) saturate(1.4);box-shadow:inset 0 0 0 1px var(--line),0 24px 50px -28px #000}
+.rail .rstep{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#0e0f11;background:linear-gradient(135deg,var(--lav),var(--peach));margin:2px 0 10px}
+.rail button{width:56px;padding:9px 0 7px;border:0;border-radius:16px;background:transparent;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;
+  transition:background .2s,color .2s,transform .35s var(--spring)}
+.rail button svg.ic{width:22px;height:22px}
+.rail button span{font-size:10.5px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.rail button:hover{color:#fff;background:rgb(255 255 255/.06)}
+.rail button.on{color:#0e0f11;background:var(--lav);box-shadow:0 8px 20px -10px rgb(201 184 245/.7)}
+.rail button:active{transform:scale(.92);transition-duration:.08s}
+
+/* ── 패널: 레일 옆 · 반투명(마우스 올리면 또렷) · 옮기기/크기 조절 */
+aside{left:calc(var(--gap) + var(--rail) + 8px)!important;width:var(--panelW)!important;background:var(--glass-idle)!important;backdrop-filter:blur(16px) saturate(1.3)!important;
+  border:0!important;box-shadow:inset 0 0 0 1px var(--line),0 30px 60px -34px #000!important;color:var(--ink);
+  transition:background .35s,opacity .35s,transform .45s var(--spring),box-shadow .3s}
+aside:hover,aside:focus-within,body.pdrag aside{background:var(--glass)!important}
+aside:not(:hover):not(:focus-within) .scroll{opacity:.86}
+aside .scroll{transition:opacity .3s}
+body.pclosed aside{opacity:0;transform:translateX(-24px) scale(.98);pointer-events:none}
+aside.floating{right:auto!important;bottom:auto!important;max-height:calc(100vh - 70px)}
+aside[data-grp] .scroll>[data-grp]{display:none!important}
+aside[data-grp="site"] .scroll>[data-grp~="site"],aside[data-grp="mat"] .scroll>[data-grp~="mat"],aside[data-grp="scale"] .scroll>[data-grp~="scale"],aside[data-grp="src"] .scroll>[data-grp~="src"],
+aside[data-grp="look"] .scroll>[data-grp~="look"],aside[data-grp="land"] .scroll>[data-grp~="land"],aside[data-grp="mass"] .scroll>[data-grp~="mass"],aside[data-grp="opt"] .scroll>[data-grp~="opt"],aside[data-grp="info"] .scroll>[data-grp~="info"],
+aside[data-grp="files"] .scroll>[data-grp~="files"],aside[data-grp="cost"] .scroll>[data-grp~="cost"],aside[data-grp="data"] .scroll>[data-grp~="data"]{display:block!important}
+aside[data-tab="vMap"] .scroll>[data-pane]:not([data-pane~="vMap"]),aside[data-tab="v3d"] .scroll>[data-pane]:not([data-pane~="v3d"]),aside[data-tab="vSheets"] .scroll>[data-pane]:not([data-pane~="vSheets"]){display:none!important}
+.pane-head{padding:12px 14px 10px!important;border-bottom:1px solid var(--line)!important;background:transparent!important}
+.pane-head .ph,.pmascot{display:none!important}
+.ptools{position:absolute;right:10px;top:10px;display:flex;gap:4px}
+.ptools button{width:30px;height:30px;border-radius:10px;border:0;background:rgb(255 255 255/.06);color:var(--sub);display:grid;place-items:center;cursor:pointer;transition:background .2s,color .2s,transform .3s var(--spring)}
+.ptools button:hover{color:#fff;background:rgb(255 255 255/.12)}
+.ptools button:active{transform:scale(.9)}
+.ptools .pgrip{cursor:grab}
+body.pdrag,body.pdrag *{cursor:grabbing!important;user-select:none}
+.gtitle{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:800;letter-spacing:-.03em;color:#fff;min-height:30px}
+.gtitle svg.ic{width:20px;height:20px;color:var(--lav)}
+.presize{position:absolute;right:4px;bottom:4px;width:16px;height:16px;cursor:nwse-resize;opacity:.5;background:linear-gradient(135deg,transparent 50%,var(--sub) 50%,var(--sub) 58%,transparent 58%,transparent 70%,var(--sub) 70%,var(--sub) 78%,transparent 78%)}
+aside:hover .presize{opacity:1}
+
+/* ── 패널 안: 밝은 카드 → 어두운 유리 */
+aside .sec,aside .infocard,aside details.sec{background:rgb(255 255 255/.045)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;border-radius:18px!important;color:var(--ink)}
+aside .sec summary,aside .ih{color:#fff!important}
+aside .sec summary .chev{display:none}
+aside label,aside .hint,aside small,aside .val,aside .g-small{color:var(--sub)!important}
+aside .hint b,aside b{color:#fff}
+aside input,aside select,aside textarea,.selcard input,.selcard select{background:rgb(0 0 0/.32)!important;color:#fff!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;border-radius:12px!important}
+aside input:focus,aside select:focus,aside textarea:focus{box-shadow:inset 0 0 0 1.5px var(--lav)!important;outline:0}
+aside .unit span{color:var(--faint)!important}
+aside button:not(.ptools button),.selcard button,.float button{color:var(--ink)}
+aside .chips button,aside .seg2 button,aside .seg3 button,aside .seg-mini button,aside .fitchips button,aside .mp-chips button,aside .capchips button,aside .osc-chips button,aside .lookchips button,aside .looktg button,aside .mmgrid button,aside .xbtn,aside .btn:not(.pri),
+.selcard .btn:not(.pri),.selcard .chips button,.selcard button:not(.pri):not(.x){background:rgb(255 255 255/.05)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important}
+aside .seg2,aside .seg3,aside .seg-mini{background:rgb(0 0 0/.28)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+aside .seg2 button,aside .seg3 button,aside .seg-mini button{box-shadow:none!important;background:transparent!important}
+aside .on,aside [aria-pressed="true"],aside [aria-checked="true"],.selcard .on,aside .seg2 button.on,aside .seg3 button.on,aside .seg-mini button.on,aside .mmgrid button.on{background:var(--lav)!important;color:#0e0f11!important;box-shadow:none!important}
+aside .on small,aside .on b,aside [aria-pressed="true"] small,aside [aria-pressed="true"] b{color:#0e0f11!important}
+aside .btn.pri,.foot .btn.pri,#go,.selcard .btn.pri{background:var(--lav)!important;color:#0e0f11!important;border:0!important;box-shadow:0 10px 26px -12px rgb(201 184 245/.8),inset 0 1px 0 rgb(255 255 255/.5)!important}
+aside .modecard,aside .mcard{background:rgb(255 255 255/.04)!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important}
+aside .foot{background:transparent!important;border-top:1px solid var(--line)!important}
+aside #calc .m,aside .stat{background:rgb(0 0 0/.26)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important}
+aside #calc .m b,aside #calc .m span{color:#fff!important}
+aside .sw span{color:var(--ink)!important}
+aside hr,aside .sep{border-color:var(--line)!important}
+.ftype{background:rgb(255 255 255/.08)!important}
+
+/* ── 위·아래 떠 있는 것들 */
+header .tabs,header .brand,header .hbtn,header .pill,.float,.toolbar,.searchbar,.drawbar,.sitechip,.tool3d,.ov3d,.selcard,.placehint,.mapseg,.toast{
+  background:var(--glass)!important;color:var(--ink)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line),0 20px 40px -24px #000!important;backdrop-filter:blur(18px) saturate(1.4)!important}
+.searchbar input{background:transparent!important;color:#fff!important;box-shadow:none!important}
+.drawbar button,.tool3d button,.tabs button{color:var(--sub)!important;background:transparent!important}
+.drawbar button:hover,.tool3d button:hover,.tabs button:hover{color:#fff!important}
+.drawbar button.on,.tool3d button.on,.tabs button.on{background:var(--lav)!important;color:#0e0f11!important}
+.tabs button.on span,.tabs button.on i{background:#0e0f11!important;color:#fff!important}
+.selcard{left:auto!important}
+.selcard *{color:inherit}
+.selcard .hint,.selcard small,.selcard label{color:var(--sub)!important}
+.sitechip b,.sitechip{color:#fff!important}
+.scaletip{background:rgb(14 15 18/.94)!important;box-shadow:inset 0 0 0 1px var(--line),0 18px 40px -18px #000!important}
+.leaflet-control-zoom a{background:var(--glass)!important;color:#fff!important;border-color:var(--line)!important}
+.mapseg{position:absolute;z-index:500;right:calc(var(--gap) + 52px);bottom:var(--gap);display:flex;gap:2px;padding:4px;border-radius:999px}
+.mapseg button{height:32px;padding:0 13px;border:0;border-radius:999px;background:transparent;color:var(--sub);font-weight:700;font-size:12.5px;cursor:pointer;transition:background .2s,color .2s,transform .3s var(--spring)}
+.mapseg button.on{background:#fff;color:#0e0f11}
+.mapseg button:active{transform:scale(.94)}
+#vwBox{display:block!important}
+.vwstate{font-size:12px;margin-top:6px;color:var(--sub)}
+.vwstate.ok{color:var(--sage)}.vwstate.err{color:#ff8a7a}
+#busy .box{background:var(--glass)!important;color:#fff!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+
+/* 지도 도구 바: 패널을 접으면 같이 왼쪽으로 */
+.drawbar,.ov3d,.sitechip{transition:left .45s var(--spring)}
+aside.floating~* .drawbar{left:calc(var(--gap) + var(--rail) + 16px)!important}
+
+/* 누름 손맛: 모든 버튼에 스프링 */
+button,.btn{transition:transform .35s var(--spring),background .2s,color .2s,box-shadow .2s}
+button:active:not(:disabled),.btn:active{transform:scale(.95);transition-duration:.07s}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* ── 제작 파일 화면도 어둡게 */
+#vSheets{background:radial-gradient(40% 35% at 20% 0%,rgb(201 184 245/.14),transparent 70%),radial-gradient(40% 40% at 100% 100%,rgb(143 199 177/.10),transparent 70%),#0b0c0f!important}
+#sheets{color:var(--ink)}
+#sheets .stat,#sheets .costcard,#sheets .guide,#sheets .g-card,#sheets .fabtop,#sheets .savebar,#sheets .warnbox,#sheets .sheet,#sheets table,#sheets .tips{background:rgb(255 255 255/.05)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important}
+#sheets .stat.hl{background:var(--lav)!important;color:#0e0f11!important}
+#sheets .stat.hl *{color:#0e0f11!important}
+#sheets .stat .k,#sheets .sub,#sheets small,#sheets .g-small,#sheets .g-head p,#sheets label,#sheets .hint,#sheets th{color:var(--sub)!important}
+#sheets h4,#sheets h5,#sheets b,#sheets .v,#sheets .cost-total,#sheets .g-big,#sheets td{color:#fff!important}
+#sheets input{background:rgb(0 0 0/.3)!important;color:#fff!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+#sheets button,#sheets .btn,#sheets .g-chips button,#sheets .g-buy a,#sheets .seg-mini button{background:rgb(255 255 255/.06)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink)!important}
+#sheets .seg-mini{background:rgb(0 0 0/.3)!important;border:0!important}
+#sheets button.on,#sheets .btn.pri,#sheets .g-chips button.on,#sheets .seg-mini button.on{background:var(--lav)!important;color:#0e0f11!important;box-shadow:none!important}
+#sheets .sheet svg{border-radius:10px}
+.toolbar{background:rgb(11 12 15/.82)!important}
+.toolbar .btn,.toolbar button{background:rgb(255 255 255/.06)!important;color:var(--ink)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+.toolbar .btn.pri{background:var(--lav)!important;color:#0e0f11!important}
+.toolbar h2,.toolbar b{color:#fff!important}
+header .ver{background:rgb(255 255 255/.08)!important;color:var(--sub)!important;border:0!important}
+aside .foot .btn,aside .foot button{background:var(--lav)!important;color:#0e0f11!important;border:0!important}
+aside .fitbox,aside .lookask,aside .mymodel,aside .mdl{background:rgb(0 0 0/.2)!important;border:0!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+aside{--glass-idle:rgb(14 15 18/.62)}
+.mapseg{right:var(--gap)!important;bottom:auto!important;top:calc(var(--topbar) + 6px)}
+aside button.on,aside button[aria-pressed="true"],aside button[aria-checked="true"],aside .chips button.on,aside .mp-chips button.on,aside .capchips button.on,aside .osc-chips button.on,aside .fitchips button.on,aside .mmgrid button.on{background:var(--lav)!important;color:#0e0f11!important;box-shadow:none!important}
+aside button.on *,aside button[aria-checked="true"] *{color:#0e0f11!important}
+aside .tag,aside .val,#sheets .tag{background:rgb(255 255 255/.08)!important;color:var(--sub)!important;border:0!important}
+.ft-svg{color:#ff8a7a!important}.ft-dxf{color:#8fb0ff!important}.ft-stl{color:#b9cf8a!important}.ft-csv{color:#e9c477!important}.ft-geojson{color:#8fc7b1!important}
+#sheets thead,#sheets tr:first-child{background:transparent!important}
