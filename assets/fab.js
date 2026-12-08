@@ -3352,33 +3352,36 @@ addRoads3d = (function () {
     out.push(pts[pts.length - 1]); return out;
   };
   const circle = (c, r, n = 20) => { const ring = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; ring.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]); } ring.push(ring[0].slice()); return [ring]; };
+  let TRI = [];
   const ribbon = (P, hw) => { // 폭 hw로 부풀린 띠를 12점씩 끊어서(겹치게) 여러 다각형으로
     const n = P.length, N = [];
     for (let i = 0; i < n; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
       let s = hw;
-      if (i > 0 && i < n - 1) { const u = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]], lu = Math.hypot(...u) || 1; const cs = (u[0] / lu) * dx + (u[1] / lu) * dy; s = hw / Math.max(.5, cs); }
+      if (i > 0 && i < n - 1) { const u = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]], lu = Math.hypot(...u) || 1; const cs = lu < 1e-6 ? 1 : (u[0] / lu) * dx + (u[1] / lu) * dy; s = hw / Math.max(.7, cs); }
       N.push([-dy * s, dx * s]);
     }
     const polys = [];
     for (let i0 = 0; i0 < n - 1; i0 += 11) {
       const i1 = Math.min(n - 1, i0 + 12), L = [], Rr = [];
       for (let i = i0; i <= i1; i++) { L.push([P[i][0] + N[i][0], P[i][1] + N[i][1]]); Rr.push([P[i][0] - N[i][0], P[i][1] - N[i][1]]); }
-      const ring = L.concat(Rr.reverse()); ring.push(ring[0].slice()); polys.push([ring]);
+      for (let q = 0; q < L.length - 1; q++) { const a = L[q], b2 = L[q + 1], c = Rr[q + 1], d = Rr[q]; TRI.push(a[0], 0, a[1], b2[0], 0, b2[1], c[0], 0, c[1], a[0], 0, a[1], c[0], 0, c[1], d[0], 0, d[1]); }
+      const ring = L.concat(Rr.slice().reverse()); ring.push(ring[0].slice()); polys.push([ring]);
     }
     return polys;
   };
   const build = M => {
     if (cache.has(M)) return cache.get(M);
-    const { mw, mh } = M, polys = [], cl = [];
+    const { mw, mh } = M, polys = [], cl = []; TRI = [];
     for (const r of M.roads) {
       if (!(r.w >= ROAD_MIN_MM) || r.length < 2) continue;
       const w = Math.max(.6, r.w), hw = w / 2;
       let P = dp(r.map(p => [p[0], p[1]]), Math.max(.05, w * .08));
       P = round(P, Math.max(3, w * 3)); P = round(P, Math.max(1, w * .6));
+      { const md = Math.max(.08, w * .04), Q = [P[0]]; for (let i = 1; i < P.length; i++) { const l = Q[Q.length - 1]; if (Math.hypot(P[i][0] - l[0], P[i][1] - l[1]) >= md || i === P.length - 1) Q.push(P[i]); } if (Q.length >= 2 && Math.hypot(Q[Q.length - 1][0] - Q[Q.length - 2][0], Q[Q.length - 1][1] - Q[Q.length - 2][1]) < md && Q.length > 2) Q.splice(Q.length - 2, 1); P = Q; } // 겹친 점 지우기(가시처럼 튀는 것 방지)
       cl.push({ P, hw });
       for (const q of ribbon(P, hw)) polys.push(q);
-      polys.push(circle(P[0], hw), circle(P[P.length - 1], hw));
+      for (const c of [P[0], P[P.length - 1]]) { const ring = circle(c, hw)[0]; polys.push([ring]); for (let q = 0; q < ring.length - 1; q++) TRI.push(c[0], 0, c[1], ring[q][0], 0, ring[q][1], ring[q + 1][0], 0, ring[q + 1][1]); }
     }
     let U = [];
     if (polys.length && window.polygonClipping) {
@@ -3386,11 +3389,11 @@ addRoads3d = (function () {
       catch (e) { U = []; for (const q of polys) { try { U = polygonClipping.union(U, q); } catch (e2) { } } }
       try { U = polygonClipping.intersection(U, [[[0, 0], [mw, 0], [mw, mh], [0, mh], [0, 0]]]); } catch (e) { }
     }
-    const res = { U, cl }; cache.set(M, res); return res;
+    const res = { U, cl, tri: TRI }; cache.set(M, res); return res;
   };
   return function (M, layers, t) {
     if (!M.roads || !M.roads.length) return;
-    const { U, cl } = build(M); if (!U.length) return;
+    const { U, cl, tri } = build(M); if (!U.length) return;
     const { mw, mh } = M;
     const Lk = (x, y) => M.layerOf(M.elevAtMM(Math.min(mw - .01, Math.max(0, x)), Math.min(mh - .01, Math.max(0, y))));
     // 도로가 지나가는 층만 (중심선·양옆을 1mm 간격으로 훑기)
@@ -3399,17 +3402,15 @@ addRoads3d = (function () {
       const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L)), nx = -(b[1] - a[1]) / (L || 1) * hw, ny = (b[0] - a[0]) / (L || 1) * hw;
       for (let s = 0; s <= n; s++) { const x = a[0] + (b[0] - a[0]) * s / n, y = a[1] + (b[1] - a[1]) * s / n; ks.add(Lk(x, y)); ks.add(Lk(x + nx, y + ny)); ks.add(Lk(x - nx, y - ny)); }
     }
+    // 등고 판 모양은 높이 격자를 부드럽게 다듬은 것이라 1~2층 어긋날 수 있음 → 이웃 층도 포함
+    for (const k of [...ks]) for (let d = -2; d <= 2; d++) ks.add(+k + d);
     // 바닥 삼각형 + 경계선(벽·각인 선)
-    const tri = [], edges = [], onBorder = (a, b) => (Math.abs(a[0]) < .01 && Math.abs(b[0]) < .01) || (Math.abs(a[0] - mw) < .01 && Math.abs(b[0] - mw) < .01) || (Math.abs(a[1]) < .01 && Math.abs(b[1]) < .01) || (Math.abs(a[1] - mh) < .01 && Math.abs(b[1] - mh) < .01);
+    const edges = [], onBorder = (a, b) => (Math.abs(a[0]) < .01 && Math.abs(b[0]) < .01) || (Math.abs(a[0] - mw) < .01 && Math.abs(b[0] - mw) < .01) || (Math.abs(a[1]) < .01 && Math.abs(b[1]) < .01) || (Math.abs(a[1] - mh) < .01 && Math.abs(b[1] - mh) < .01);
     for (const poly of U) {
       const area0 = r => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return Math.abs(s / 2); };
       const rings = poly.filter((r, ri) => ri === 0 || area0(r) > 6).map(r => r.slice(0, -1));
       const area = r => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
-      const outer = rings[0].map(p => new THREE.Vector2(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new THREE.Vector2(p[0], p[1])));
-      let faces = []; try { faces = THREE.ShapeUtils.triangulateShape(outer, holes); } catch (e) { }
-      const all = outer.concat(...holes);
-      for (const f of faces) for (const i of f) tri.push(all[i].x, 0, all[i].y);
-      rings.forEach((r, ri) => { const ccw = area(r) > 0, wantCcw = ri === 0; // 바깥=반시계, 구멍=시계로 맞춤
+            rings.forEach((r, ri) => { const ccw = area(r) > 0, wantCcw = ri === 0; // 바깥=반시계, 구멍=시계로 맞춤
         const rr = ccw === wantCcw ? r : r.slice().reverse();
         for (let i = 0; i < rr.length; i++) { const a = rr[i], b = rr[(i + 1) % rr.length]; if (!onBorder(a, b)) edges.push([a, b]); } });
     }
@@ -3438,14 +3439,14 @@ addRoads3d = (function () {
     const G = { top: geo(top), bot: geo(bot) };
     const E = {}; for (const k in per) { const p = per[k]; E[k] = { wl: p.wl.length && geo(p.wl), wd: p.wd.length && geo(p.wd), ln: p.ln.length && geo(p.ln) }; }
     const KS = { stencilWrite: true, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp };
-    const maskA = r => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 6, depthFunc: THREE.GreaterEqualDepth, stencilRef: r, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, KS));
-    const maskB = () => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, depthFunc: THREE.GreaterDepth, stencilRef: 0, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ZeroStencilOp }, KS));
+    const maskA = r => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 40, depthFunc: THREE.GreaterEqualDepth, stencilRef: r, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, KS));
+    const maskB = () => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40, depthFunc: THREE.GreaterDepth, stencilRef: 0, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ZeroStencilOp }, KS));
     const fill = (M0, r, zero) => Object.assign(M0, KS, { stencilRef: r, stencilFunc: THREE.EqualStencilFunc, stencilZPass: zero ? THREE.ZeroStencilOp : THREE.KeepStencilOp, depthFunc: THREE.AlwaysDepth, depthWrite: false, side: THREE.DoubleSide });
     const floorMat = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(f) });
     let li = 0;
     for (const k of Object.keys(layers)) {
       li++;
-      const grp = layers[k]; if (!ks.has(+k) && !ks.has(k)) continue;
+      const grp = layers[k]; if (!S.roadAllLayers && !ks.has(+k) && !ks.has(k)) continue;
       const ref = (li % 250) + 1;
       const add = (g, mat, step) => { if (!g) return; mat.transparent = true; const m = new THREE.Mesh(g, mat); m.renderOrder = 10 + li * .01 + step * .001; m.userData.terrain = true; m.userData.road = true; m.userData.groove = true; m.frustumCulled = false; grp.add(m); };
       add(G.top, maskA(ref), 0); add(G.top, maskB(), 1);

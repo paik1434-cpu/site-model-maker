@@ -561,7 +561,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v3.0</span>
+    <span class="ver">v3.1</span>
   </div>
 </header>
 
@@ -1842,7 +1842,7 @@ async function rebuild() {
     const DIST = new Float32Array(nx * ny).fill(1e9), G = new Float64Array(nx * ny), WT = new Float32Array(nx * ny);
     const at = (x, y) => E[clamp(Math.floor(y / cell), 0, ny - 1) * nx + clamp(Math.floor(x / cell), 0, nx - 1)];
     for (const r of d.osm.roads) {
-      const hw = Math.max(cell * .8, roadWidthM(r) * kmm / 2), sh = Math.max(1.5 * cell, 1.5 * kmm);
+      const hw = Math.max(cell * .8, roadWidthM(r) * kmm / 2), sh = Math.max(3.2 * cell, 3 * kmm);
       const P = r.pts.map(m2mm), pts = [];
       for (let i = 1; i < P.length; i++) { const [a0, a1] = [P[i - 1], P[i]], L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), n = Math.max(1, Math.ceil(L / cell)); for (let k = (i === 1 ? 0 : 1); k <= n; k++) pts.push([a0[0] + (a1[0] - a0[0]) * k / n, a0[1] + (a1[1] - a0[1]) * k / n]); }
       if (pts.length < 2) continue;
@@ -1859,6 +1859,15 @@ async function rebuild() {
     // 교차로: 여러 도로 높이가 만나는 곳을 도로 안에서만 고르게 섞은 뒤 다시 층 높이로 → 평평한 교차로
     const rb = Math.max(1, Math.round(win / 3)), G2 = new Float64Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (WT[q] < 1) { G2[q] = G[q]; continue; } let t = 0, c = 0; for (let y = Math.max(0, j - rb); y <= Math.min(ny - 1, j + rb); y++) for (let x = Math.max(0, i - rb); x <= Math.min(nx - 1, i + rb); x++) { const qq = y * nx + x; if (WT[qq] >= 1) { t += G[qq]; c++; } } const v = t / c; G2[q] = base + (Math.max(0, Math.floor((v - base) / I)) + .5) * I; }
+    // 나란한 도로끼리 층이 달라 경계가 도로 안에서 톱니처럼 생기는 것 방지: 도로 안 층 번호를 다수결로 3번 다듬기
+    { const inR = q => DIST[q] < 1e9 && WT[q] > .5, Lq = new Int32Array(nx * ny), rr = 2;
+      for (let q = 0; q < nx * ny; q++) Lq[q] = inR(q) ? Math.max(0, Math.floor((G2[q] - base) / I)) : -1;
+      for (let pass = 0; pass < 3; pass++) { const L2 = Lq.slice();
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (Lq[q] < 0) continue; const cnt = new Map();
+          for (let y = Math.max(0, j - rr); y <= Math.min(ny - 1, j + rr); y++) for (let x = Math.max(0, i - rr); x <= Math.min(nx - 1, i + rr); x++) { const v = Lq[y * nx + x]; if (v >= 0) cnt.set(v, (cnt.get(v) || 0) + 1); }
+          let best = Lq[q], bc = cnt.get(best) || 0; for (const [v, c] of cnt) if (c > bc) { best = v; bc = c; } L2[q] = best; }
+        Lq.set(L2); }
+      for (let q = 0; q < nx * ny; q++) if (Lq[q] >= 0) G2[q] = base + (Lq[q] + .5) * I; }
     for (let q = 0; q < nx * ny; q++) if (DIST[q] < 1e9) { const w = WT[q] >= 1 ? 1 : (WT[q] > .5 ? 1 : 0); if (w) E[q] = G2[q]; }
   }
   // 건물 자리 평평하게: 발자국(+여유) 안의 지형을 한 층 높이로 맞춰 매스가 수평으로 앉게 함
@@ -2526,7 +2535,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=46"></script>
+<script src="assets/fab.js?v=51"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>
