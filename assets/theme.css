@@ -174,3 +174,13 @@ aside label{font-size:12.5px!important}
 .drawbar button svg,.drawbar button .i{width:20px;height:20px}
 .drawbar button{font-size:11px!important}
 svg.i{stroke-width:1.8}
+.gzkeys{position:absolute;z-index:40;right:var(--gap);top:calc(var(--topbar) + 6px);display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:18px;background:var(--glass);box-shadow:inset 0 0 0 1px var(--line),0 20px 40px -24px #000;backdrop-filter:blur(16px)}
+.gzkeys button{width:52px;height:52px;border:0;border-radius:13px;background:transparent;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.gzkeys button svg{width:20px;height:20px}
+.gzkeys kbd{font:700 10px Inter,sans-serif;padding:0 5px;border-radius:4px;background:rgb(255 255 255/.1);color:#fff}
+.gzkeys button.on{background:var(--lav);color:#0e0f11}.gzkeys button.on kbd{background:rgb(0 0 0/.15);color:#0e0f11}
+.gzlabel{position:absolute;z-index:40;left:50%;top:calc(var(--topbar) + 12px);transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgb(14 15 18/.88);color:#fff;font:700 13px Inter,"Pretendard Variable",sans-serif;font-feature-settings:"tnum" 1;box-shadow:inset 0 0 0 1px var(--line)}
+.gzlabel[hidden],.gzkeys[hidden]{display:none}
+.selcard{width:330px!important;right:var(--gap)!important}
+.gzkeys{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:calc(var(--gap) + 62px);flex-direction:row}
+.gzkeys button{width:58px;height:46px;flex-direction:row;gap:6px}

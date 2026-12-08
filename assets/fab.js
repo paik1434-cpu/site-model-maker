@@ -793,6 +793,7 @@ function initPicking() {
   host.addEventListener('pointerdown', e => {
     // 마우스: 왼쪽 = 고르기(빈 곳 끌면 네모 선택) · 가운데(휠) 끌기 = 돌려 보기 · Ctrl+왼쪽 끌기 = 화면 옮기기 · 휠 = 확대
     if (e.target !== el || e.button !== 0) return;
+    if (window.__tc && __tc.axis && __tc.object) return; // 기즈모 손잡이 위
     down = [e.clientX, e.clientY];
     if (S.placing || e.ctrlKey || e.metaKey) return;
     setRay(e);
@@ -2737,4 +2738,88 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   card.querySelector('[data-bed]').onclick = () => { const st = settings(); const k = Math.max(st.W * 1000 / (Math.max(st.bedW, st.bedH) - 10), st.H * 1000 / (Math.min(st.bedW, st.bedH) - 10)); setScaleTo(Math.ceil(k)); sync(); if (S.data) liveRebuild(true, 0); };
   $('scale').addEventListener('input', () => setTimeout(sync, 0)); ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', sync));
   sync();
+})();
+
+/* =====================================================================
+   v2.3 블렌더식 변형 기즈모: 건물을 고르면 빨강(X)·초록(Y)·파랑(높이) 화살표가 붙어요
+   G 옮기기 · R 돌리기 · S 크기 (블렌더와 같은 키) · X/Y/Z 한 축만 · Shift 끌기 = 칸 맞춤 · Esc 풀기
+   놓으면 등고 파기·평탄화까지 다시 계산
+   ===================================================================== */
+(function gizmo() {
+  if (!THREE.TransformControls) return;
+  let tc = null, cur = null, start = null, mode = 'translate';
+  const ensure = () => {
+    if (tc || !R || !R.camera) return tc;
+    tc = new THREE.TransformControls(R.camera, R.renderer.domElement);
+    tc.setSize(.85); tc.setSpace('world');
+    R.scene.add(tc);
+    tc.addEventListener('change', () => { R.dirty = true; });
+    tc.addEventListener('dragging-changed', e => {
+      R.controls.enabled = !e.value;
+      if (e.value) { start = snap(cur); window.SFX && SFX.play('tick'); }
+      else commit();
+    });
+    tc.addEventListener('objectChange', () => { if (!cur) return; showVal(); });
+    window.__tc = tc;
+    return tc;
+  };
+  const snap = m => ({ p: m.position.clone(), r: m.rotation.y, s: m.scale.clone() });
+  let mesh = null;
+  const makePivot = m => { const par = m.parent, bx = new THREE.Box3().setFromObject(m), c = bx.getCenter(new THREE.Vector3()); c.y = bx.min.y; const pv = new THREE.Object3D(); pv.position.copy(par.worldToLocal(c.clone())); par.add(pv); pv.updateMatrixWorld(); pv.attach(m); pv.userData.key = m.userData.key; return pv; };
+  const dropPivot = () => { if (cur && mesh && cur.parent) { cur.parent.attach(mesh); cur.parent.remove(cur); } cur = null; mesh = null; };
+  const lbl = document.createElement('div'); lbl.className = 'gzlabel'; lbl.hidden = true;
+  const keyhint = document.createElement('div'); keyhint.className = 'gzkeys'; keyhint.hidden = true;
+  keyhint.innerHTML = `<button data-m="translate" title="옮기기 (G)"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><kbd>G</kbd></button><button data-m="rotate" title="돌리기 (R)"><svg class="ic" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg><kbd>R</kbd></button><button data-m="scale" title="크기 (S)"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="10" height="10" rx="1"/><path d="M14 4h6v6M20 4l-7 7"/></svg><kbd>S</kbd></button>`;
+  const host = () => $('three') && $('three').parentElement;
+  const mountUI = () => { const h = host(); if (h && !lbl.parentElement) { h.appendChild(lbl); h.appendChild(keyhint); keyhint.querySelectorAll('button').forEach(b => b.onclick = () => setMode(b.dataset.m)); } };
+  const k = () => 1000 / S.model.st.scale;
+  const showVal = () => {
+    if (!cur || !start) { lbl.hidden = true; return; }
+    const sc = S.model.st.scale / 1000, ex = S.model.st.exag || 1;
+    const dx = (cur.position.x - start.p.x) * sc, dn = -(cur.position.z - start.p.z) * sc, dz = (cur.position.y - start.p.y) * sc / ex;
+    lbl.textContent = mode === 'translate' ? `동 ${dx >= 0 ? '+' : ''}${dx.toFixed(1)}m · 북 ${dn >= 0 ? '+' : ''}${dn.toFixed(1)}m${Math.abs(dz) > .05 ? ` · 높이 ${dz >= 0 ? '+' : ''}${dz.toFixed(1)}m` : ''}`
+      : mode === 'rotate' ? `${Math.round((cur.rotation.y - start.r) * 180 / Math.PI)}°` : `${Math.round(cur.scale.x / start.s.x * 100)}%`;
+    lbl.hidden = false;
+  };
+  const setMode = m => { mode = m; if (tc) { tc.setMode(m); tc.showX = tc.showZ = true; tc.showY = m !== 'rotate'; if (m === 'rotate') { tc.showX = tc.showZ = false; tc.showY = true; } } keyhint.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); window.SFX && SFX.play('tab'); };
+  const attach = () => {
+    mountUI(); if (!ensure()) return;
+    const b = S.tab === 'v3d' && selB(), m = b && !(S.multi && S.multi.size) ? meshOf(b.key) : null;
+    if (cur && mesh === m) { tc.attach(cur); keyhint.hidden = false; return; }
+    tc.detach(); dropPivot();
+    if (!m) { keyhint.hidden = true; lbl.hidden = true; return; }
+    mesh = m; cur = makePivot(m); tc.attach(cur); setMode(mode); keyhint.hidden = false;
+    if (b.placed) { const a = S.edit.add[+b.key.slice(1)]; cur.userData.rotSign = Math.abs(m.rotation.y + (a.rot || 0)) < Math.abs(m.rotation.y - (a.rot || 0)) - 1e-6 ? -1 : 1; }
+    R.dirty = true;
+  };
+  const commit = () => {
+    if (!cur || !start) return;
+    const b = S.model.bld.find(x => x.key === cur.userData.key); if (!b) return;
+    const sc = S.model.st.scale / 1000, ex = S.model.st.exag || 1;
+    const dx = (cur.position.x - start.p.x) * sc, dy = -(cur.position.z - start.p.z) * sc, dz = (cur.position.y - start.p.y) * sc / ex;
+    const dr = cur.rotation.y - start.r, ds = cur.scale.x / start.s.x;
+    if (Math.hypot(dx, dy) < .02 && Math.abs(dz) < .02 && Math.abs(dr) < .002 && Math.abs(ds - 1) < .005) { lbl.hidden = true; return; }
+    pushHist();
+    if (b.placed) { const a = S.edit.add[+b.key.slice(1)], M = S.model; a.x = clamp(a.x + dx, -M.d.W / 2, M.d.W / 2); a.y = clamp(a.y + dy, -M.d.H / 2, M.d.H / 2); a.dz = clamp((a.dz || 0) + dz, -30, 60); a.rot = (a.rot || 0) + dr * (cur.userData.rotSign || 1); a.s = clamp((a.s || 1) * ds, .1, 10); }
+    else { const mv = mvOf(b.key); mv.dx += dx; mv.dy += dy; mv.dz = clamp((mv.dz || 0) + dz, -30, 60); mv.rot = (mv.rot || 0) + dr; mv.s = clamp((mv.s || 1) * ds, .3, 4); }
+    start = null; setTimeout(() => lbl.hidden = true, 600); window.SFX && SFX.play('pop'); buzz && buzz(10);
+    liveRebuild();
+  };
+  // 고르기·다시 그리기 뒤에 붙이기
+  { const og = renderSel; renderSel = function () { og.apply(this, arguments); setTimeout(attach, 0); }; }
+  { const og = render3dLaser; render3dLaser = function (M) { og(M); setTimeout(attach, 0); }; }
+  { const og = showTab; showTab = function (v) { og(v); setTimeout(attach, 0); }; }
+  // 기즈모 손잡이 위에서는 네모 선택·건물 집기 대신 기즈모가 받도록 (먼저 듣는 캡처 단계)
+
+  // 키: G/R/S · X/Y/Z 축 하나만 · Esc 풀기 (다른 R/F 키보다 먼저)
+  document.addEventListener('keydown', e => {
+    if (S.tab !== 'v3d' || !cur || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const kk = e.key.toLowerCase();
+    const mm = { g: 'translate', r: 'rotate', s: 'scale' }[kk];
+    if (mm) { e.preventDefault(); e.stopImmediatePropagation(); setMode(mm); return; }
+    if (kk === 'x' || kk === 'y' || kk === 'z') { e.preventDefault(); e.stopImmediatePropagation(); const ax = { x: 'X', y: 'Z', z: 'Y' }[kk]; const only = tc.showX + tc.showY + tc.showZ === 1 && tc['show' + ax]; tc.showX = tc.showY = tc.showZ = only; tc['show' + ax] = true; if (only && mode === 'rotate') { tc.showX = tc.showZ = false; tc.showY = true; } R.dirty = true; return; }
+    if (e.key === 'Escape') { tc.detach(); dropPivot(); keyhint.hidden = true; }
+  }, true);
+  document.addEventListener('keydown', e => { if (tc) tc.setTranslationSnap(e.shiftKey ? k() : null), tc.setRotationSnap(e.shiftKey ? Math.PI / 12 : null); }, true);
+  document.addEventListener('keyup', e => { if (tc && e.key === 'Shift') { tc.setTranslationSnap(null); tc.setRotationSnap(null); } }, true);
 })();
