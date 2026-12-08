@@ -530,7 +530,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 <link rel="stylesheet" href="assets/fab.css?v=21">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=32">
+<link rel="stylesheet" href="assets/theme.css?v=34">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -545,7 +545,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6.5 11.5 12 6l5.5 5.5M5 20h14"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
-  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
 </svg>
 
 <header>
@@ -561,7 +561,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v2.5</span>
+    <span class="ver">v2.6</span>
   </div>
 </header>
 
@@ -1827,6 +1827,14 @@ async function rebuild() {
     const ring = [[-fw, -fd], [fw, -fd], [fw, fd], [-fw, fd]].map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
     addB(ring, { h: mdl.size.y * k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
   });
+  // 추가 매스(주변 채우기·원하는 매스): 발자국 m 좌표 그대로 일반 건물처럼 (판·소켓·평탄화 모두 적용)
+  (ed.ext || []).forEach((x, i) => {
+    const key = 'x' + i; if (x.off || ed.del.has(key)) return;
+    const mv = ed.mv && ed.mv[key]; let src = x.pts;
+    if (mv) { const c = centroid(x.pts), cs = Math.cos(mv.rot || 0), sn = Math.sin(mv.rot || 0), s = mv.s || 1; src = x.pts.map(([px, py]) => { const u = (px - c[0]) * s, v = (py - c[1]) * s; return [c[0] + u * cs - v * sn + (mv.dx || 0), c[1] + u * sn + v * cs + (mv.dy || 0)]; }); }
+    const pts0 = src.map(m2mm), allIn = pts0.every(p => insideMM(p[0], p[1]));
+    for (const pts of (allIn ? [pts0] : clipPoly(pts0))) addB(pts, { h: x.h, name: x.name }, key, Object.assign({ ext: x.kind || 'user', dig: true }, mv ? { moved: true, dz: mv.dz || 0 } : {}));
+  });
   // 건물 자리 평평하게: 발자국(+여유) 안의 지형을 한 층 높이로 맞춰 매스가 수평으로 앉게 함
   if (bld.length && (st.pad || bld.some(b => b.placed || b.moved))) {
     setProgress(53, '건물 자리 평평하게 다듬는 중…'); await yieldUI();
@@ -2492,7 +2500,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=32"></script>
+<script src="assets/fab.js?v=33"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>

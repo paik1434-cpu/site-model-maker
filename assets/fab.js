@@ -3086,3 +3086,170 @@ addRoads3d = (function () {
   { const og = showTab; showTab = function (v) { og(v); setTimeout(fit, 40); }; }
   setTimeout(fit, 300);
 })();
+
+/* =====================================================================
+   v2.6 AI 다듬기 업그레이드
+   ① 목업 스타일: 실제 건축 목업에서 많이 쓰는 마감 조합을 한 번에
+   ② 빈 땅 채우기: 위성사진에서 '지어진 땅'인데 지도 데이터에 건물이 없는 곳을 찾아,
+      주변 건물의 크기·높이·도로 방향에 맞춘 매스로 채움 (녹지·물·도로는 피함)
+   ③ 원하는 매스: "20층 아파트 3동", "5층 상가 30x20" 처럼 적거나 칩을 누르면 3D에서 클릭해 놓기
+   ===================================================================== */
+const MOCK_STYLES = [
+  { id: 'white', name: '화이트 스터디', sw: ['#f3f1ec', '#e2ddd3', '#d9d4c9'], p: { massColor: '#f6f4ef', treeColor: '#e6e2da', bg: '#eceae5', road: 'light', trees: 1, sat: 0 } },
+  { id: 'wood', name: '우드 대지 + 흰 매스', sw: ['#c79a6b', '#f6f4ef', '#9fb08a'], p: { massColor: '#f6f4ef', treeColor: '#a7b68f', bg: null, road: null, trees: 1, sat: 0 } },
+  { id: 'dark', name: '다크 프레젠테이션', sw: ['#1e2326', '#f3f1ec', '#c9c3b6'], p: { massColor: '#f3f1ec', treeColor: '#cfc9bc', bg: '#1e2326', road: 'deep', trees: 1, sat: 0 } },
+  { id: 'warm', name: '코르크 · 우드톤', sw: ['#e9dcc4', '#b9a27d', '#efe7da'], p: { massColor: '#ead9bd', treeColor: '#b49b72', bg: '#efe7da', road: null, trees: 1, sat: 0 } },
+  { id: 'real', name: '위성 맞대기', sw: ['#6f7a5c', '#bfb8a8', '#f3f1ec'], p: { massColor: '#f3f1ec', trees: 0, sat: 1 } },
+];
+const MASS_TYPES = [
+  { k: /아파트|apt|공동주택/i, name: '아파트', w: 52, d: 15, fl: 15, fh: 2.9 },
+  { k: /타워|오피스|빌딩|업무|사옥/i, name: '오피스 타워', w: 32, d: 32, fl: 20, fh: 4 },
+  { k: /호텔/, name: '호텔', w: 45, d: 20, fl: 14, fh: 3.4 },
+  { k: /상가|근생|상업|가게|점포/, name: '상가', w: 22, d: 18, fl: 4, fh: 3.8 },
+  { k: /빌라|다세대|다가구|원룸/, name: '빌라', w: 15, d: 12, fl: 4, fh: 3 },
+  { k: /단독|주택|집/, name: '단독주택', w: 11, d: 9, fl: 2, fh: 3.2 },
+  { k: /학교|교사동/, name: '학교', w: 70, d: 18, fl: 4, fh: 3.8 },
+  { k: /공장|창고|물류/, name: '공장', w: 55, d: 32, fl: 1, fh: 10 },
+  { k: /체육관|경기장|아레나|돔/, name: '체육관', w: 80, d: 60, fl: 1, fh: 18 },
+  { k: /카페|파빌리온|정자|매점/, name: '파빌리온', w: 12, d: 8, fl: 1, fh: 4.5 },
+  { k: /병원/, name: '병원', w: 60, d: 25, fl: 10, fh: 3.8 },
+];
+function parseMass(txt) {
+  const T = (txt || '').replace(/\s+/g, ' ').trim(); if (!T) return null;
+  const ty = MASS_TYPES.find(t => t.k.test(T)) || { name: '건물', w: 20, d: 15, fl: 5, fh: 3.3 };
+  const spec = { name: ty.name, w: ty.w, d: ty.d, h: ty.fl * ty.fh, n: 1 };
+  let m;
+  if ((m = T.match(/(\d+)\s*(동|개|채)/))) spec.n = Math.min(30, Math.max(1, +m[1]));
+  if ((m = T.match(/(\d+)\s*층/))) { spec.h = +m[1] * ty.fh; spec.fl = +m[1]; }
+  if ((m = T.match(/(?:높이\s*)?(\d+(?:\.\d+)?)\s*m(?![m²])/i)) && !/\d+\s*[x×*]\s*\d+/.test(m[0])) spec.h = +m[1];
+  if ((m = T.match(/(\d+(?:\.\d+)?)\s*(?:m\s*)?[x×*]\s*(\d+(?:\.\d+)?)/))) { spec.w = +m[1]; spec.d = +m[2]; }
+  if (/크게|큰|대형/.test(T)) { spec.w *= 1.4; spec.d *= 1.4; } if (/작게|작은|소형/.test(T)) { spec.w *= .7; spec.d *= .7; }
+  if (/(\d+)\s*층/.test(T) === false && /높게|고층/.test(T)) spec.h *= 1.6;
+  spec.h = Math.max(3, Math.min(400, spec.h)); spec.label = `${spec.name} ${spec.n > 1 ? spec.n + '동 · ' : ''}${Math.round(spec.w)}×${Math.round(spec.d)}m · 높이 ${Math.round(spec.h)}m${spec.fl ? ` (${spec.fl}층)` : ''}`;
+  return spec;
+}
+// 여러 동이면 짧은 쪽으로 나란히 (아파트처럼 동 간격 = 높이의 절반 이상)
+function massLayout(sp) {
+  const gap = Math.max(8, sp.d * .8, sp.h * .5), out = [], tot = sp.n * sp.d + (sp.n - 1) * gap;
+  for (let i = 0; i < sp.n; i++) out.push({ cx: 0, cy: -tot / 2 + sp.d / 2 + i * (sp.d + gap), w: sp.w, d: sp.d });
+  return out;
+}
+(function refine2() {
+  const card0 = $('lookCard'); if (!card0) return;
+  const card = document.createElement('section'); card.className = 'sec infocard refine2'; card.dataset.pane = 'v3d'; card.dataset.grp = 'look';
+  card.innerHTML = `
+    <div class="ih"><svg class="i"><use href="#i-spark"/></svg>목업 스타일<span class="tag">한 번에 마감</span></div>
+    <div class="mstyles" id="mStyles">${MOCK_STYLES.map(s => `<button data-s="${s.id}" title="${s.name}"><i>${s.sw.map(c => `<b style="background:${c}"></b>`).join('')}</i><span>${s.name}</span></button>`).join('')}</div>
+    <div class="r2sep"></div>
+    <div class="ih"><svg class="i"><use href="#i-cube"/></svg>주변 매스<span class="tag" id="ctxTag">위성 참고</span></div>
+    <button class="btn pri r2go" id="ctxFill"><svg class="i"><use href="#i-spark"/></svg><span>빈 땅 채우기</span><small>위성에서 지어진 땅을 찾아 주변 크기·높이로</small></button>
+    <div class="r2row"><button class="btn" id="ctxClear" disabled>채운 매스 지우기</button><span class="hint" id="ctxNote"></span></div>
+    <div class="r2sep"></div>
+    <div class="ih"><svg class="i"><use href="#i-plus"/></svg>원하는 매스 넣기</div>
+    <div class="r2in"><input id="massTxt" placeholder="예: 20층 아파트 3동 · 5층 상가 30x20 · 높이 120m 타워" autocomplete="off"><button class="btn pri" id="massGo">놓기</button></div>
+    <div class="hint" id="massPrev">적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.</div>
+    <div class="mchips" id="massChips">${['아파트 15층', '오피스 타워 20층', '상가 4층', '빌라 4층', '단독주택', '학교', '공장', '파빌리온'].map(t => `<button data-t="${t}">${t}</button>`).join('')}</div>`;
+  card0.insertAdjacentElement('afterend', card);
+  // ① 스타일
+  card.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const s = MOCK_STYLES.find(x => x.id === b.dataset.s); applyLookPatch(Object.assign({}, s.p));
+    card.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b)); fabStore.set('smm_mstyle', s.id);
+    toast(`'${s.name}' 스타일로 맞췄어요.`, 'ok');
+  });
+  const ms = fabStore.get('smm_mstyle', ''); if (ms) { const b = card.querySelector(`[data-s="${ms}"]`); b && b.classList.add('on'); }
+  // ② 빈 땅 채우기
+  const ext = () => (S.edit = S.edit || { del: new Set(), h: {}, repl: {}, add: [] }, S.edit.ext = S.edit.ext || []);
+  const syncCtx = () => { const n = ext().filter(x => x.kind === 'ctx' && !x.off).length; $('ctxClear').disabled = !n; $('ctxNote').textContent = n ? `채운 매스 ${n}개` : ''; };
+  $('ctxFill').onclick = async () => {
+    const M = S.model; if (!M) return toast('먼저 모형을 만들어 주세요.', 'warn');
+    const btn = $('ctxFill'); btn.classList.add('busy'); btn.querySelector('small').textContent = '위성사진 읽는 중…';
+    try {
+      const n = await fillContext(M);
+      btn.querySelector('small').textContent = '위성에서 지어진 땅을 찾아 주변 크기·높이로';
+      if (!n) toast('채울 빈 땅을 못 찾았어요. 이미 건물 데이터가 충분하거나, 위성사진이 녹지·물로 보여요.'); else { toast(`빈 땅 ${n}곳에 주변과 어울리는 매스를 채웠어요. 마음에 안 드는 건 눌러서 Del로 지워요.`, 'ok'); window.SFX && SFX.play('ok'); }
+      syncCtx();
+    } catch (e) { console.error(e); toast('위성사진을 못 읽었어요: ' + e.message, 'warn'); btn.querySelector('small').textContent = '다시 눌러 보세요'; }
+    btn.classList.remove('busy');
+  };
+  $('ctxClear').onclick = () => { pushHist(); ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); syncCtx(); liveRebuild(); };
+  // ③ 원하는 매스
+  const prev = () => { const sp = parseMass($('massTxt').value); $('massPrev').innerHTML = sp ? `<b>${sp.label}</b> · [놓기] 후 3D에서 클릭` : '적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.'; return sp; };
+  $('massTxt').addEventListener('input', prev);
+  const go = sp => {
+    if (!sp) return toast('어떤 매스인지 적어 주세요. 예: 20층 아파트 3동', 'warn');
+    if (!S.model) return toast('먼저 모형을 만들어 주세요.', 'warn');
+    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: '#f3f1ec' });
+    massLayout(sp).forEach(r => { const m = new THREE.Mesh(new THREE.BoxGeometry(r.w, sp.h, r.d), mat); m.position.set(r.cx, sp.h / 2, -r.cy); g.add(m); });
+    const id = 'syn' + Date.now().toString(36), md = normModel(g, false, sp.name); md.unit = 'm'; md.synthetic = sp;
+    S.models[id] = md; S.placing = id; showTab('v3d'); renderPlaceHint(); window.SFX && SFX.play('pop');
+  };
+  $('massGo').onclick = () => go(prev());
+  $('massTxt').addEventListener('keydown', e => { if (e.key === 'Enter') go(prev()); });
+  card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { $('massTxt').value = b.dataset.t; go(prev()); });
+  // 놓을 때: 내 모델 대신 일반 매스(판으로 자르는 건물)로 추가
+  { const og = placeModelAt; placeModelAt = function (pt) {
+      const md = S.models[S.placing]; if (!md || !md.synthetic) return og(pt);
+      const M = S.model, st = M.st, d = M.d, sp = md.synthetic, g = R.siteGroup || R.root.children[0], lp = g.worldToLocal(pt.clone());
+      const xm = lp.x * st.scale / 1000 - d.W / 2, ym = d.H / 2 - lp.z * st.scale / 1000;
+      pushHist(); typeof clearGhost === 'function' && clearGhost();
+      const E = ext(), first = E.length;
+      massLayout(sp).forEach(r => { const x0 = xm + r.cx, y0 = ym + r.cy, hw = r.w / 2, hd = r.d / 2; E.push({ pts: [[x0 - hw, y0 - hd], [x0 + hw, y0 - hd], [x0 + hw, y0 + hd], [x0 - hw, y0 + hd], [x0 - hw, y0 - hd]], h: sp.h, name: sp.name, kind: 'user' }); });
+      delete S.models[S.placing]; S.placing = null; renderPlaceHint(); renderMdlList();
+      S.sel = 'x' + first; buzz && buzz(10); window.SFX && SFX.play('ok');
+      toast(`${sp.label} 을 놓았어요. 화살표로 옮기고 G·R·S로 다듬어요.`, 'ok');
+      liveRebuild();
+    }; }
+  // 목록에는 임시 매스 모델을 안 보이게
+  { const og = renderMdlList; renderMdlList = function () { const hid = {}; for (const k in S.models) if (S.models[k].synthetic) { hid[k] = S.models[k]; delete S.models[k]; } try { og(); } finally { Object.assign(S.models, hid); } }; }
+  { const og = renderPlaceHint; renderPlaceHint = function () { if (!S.placing) for (const k in S.models) if (S.models[k].synthetic) delete S.models[k]; og(); }; }
+  { const og = render3dLaser; render3dLaser = function (M) { og(M); syncCtx(); }; }
+})();
+// 빈 땅 채우기 본체 (모형 mm 좌표에서 계산 → m 좌표로 저장)
+async function fillContext(M) {
+  const st = M.st, d = M.d, k = 1000 / st.scale, sat = await satImage(M);
+  const cv = sat.canvas, px = cv.getContext('2d').getImageData(0, 0, sat.pw, sat.ph).data;
+  const pw = sat.pw, ph = sat.ph, sx = pw / M.mw, sy = ph / M.mh;
+  // 지어진 땅: 녹지·물이 아니고 너무 어둡지(그림자) 않은 곳
+  const built = new Uint8Array(pw * ph);
+  for (let i = 0; i < pw * ph; i++) { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], L = (r + g + b) / 3; const water = b > r + 12 && b > g - 4 && L < 140; built[i] = !sat.veg[i] && !water && L > 55 ? 1 : 0; }
+  const frac = (x0, y0, x1, y1, A) => { let n = 0, t = 0; const i0 = Math.max(0, Math.floor(x0 * sx)), i1 = Math.min(pw - 1, Math.ceil(x1 * sx)), j0 = Math.max(0, Math.floor(y0 * sy)), j1 = Math.min(ph - 1, Math.ceil(y1 * sy)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { t++; n += A[j * pw + i]; } return t ? n / t : 0; };
+  // 주변 건물 통계 (OSM만)
+  const B = M.bld.filter(b => !b.ext && !b.placed);
+  const areaM = b => ringArea(b.pts) / (k * k);
+  const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  const side = Math.min(40, Math.max(7, Math.sqrt(med(B.map(areaM)) || 150)));
+  // 도로 선분 (mm) + 격자 해시
+  const segs = []; for (const r of M.roads) for (let i = 1; i < r.length; i++) segs.push([r[i - 1], r[i], (r.w || 1) / 2]);
+  const HC = 20, hash = new Map(), hk = (i, j) => i + ',' + j;
+  segs.forEach((s, n) => { const [a, b] = s; for (let i = Math.floor(Math.min(a[0], b[0]) / HC) - 1; i <= Math.floor(Math.max(a[0], b[0]) / HC) + 1; i++) for (let j = Math.floor(Math.min(a[1], b[1]) / HC) - 1; j <= Math.floor(Math.max(a[1], b[1]) / HC) + 1; j++) { const key = hk(i, j); (hash.get(key) || hash.set(key, []).get(key)).push(n); } });
+  const segD = (p, s) => { const [a, b] = s, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const nearRoad = p => { let best = null, bd = Infinity; for (const n of hash.get(hk(Math.floor(p[0] / HC), Math.floor(p[1] / HC))) || []) { const dd = segD(p, segs[n]) - segs[n][2]; if (dd < bd) { bd = dd; best = segs[n]; } } return { d: bd, s: best }; };
+  const inB = p => B.some(b => Math.abs(b.c[0] - p[0]) < 60 * k && Math.abs(b.c[1] - p[1]) < 60 * k && d3.polygonContains(b.pts, p));
+  const nearB = (p, r) => B.filter(b => Math.hypot(b.c[0] - p[0], b.c[1] - p[1]) < r);
+  const sp = side * 1.45 * k, out = [], taken = [];
+  const E = (S.edit.ext = S.edit.ext || []);
+  for (let y = sp / 2; y < M.mh; y += sp) for (let x = sp / 2; x < M.mw; x += sp) {
+    if (out.length >= 400) break;
+    const p = [x + (Math.random() - .5) * sp * .3, y + (Math.random() - .5) * sp * .3];
+    const half = side * k / 2;
+    if (!M.insideMM(p[0], p[1]) || p[0] < half || p[1] < half || p[0] > M.mw - half || p[1] > M.mh - half) continue;
+    if (frac(p[0] - half, p[1] - half, p[0] + half, p[1] + half, built) < .62) continue;
+    if (frac(p[0] - half, p[1] - half, p[0] + half, p[1] + half, sat.veg) > .3) continue;
+    const nr = nearRoad(p); if (nr.d < half * .9 + 1.5 * k) continue;
+    if (inB(p) || taken.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < sp * .9)) continue;
+    // 도로 방향에 맞춰 돌린 사각형
+    const ang = nr.s ? Math.atan2(nr.s[1][1] - nr.s[0][1], nr.s[1][0] - nr.s[0][0]) : 0, co = Math.cos(ang), si = Math.sin(ang);
+    const w = side * (0.85 + Math.random() * .35) * k / 2, dd = side * (0.7 + Math.random() * .3) * k / 2;
+    const ring = [[-w, -dd], [w, -dd], [w, dd], [-w, dd]].map(([u, v]) => [p[0] + u * co - v * si, p[1] + u * si + v * co]);
+    if (ring.some(q => !M.insideMM(q[0], q[1]) || inB(q) || nearRoad(q).d < .8 * k)) continue;
+    if (B.some(b => Math.hypot(b.c[0] - p[0], b.c[1] - p[1]) < side * k * 1.6 && b.pts.some(q => d3.polygonContains(ring, q)))) continue;
+    const nb = nearB(p, 80 * k).map(b => b.h).filter(h => h > 0);
+    const h0 = med(nb) || med(B.map(b => b.h)) || 9, fl = Math.max(1, Math.round(h0 * (0.8 + Math.random() * .35) / 3.2));
+    taken.push(p);
+    const toM = ([qx, qy]) => [qx * st.scale / 1000 - d.W / 2, d.H / 2 - qy * st.scale / 1000];
+    out.push({ pts: [...ring, ring[0]].map(toM), h: fl * 3.2, name: '주변 매스', kind: 'ctx' });
+  }
+  if (!out.length) return 0;
+  pushHist(); E.push(...out); liveRebuild();
+  return out.length;
+}
