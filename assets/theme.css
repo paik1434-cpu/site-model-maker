@@ -232,3 +232,11 @@ body.vfOn .tilelab{display:none}
 .tool3d.tiny #grpLift,.tool3d.tiny #grpLift+.vsep{display:none}
 .tool3d .grp .glab{white-space:nowrap}
 aside .ih .tag,aside summary .tag,aside .gtitle .tag{background:rgb(255 255 255/.09)!important;color:#d5d8dc!important;white-space:nowrap}
+.vf{transform-origin:center}
+.vf-rot{position:absolute;left:50%;top:-58px;transform:translateX(-50%);pointer-events:auto;cursor:grab;display:flex;align-items:center;gap:4px;height:28px;padding:0 9px 0 7px;border-radius:999px;background:var(--lav);color:#0e0f11;font:800 12px Inter,sans-serif;box-shadow:0 6px 16px -8px #000;touch-action:none}
+.vf-rot:active{cursor:grabbing}
+.vf-rot svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.vf-rot::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:30px;background:var(--lav);transform:translateX(-50%)}
+.vf-top{bottom:calc(100% + 66px)}
+.vf-top,.vf-bot{transform:translateX(-50%) rotate(var(--r,0deg))}
+.vf-rot{transform:translateX(-50%) rotate(var(--r,0deg))}

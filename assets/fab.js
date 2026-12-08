@@ -1738,6 +1738,9 @@ function splitForNest(pieces, st) {
     const cols = n === 4 ? 2 : (n === 2 && bw >= bh ? 2 : 1), rows = n === 4 ? 2 : (n === 2 && bw < bh ? 2 : 1);
     const ar = ((bw - SAFE) * cols) / ((bh - SAFE) * rows);
     if (vw / vh > ar) vw = vh * ar; else vh = vw / ar;
+    // 틀을 돌렸으면 돌린 모양이 빈 곳 안에 들어가게 줄임
+    const rt = (S.vfRot || 0) * Math.PI / 180, ca = Math.abs(Math.cos(rt)), sa = Math.abs(Math.sin(rt)), AW = Math.max(80, R0 - L0) * .9, AH = Math.max(80, B0 - T0) * .9;
+    const fr = Math.min(1, AW / (vw * ca + vh * sa), AH / (vw * sa + vh * ca)); vw *= fr; vh *= fr;
     const cx = (L0 + R0) / 2, cy = (T0 + B0) / 2;
     const c = map.containerPointToLatLng([cx, cy]);
     let W = map.distance(map.containerPointToLatLng([cx - vw / 2, cy]), map.containerPointToLatLng([cx + vw / 2, cy]));
@@ -1750,7 +1753,7 @@ function splitForNest(pieces, st) {
   const fitToScreen = (quiet) => {
     const { cx, cy, vw, vh, W, H, c, k, bw, bh, cols, rows } = vfGeom();
     if (S.shape && typeof setShape === 'function') setShape(null);
-    S.box.c = [c.lat, c.lng]; S.box.rot = 0;
+    S.box.c = [c.lat, c.lng]; S.box.rot = S.vfRot || 0;
     self = true; $('siteW').value = W; $('siteH').value = H; $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input')); self = false;
     save(); apply(true); updateRect();
     window.__vfLast = { cx, cy, vw, vh, W, H, capped: k < 1, bw, bh, cols, rows };
@@ -2902,12 +2905,12 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
 (function viewfinder() {
   if (typeof map === 'undefined' || !window.vfGeom) return;
   const KEY = 'smm_vf';
-  S.vf = fabStore.get(KEY, '1') !== '0';
+  S.vf = fabStore.get(KEY, '1') !== '0'; S.vfRot = +fabStore.get('smm_vfrot', 0) || 0;
   const host = map.getContainer();
   const vf = document.createElement('div'); vf.className = 'vf'; vf.setAttribute('aria-hidden', 'true');
   vf.innerHTML = `<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><div class="vf-grid"></div>
     <div class="vf-top"><b id="vfScale">1:—</b><span id="vfBoard">판 —</span></div>
-    <div class="vf-bot"><span id="vfReal">—</span></div><div class="vf-w" id="vfW"></div><div class="vf-h" id="vfH"></div>`;
+    <div class="vf-bot"><span id="vfReal">—</span></div><div class="vf-rot" title="끌어서 판 방향 돌리기 (Shift = 15° 단위) · 두 번 누르면 0°"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg><span id="vfRotV">0°</span></div><div class="vf-w" id="vfW"></div><div class="vf-h" id="vfH"></div>`;
   host.appendChild(vf);
   // 켜고 끄기 (지도 오른쪽 위, 지도/위성 옆)
   const tg = document.createElement('button'); tg.className = 'vftoggle'; tg.type = 'button';
@@ -2925,7 +2928,8 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
     tg.querySelector('em').textContent = S.vf ? '켬' : '끔';
     if (!on) return;
     const g = vfGeom(), [mw, mh] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10);
-    Object.assign(vf.style, { left: g.cx - g.vw / 2 + 'px', top: g.cy - g.vh / 2 + 'px', width: g.vw + 'px', height: g.vh + 'px' });
+    Object.assign(vf.style, { left: g.cx - g.vw / 2 + 'px', top: g.cy - g.vh / 2 + 'px', width: g.vw + 'px', height: g.vh + 'px', transform: `rotate(${-(S.vfRot || 0)}deg)` }); vf.style.setProperty('--r', (S.vfRot || 0) + 'deg');
+    $('vfRotV').textContent = Math.round(S.vfRot || 0) + '°';
     $('vfScale').textContent = '1:' + nice(sc);
     $('vfBoard').textContent = `판 ${g.bw}×${g.bh}${g.n > 1 ? ` ×${g.n}장` : ''} · 모형 ${Math.round(mw)}×${Math.round(mh)}mm`;
     $('vfReal').innerHTML = g.k < 1 ? '<span class="warn">너무 넓어요 · 실제 범위는 3km까지</span>' : `실제 ${fmtM(g.W)} × ${fmtM(g.H)} · 스크롤로 넓히고 좁혀요`;
@@ -2937,7 +2941,7 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   let t = 0, raf = 0;
   const commit = () => { if (!(S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape)) return; fitToScreen(true);
     // 판 크기 그대로 = 축척을 딱 맞게 (10 단위로 올림)
-    const g = vfGeom(), [mw] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10); if (settings().scale !== sc) setScaleTo(sc);
+    const g = vfGeom(), [mw] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10); if (settings().scale !== sc) { S.vfQuiet = true; try { setScaleTo(sc); } finally { S.vfQuiet = false; } }
     const [, mh] = boardMM(g), fn = $('fitNote'); if (fn) fn.innerHTML = `<b>1:${sc.toLocaleString()}</b> · 모형 ${Math.round(g.W * 1000 / sc)}×${Math.round(g.H * 1000 / sc)}mm · 판 ${g.bw}×${g.bh} ${g.n || 1}장`; draw(); };
   const live = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   map.on('move zoom', () => { if (S.vf && (S.tab || 'vMap') === 'vMap') { live(); clearTimeout(t); t = setTimeout(commit, 220); } });
@@ -2955,6 +2959,17 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   new ResizeObserver(() => { clearTimeout(t); t = setTimeout(commit, 150); }).observe(document.querySelector('aside'));
   setTimeout(() => { draw(); commit(); }, 400);
   window.vfDraw = draw;
+  // 판 방향 돌리기: 위쪽 손잡이를 끌기
+  const knob = vf.querySelector('.vf-rot');
+  knob.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); knob.setPointerCapture(e.pointerId); map.dragging.disable();
+    const r = vf.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const a0 = Math.atan2(e.clientY - cy, e.clientX - cx), r0 = S.vfRot || 0;
+    const mv = ev => { let a = r0 - (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI; a = ((a + 540) % 360) - 180; if (ev.shiftKey) a = Math.round(a / 15) * 15; S.vfRot = Math.round(a); draw(); };
+    const up = () => { knob.removeEventListener('pointermove', mv); knob.removeEventListener('pointerup', up); map.dragging.enable(); fabStore.set('smm_vfrot', S.vfRot); commit(); };
+    knob.addEventListener('pointermove', mv); knob.addEventListener('pointerup', up);
+  });
+  knob.addEventListener('dblclick', e => { e.stopPropagation(); S.vfRot = 0; fabStore.set('smm_vfrot', 0); commit(); });
 })();
 
 /* v2.5 도로 = 진짜 파인 홈 (0.5~0.8mm). 판 윗면에 도로 모양으로 '창'을 내고(스텐실) 그 안에만
