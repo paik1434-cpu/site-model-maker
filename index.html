@@ -12,7 +12,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
-<link rel="stylesheet" href="assets/home.css?v=21">
+<link rel="preload" as="image" href="assets/r-hill.webp">
+<link rel="stylesheet" href="assets/home.css?v=24">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -30,7 +31,7 @@
 
 <header class="nav">
   <a class="mark" href="#top" aria-label="PAN 처음으로"><span class="logo panl" aria-hidden="true"><svg class="panlogo" viewBox="0 0 40 40"><defs><linearGradient id="pgH" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f7b98f"/><stop offset="1" stop-color="#c9b8f5"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="#111216"/><rect x="6" y="26" width="28" height="5.2" rx="1.6" fill="url(#pgH)"/><rect x="10" y="19.6" width="21" height="5.2" rx="1.6" fill="url(#pgH)" opacity=".88"/><rect x="16" y="13.2" width="12" height="5.2" rx="1.6" fill="url(#pgH)" opacity=".76"/><rect x="20.2" y="8" width="3.6" height="4.2" rx=".7" fill="#fff"/></svg></span><span class="panword">PAN<i>판</i></span></a>
-  <nav class="links" aria-label="페이지 안 이동"><a href="#how">작동 방식</a><a href="#tutorial">튜토리얼</a><a href="#materials">재료</a><a href="#faq">질문</a></nav>
+  <nav class="links" aria-label="페이지 안 이동"><a href="#gallery">결과물</a><a href="#how">작동 방식</a><a href="#tutorial">튜토리얼</a><a href="#materials">재료</a><a href="#faq">질문</a></nav>
   <button class="snd" data-sfx-toggle aria-label="효과음 켜기/끄기" title="효과음"><svg class="ic"><use href="#i-sound"/></svg></button>
   <a class="open" href="app.html?from=home">앱 열기<svg class="ic"><use href="#i-arrow"/></svg></a>
 </header>
@@ -52,18 +53,28 @@
       </dl>
     </div>
 
-    <div class="hero-v" id="heroStage">
-      <!-- 등각 적층 다이어그램: 층이 차례로 쌓이고, 맨 위에 등고 캐릭터 -->
-      <svg class="stack" viewBox="0 0 520 440" role="img" aria-label="MDF 판이 등고선 모양으로 한 층씩 쌓이는 그림">
-        <g id="layers"></g>
-      </svg>
+    <div class="hero-v hero-r" id="heroStage">
+      <div class="glow" aria-hidden="true"></div>
+      <img class="render" src="assets/r-hill.webp" width="1800" height="1350" alt="PAN으로 만든 남산 남쪽 비탈 대지 모형: MDF 판 41장이 등고선대로 쌓이고 흰 매스와 도로 각인이 들어간 모습" fetchpriority="high">
+      <span class="call c1"><b class="num">41층</b>MDF 3T 적층</span>
+      <span class="call c2"><b>도로 각인</b>레이저 파랑 선</span>
+      <span class="call c3"><b>폼보드 매스</b>소켓으로 끼움</span>
       <canvas id="heroMascot" class="mascot" aria-hidden="true"></canvas>
-      <div class="bubble" id="bubble">안녕! 나는 <b>등고</b>야.<br>판을 한 장씩 쌓아 땅을 만들어.</div>
+      <div class="bubble" id="bubble">안녕! 나는 <b>등고</b>야.<br>이 언덕, 판 41장이면 돼.</div>
       <div class="chips">
         <span class="chip"><i style="background:#f7b98f"></i>MDF 3T</span>
-        <span class="chip num" id="layerChip">0층</span>
-        <span class="chip num">1 : 2000</span>
+        <span class="chip num">420 × 300 m</span>
+        <span class="chip num">1 : 1000</span>
       </div>
+    </div>
+  </section>
+
+<section class="gal" id="gallery">
+    <div class="sec-h"><p class="eyebrow"><i></i>결과물</p><h2>실제로 이렇게 나와요</h2><p class="sub">아래 사진은 PAN이 만든 실제 데이터 그대로예요. 지형·건물·도로를 내보내 블렌더에서 MDF와 폼보드 재질로 렌더했어요.</p></div>
+    <div class="bento">
+      <figure class="b-big"><img src="assets/r-city-low.webp" loading="lazy" width="1500" height="938" alt="성수동 도심 모형, 낮은 시점"><figcaption><b>성수동 도심</b><span class="num">300 × 220 m · 1:1000 · MDF 3T + 폼보드</span></figcaption></figure>
+      <figure class="b-tall"><img src="assets/r-hill-close.webp" loading="lazy" width="1300" height="975" alt="등고선 판이 겹겹이 쌓인 근접 사진"><figcaption><b>판 한 장 = 3 m</b><span>등고선 그대로 잘라 겹겹이</span></figcaption></figure>
+      <figure class="b-sq"><img src="assets/r-city.webp" loading="lazy" width="1300" height="975" alt="성수동 도심 모형 위에서 본 모습"><figcaption><b>같은 판, 다른 축척</b><span>도시 전체든 건물 하나든 판 크기는 그대로</span></figcaption></figure>
     </div>
   </section>
 
@@ -168,6 +179,6 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>
 <script src="assets/mascot.js" defer></script>
 <script src="assets/sfx.js?v=20" defer></script>
-<script src="assets/home.js?v=20" defer></script>
+<script src="assets/home.js?v=22" defer></script>
 </body>
 </html>

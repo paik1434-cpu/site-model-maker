@@ -1,2 +1,4 @@
 *.bak.html
 assets/raw/
+raw_render/*.glb
+raw_render/*.png

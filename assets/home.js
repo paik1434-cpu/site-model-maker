@@ -21,11 +21,11 @@
     return out;
   }
   // 히어로: 위에서 떨어지듯 한 층씩 쌓임 → 다 쌓이면 등고가 올라서 있음
-  const heroL = isoStack($('layers').ownerSVGElement, { group: $('layers'), n: 9, cx: 260, cy: 236, s: 150, t: 13 });
+  const heroL = !$('layers') ? [] : isoStack($('layers').ownerSVGElement, { group: $('layers'), n: 9, cx: 260, cy: 236, s: 150, t: 13 });
   const dropAll = () => heroL.forEach((ly, i) => setTimeout(() => { ly.classList.add('in'); ly.style.transform = 'none'; $('layerChip').textContent = `${i + 1}층`; if (i % 3 === 0 && window.SFX && SFX._armed) SFX.play('tick'); }, 280 + i * 140));
-  dropAll();
+  if (heroL.length) dropAll();
   // 히어로 그림을 누르면 다시 쌓기
-  $('heroStage').addEventListener('click', e => { if (e.target.closest('.bubble')) return; heroL.forEach(ly => { ly.classList.remove('in'); ly.style.transform = 'translateY(-60px)'; }); window.SFX && SFX.play('pop'); setTimeout(dropAll, 200);
+  $('heroStage').addEventListener('click', e => { if (!heroL.length) { const b = $('bubble'), m = ['이 언덕, 판 <b>41장</b>이면 돼.', '도로는 판에 <b>각인</b>으로 새겨.', '건물은 폼보드로, <b>소켓</b>에 끼우면 끝.', '지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 대상지야.']; b.dataset.i = ((+b.dataset.i || 0) + 1) % m.length; b.innerHTML = m[b.dataset.i]; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; window.SFX && SFX.play('pop'); return; } if (e.target.closest('.bubble')) return; heroL.forEach(ly => { ly.classList.remove('in'); ly.style.transform = 'translateY(-60px)'; }); window.SFX && SFX.play('pop'); setTimeout(dropAll, 200);
     const msgs = ['판 <b>9장</b>이면 이 언덕이 돼.', '층을 줄이고 싶으면 <b>판 층 수</b>를 정해 봐.', '지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 대상지야.', '빨강은 자르기, 파랑은 각인!'];
     $('bubble').innerHTML = msgs[(+($('bubble').dataset.i || 0) + 1) % msgs.length]; $('bubble').dataset.i = (+($('bubble').dataset.i || 0) + 1) % msgs.length;
     $('bubble').style.animation = 'none'; void $('bubble').offsetWidth; $('bubble').style.animation = ''; });
@@ -90,9 +90,15 @@
     <div class="buy"><a href="https://search.shopping.naver.com/search/all?query=${enc(q)}" target="_blank" rel="noopener">네이버${ext}</a><a href="https://www.coupang.com/np/search?q=${enc(q)}" target="_blank" rel="noopener">쿠팡${ext}</a><a href="https://search.11st.co.kr/Search.tmall?kwd=${enc(q)}" target="_blank" rel="noopener">11번가${ext}</a></div></article>`).join('');
 
   // ── 스크롤 등장
-  const els = document.querySelectorAll('.sec-h,.flow .card,.tut-w,.mat,.faq details,.end');
+  const els = document.querySelectorAll('.sec-h,.bento figure,.flow .card,.tut-w,.mat,.faq details,.end');
   els.forEach(e => e.classList.add('rv'));
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   els.forEach((e, i) => { e.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(e); });
   addEventListener('pointerdown', () => { if (window.SFX) SFX._armed = true; }, { once: true });
+})();
+// v3 히어로: 마우스를 따라 모형이 살짝 기울어짐
+(function () {
+  const st = document.getElementById('heroStage'), img = st && st.querySelector('.render'); if (!img || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  st.addEventListener('pointermove', e => { const r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; img.style.transform = `rotateY(${x * 7}deg) rotateX(${-y * 5}deg)`; });
+  st.addEventListener('pointerleave', () => { img.style.transform = ''; });
 })();
