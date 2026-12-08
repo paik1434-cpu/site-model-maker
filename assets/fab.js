@@ -174,7 +174,7 @@ function xfItem(e) {
   return p => { const q = rotPt(r, p[0] - bx, p[1] - by, bw, bh); return [q[0] + e.X, q[1] + e.Y]; };
 }
 async function nestPieces(items, W, H, margin, gap, onProg) {
-  const c = clamp(Math.max(W, H) / 460, .6, 3);
+  const c = clamp(Math.max(W, H) / 380, .8, 3), gen = FAB_GEN;
   const Gw = Math.floor(W / c), Gh = Math.floor(H / c), mg = Math.ceil(margin / c), dg = Math.max(1, Math.ceil(gap / c));
   const sheets = [];
   const rfRow = (sh, y) => { const o = y * Gw; let run = 0; for (let x = Gw - 1; x >= 0; x--) { run = sh.occ[o + x] ? 0 : run + 1; sh.rf[o + x] = run; } };
@@ -230,7 +230,7 @@ async function nestPieces(items, W, H, margin, gap, onProg) {
   const startOf = {};
   for (let n = 0; n < order.length; n++) {
     const it = order[n];
-    if (n % 6 === 5) { onProg && onProg(n / order.length); await yieldUI(); }
+    if (n % 4 === 3) { onProg && onProg(n / order.length); await yieldUI(); if (gen !== FAB_GEN) throw new Error('cancel'); }
     const mks = masksOf(it);
     if (!mks.length) { // 작업판보다 큰 조각: 따로 한 장
       it.oversize = true; const sh = newSheet(); sh.items.push({ it, X: margin, Y: margin, r: 0 }); sh.area += pieceArea(it); sh.full = true; continue;
@@ -512,19 +512,8 @@ function render3dLaser(M) {
   const tmp = new THREE.Group();
   addBuildings3d(tmp, M, () => 0);
   [...tmp.children].forEach(m => { const k = m.userData.b.k ?? M.layerOf(m.userData.b.e); m.position.y = st.t; m.userData.baseY = m.position.y; layers[k].add(m); });
-  if (M.roads.length) {
-    const byLayer = {}, inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
-    for (const r of M.roads) for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1], c = r[i]; if (!inMod(a) || !inMod(c)) continue;
-      const k = M.layerOf(M.elevAtMM((a[0] + c[0]) / 2, (a[1] + c[1]) / 2));
-      (byLayer[k] = byLayer[k] || []).push(a[0], st.t + .06, a[1], c[0], st.t + .06, c[1]);
-    }
-    const rm = new THREE.LineBasicMaterial({ color: 0x4a3a2c, transparent: true, opacity: .55 });
-    for (const k in byLayer) {
-      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3));
-      const ls = new THREE.LineSegments(lg, rm); ls.userData.terrain = true; layers[k].add(ls);
-    }
-  }
+  if (M.roads.length) addRoads3d(M, layers, st.t);
+  if (M.gone && M.gone.length) addGone3d(M, layers, st.t);
   R.root.add(g); R.siteGroup = g;
   R.layers = layers; R.t = st.t;
   $('stackR').max = M.N; $('stackR').value = M.N; $('expR').value = 0; applyStack();
@@ -537,7 +526,8 @@ function render3dLaser(M) {
   const MS = massMat(st.massMat);
   $('ov3d').innerHTML = `<b>레이저 적층</b> · ${st.matName} ${M.N + 1}층 · 높이 ${((M.N + 1) * st.t).toFixed(0)}mm<br>` +
     `<span>매스 ${M.bld.length}동 · ${MS.short}${st.massFix === 'socket' ? ` · 소켓 공차 ${st.tol}mm` : ''}</span><br>` +
-    `<span class="sub">건물을 누르면 선택돼요 · Delete 키로 지우기</span>`;
+    (() => { const q = roadModeTxt(M); return M.roads.length ? `<span>도로 ${q.edge ? `넓은 길 ${q.edge}개는 양쪽 경계선` : ''}${q.edge && q.one ? ' · ' : ''}${q.one ? `좁은 길 ${q.one}개는 한 줄` : ''}${q.skip ? ` · 작은 길 ${q.skip}개 생략` : ''}</span><br>` : ''; })() +
+    `<span class="sub">클릭 선택 · Ctrl+끌기 여러 개 · Del 지우기 · Ctrl+Z 되돌리기</span>`;
   fabAfter3d(M);
 }
 function addBuildings3d(g, M, zOf, sinkAdd = 0, forStl = false) {
@@ -573,7 +563,7 @@ function modelMesh(b, M, mat, sink) {
   const grp = new THREE.Group();
   const inner = md.obj.clone(true);
   inner.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
-  inner.scale.setScalar(k); inner.rotation.y = -rot;
+  inner.scale.setScalar(k); inner.rotation.y = b.model.fit === 'real' ? rot : -rot;
   grp.add(inner);
   // 소켓에 박히는 받침: 발자국 그대로 sink 깊이
   if (sink > 0) {
@@ -605,14 +595,18 @@ function applyView() {
   highlightSel();
   R.dirty = true;
 }
+function selKeys() { const k = new Set(S.multi || []); if (S.sel) k.add(S.sel); return k; }
 function highlightSel() {
+  const ks = selKeys();
   for (const m of massMeshes()) {
-    const on = S.sel && m.userData.key === S.sel;
+    const on = ks.has(m.userData.key), hv = !on && FX.hover === m.userData.key;
     m.traverse(o => {
       if (!o.isMesh) return;
       if (!o.userData.baseMat) o.userData.baseMat = o.material;
-      if (on) { if (!o.userData.selMat) { o.userData.selMat = o.userData.baseMat.clone(); o.userData.selMat.color = new THREE.Color('#e2603a'); o.userData.selMat.emissive = new THREE.Color('#5a1d0b'); o.userData.selMat.transparent = false; o.userData.selMat.opacity = 1; } o.material = o.userData.selMat; }
-      else o.material = o.userData.baseMat;
+      const bm = o.userData.baseMat;
+      if (on) { if (!o.userData.selMat) { const x = bm.clone(); x.color = new THREE.Color('#e2603a'); x.emissive = new THREE.Color('#5a1d0b'); x.transparent = false; x.opacity = 1; o.userData.selMat = x; } o.material = o.userData.selMat; }
+      else if (hv) { if (!o.userData.hovMat) { const x = bm.clone(); x.color = bm.color.clone().lerp(new THREE.Color('#e2603a'), .3); x.emissive = new THREE.Color('#2b1208'); o.userData.hovMat = x; } o.material = o.userData.hovMat; }
+      else o.material = bm;
     });
   }
   if (R) R.dirty = true;
@@ -620,6 +614,7 @@ function highlightSel() {
 function fabAfter3d(M) {
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
   if (S.sel && !M.bld.some(b => b.key === S.sel)) S.sel = null;
+  if (S.multi) { const have = new Set(M.bld.map(b => b.key)); S.multi = new Set([...S.multi].filter(k => have.has(k))); }
   applyView(); renderSel(); renderEditSum();
   $('massCount').textContent = `${M.bld.length}동`;
   initPicking();
@@ -630,53 +625,199 @@ $('liftR').oninput = applyView;
 { const sR = $('stackR'), eR = $('expR'); const re = () => setTimeout(applyView, 0); sR.addEventListener('input', re); eR.addEventListener('input', re); }
 
 let fabPickInit = false;
+const FX = { hover: null, anim: new Set(), hist: [], raf: 0 };
+function fxAdd(fn) { FX.anim.add(fn); if (!FX.raf) FX.raf = requestAnimationFrame(fxLoop); }
+function fxLoop(now) { for (const f of [...FX.anim]) if (f(now) === false) FX.anim.delete(f); if (R) R.dirty = true; FX.raf = FX.anim.size ? requestAnimationFrame(fxLoop) : 0; }
+const ease = t => 1 - Math.pow(1 - t, 3);
+function buzz(ms = 6) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { } }
+// 선택할 때 위로 살짝 늘었다가 통 하고 제자리
+function popMesh(m) { const t0 = performance.now(), sy = m.userData.sy || (m.userData.sy = m.scale.y); fxAdd(now => { const t = Math.min(1, (now - t0) / 380); m.scale.y = sy * (1 + .09 * Math.exp(-5 * t) * Math.sin(t * Math.PI * 2.6)); if (t >= 1) { m.scale.y = sy; return false; } }); }
+function dropMesh(m, y0) { const t0 = performance.now(), y1 = m.position.y, sy = m.userData.sy || m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 240); m.position.y = y0 + (y1 - y0) * (1 - t) * (1 - t); m.scale.y = sy * (t > .65 ? 1 - .06 * Math.sin((t - .65) / .35 * Math.PI) : 1); if (t >= 1) { m.position.y = y0; m.scale.y = sy; return false; } }); }
+function meshOf(key) { return massMeshes().find(m => m.userData.key === key); }
+function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {} }); }
+function pushHist() { if (!S.edit) return; FX.hist.push(snapEdit()); if (FX.hist.length > 60) FX.hist.shift(); }
+function undoEdit() {
+  const j = FX.hist.pop(); if (!j) { toast('되돌릴 게 없어요.'); return; }
+  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof };
+  toast('한 단계 되돌렸어요.', 'ok'); liveRebuild();
+}
 function initPicking() {
   if (fabPickInit || !R) return; fabPickInit = true;
-  const el = R.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
-  let down = null;
-  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
-  el.addEventListener('pointerup', e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-    const r = el.getBoundingClientRect();
-    v.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
-    ray.setFromCamera(v, R.camera);
-    if (S.placing) {
-      const targets = []; R.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.bld && !(o.parent && o.parent.userData.bld)) targets.push(o); });
-      const hit = ray.intersectObjects(targets, false)[0];
-      if (hit) placeModelAt(hit.point);
+  const el = R.renderer.domElement, host = el.parentElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
+  let down = null, marq = null;
+  const setRay = e => { const r = el.getBoundingClientRect(); v.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(v, R.camera); };
+  const massOf = o => { while (o && !(o.userData && o.userData.bld)) o = o.parent; return o; };
+  const pickMass = () => { const hit = ray.intersectObjects(massMeshes().filter(m => m.visible), true)[0]; return hit ? massOf(hit.object) : null; };
+  const groundHit = () => { const t = []; R.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.ghost && !massOf(o)) t.push(o); }); return ray.intersectObjects(t, false)[0]; };
+  host.addEventListener('pointerdown', e => {
+    if (e.target !== el || e.button !== 0) return;
+    down = [e.clientX, e.clientY];
+    // Ctrl(⌘) + 끌기 = 네모로 여러 개 고르기
+    if ((e.ctrlKey || e.metaKey) && !S.placing) {
+      e.stopPropagation(); hideTip();
+      const r = host.getBoundingClientRect();
+      marq = { x0: e.clientX, y0: e.clientY, add: e.shiftKey, div: document.createElement('div') };
+      marq.div.className = 'marq'; marq.div.style.left = (e.clientX - r.left) + 'px'; marq.div.style.top = (e.clientY - r.top) + 'px';
+      host.appendChild(marq.div); return;
+    }
+    if (S.placing) return;
+    setRay(e);
+    const m = pickMass(); if (!m || !m.userData.b.placed || e.shiftKey) return;
+    e.stopPropagation(); // 궤도 돌리기 대신 집어서 옮기기
+    const wp = m.getWorldPosition(new THREE.Vector3()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y), p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(plane, p)) return;
+    const par = m.parent;
+    FX.drag = { m, b: m.userData.b, plane, par, start: par.worldToLocal(p.clone()), base: m.position.clone(), target: m.position.clone().setY(m.position.y + 1.2), moved: false, x0: e.clientX, y0: e.clientY };
+    if (S.sel !== m.userData.key || (S.multi && S.multi.size)) { S.multi = new Set(); S.sel = m.userData.key; highlightSel(); renderSel(); buzz(); }
+    el.style.cursor = 'grabbing';
+    fxAdd(() => { const d = FX.drag; if (!d || d.m !== m) return false; m.position.lerp(d.target, .32); });
+  }, { capture: true });
+  window.addEventListener('pointermove', e => {
+    if (marq) {
+      const r = host.getBoundingClientRect(), x = Math.min(marq.x0, e.clientX), y = Math.min(marq.y0, e.clientY);
+      Object.assign(marq.div.style, { left: (x - r.left) + 'px', top: (y - r.top) + 'px', width: Math.abs(e.clientX - marq.x0) + 'px', height: Math.abs(e.clientY - marq.y0) + 'px' });
       return;
     }
-    const ms = massMeshes().filter(m => m.visible);
-    const hit = ray.intersectObjects(ms, true)[0];
-    let o = hit && hit.object; while (o && !(o.userData && o.userData.bld)) o = o.parent;
-    S.sel = o ? o.userData.key : null;
-    highlightSel(); renderSel();
+    const d = FX.drag;
+    if (d) {
+      hideTip(); setRay(e); const p = new THREE.Vector3();
+      if (ray.ray.intersectPlane(d.plane, p)) {
+        const l = d.par.worldToLocal(p); let dx = l.x - d.start.x, dz = l.z - d.start.z;
+        if (e.shiftKey) { const g = 1000 / S.model.st.scale; dx = Math.round(dx / g) * g; dz = Math.round(dz / g) * g; } // Shift = 1m 칸에 맞춤
+        d.target.set(d.base.x + dx, d.base.y + 1.2, d.base.z + dz);
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4) d.moved = true;
+      }
+      return;
+    }
+    if (e.target !== el) { hideTip(); if (FX.hover) { FX.hover = null; highlightSel(); } return; }
+    if (FX.hq) return;
+    FX.hq = requestAnimationFrame(() => {
+      FX.hq = 0; setRay(e);
+      if (S.placing) { ghostAt(groundHit()); return; }
+      if (e.buttons) { hideTip(); return; }
+      const m = pickMass(), k = m ? m.userData.key : null;
+      showTip(e, m, m ? null : groundHit());
+      el.style.cursor = m ? (m.userData.b.placed ? 'grab' : 'pointer') : (e.ctrlKey || e.metaKey ? 'crosshair' : '');
+      if (k !== FX.hover) { FX.hover = k; highlightSel(); }
+    });
+  });
+  window.addEventListener('pointerup', e => {
+    if (marq) {
+      const m0 = marq; marq = null; m0.div.remove();
+      const r = el.getBoundingClientRect(), x0 = Math.min(m0.x0, e.clientX), x1 = Math.max(m0.x0, e.clientX), y0 = Math.min(m0.y0, e.clientY), y1 = Math.max(m0.y0, e.clientY);
+      const ks = m0.add ? selKeys() : new Set(), bx = new THREE.Box3(), c = new THREE.Vector3();
+      if (x1 - x0 > 4 || y1 - y0 > 4) for (const m of massMeshes()) {
+        if (!m.visible) continue;
+        bx.setFromObject(m).getCenter(c); c.project(R.camera);
+        const sx = r.left + (c.x + 1) / 2 * r.width, sy = r.top + (1 - c.y) / 2 * r.height;
+        if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1 && c.z < 1) ks.add(m.userData.key);
+      }
+      S.multi = ks; S.sel = ks.size === 1 ? [...ks][0] : null; if (ks.size === 1) S.multi = new Set();
+      highlightSel(); renderSel(); if (ks.size) buzz();
+      return;
+    }
+    const d = FX.drag;
+    if (d) {
+      FX.drag = null; el.style.cursor = 'grab';
+      const dx = d.target.x - d.base.x, dz = d.target.z - d.base.z;
+      d.m.position.x = d.target.x; d.m.position.z = d.target.z; dropMesh(d.m, d.base.y);
+      if (d.moved && Math.hypot(dx, dz) > .05) {
+        const M = S.model, sc = M.st.scale / 1000, a = S.edit.add[+d.b.key.slice(1)];
+        pushHist();
+        a.x = clamp(a.x + dx * sc, -M.d.W / 2, M.d.W / 2); a.y = clamp(a.y - dz * sc, -M.d.H / 2, M.d.H / 2);
+        buzz(10); liveRebuild();
+      } else popMesh(d.m);
+      return;
+    }
+    if (e.target !== el || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    setRay(e);
+    if (S.placing) { const hit = groundHit(); if (hit) placeModelAt(hit.point); return; }
+    const m = pickMass(), k = m ? m.userData.key : null;
+    if (e.shiftKey && k) { // Shift 클릭 = 더하기/빼기
+      const ks = selKeys(); ks.has(k) ? ks.delete(k) : ks.add(k);
+      S.multi = ks; S.sel = null; if (ks.size === 1) { S.sel = [...ks][0]; S.multi = new Set(); }
+    } else { S.multi = new Set(); S.sel = k; }
+    highlightSel(); renderSel(); if (m) { popMesh(m); buzz(); }
   });
   window.addEventListener('keydown', e => {
     if (S.tab !== 'v3d' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); delSel(); }
-    if (e.key === 'Escape') { S.sel = null; S.placing = null; highlightSel(); renderSel(); renderPlaceHint(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoEdit(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && S.model) { e.preventDefault(); S.multi = new Set(S.model.bld.map(b => b.key)); S.sel = null; highlightSel(); renderSel(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selKeys().size) { e.preventDefault(); delSel(); return; }
+    if (e.key === 'Escape') { S.sel = null; S.multi = new Set(); S.placing = null; highlightSel(); renderSel(); renderPlaceHint(); return; }
+    const b = selB(); if (!b || !b.placed) return;
+    const k = e.key.toLowerCase();
+    if (k === 'q' || k === 'e') { e.preventDefault(); rotSel((k === 'q' ? 1 : -1) * (e.shiftKey ? 90 : 15)); }
+    const step = e.shiftKey ? 5 : 1, mv = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, step], arrowdown: [0, -step] }[k];
+    if (mv) { e.preventDefault(); nudgeSel(mv[0], mv[1]); }
   });
 }
-let fabLiveT = null;
-function liveRebuild(keepCam = true) {
+function rotSel(deg) {
+  const b = selB(); if (!b || !b.placed) return;
+  const a = S.edit.add[+b.key.slice(1)], rad = deg * Math.PI / 180, m = meshOf(b.key);
+  pushHist(); a.rot = ((a.rot || 0) + rad) % (2 * Math.PI);
+  if (m) { const r0 = m.rotation.y, t0 = performance.now(); fxAdd(now => { const t = Math.min(1, (now - t0) / 220); m.rotation.y = r0 + rad * ease(t); if (t >= 1) return false; }); }
+  buzz(); liveRebuild();
+}
+function nudgeSel(dxm, dym) {
+  const b = selB(); if (!b || !b.placed) return;
+  const M = S.model, a = S.edit.add[+b.key.slice(1)], m = meshOf(b.key), k = 1000 / M.st.scale;
+  pushHist(); a.x = clamp(a.x + dxm, -M.d.W / 2, M.d.W / 2); a.y = clamp(a.y + dym, -M.d.H / 2, M.d.H / 2);
+  if (m) { const p0 = m.position.clone(), t0 = performance.now(); fxAdd(now => { const t = Math.min(1, (now - t0) / 160); m.position.x = p0.x + dxm * k * ease(t); m.position.z = p0.z - dym * k * ease(t); if (t >= 1) return false; }); }
+  liveRebuild();
+}
+// 놓기 전 미리보기: 실제 크기 그대로 커서를 따라다님
+function clearGhost() { if (FX.ghost) { FX.ghost.parent && FX.ghost.parent.remove(FX.ghost); FX.ghost = null; if (R) R.dirty = true; } }
+function ghostAt(hit) {
+  const id = S.placing, par = R && R.siteGroup;
+  if (!id || !hit || !par || par.parent !== R.root) { if (FX.ghost) { FX.ghost.visible = false; R.dirty = true; } return; }
+  if (!FX.ghost || FX.ghost.userData.id !== id || FX.ghost.parent !== par) {
+    clearGhost();
+    const md = S.models[id], k = (UNIT_K[md.unit] || 1) * 1000 / S.model.st.scale;
+    const gm = new THREE.MeshStandardMaterial({ color: '#e2603a', transparent: true, opacity: .5, depthWrite: false });
+    const o = md.obj.clone(true); o.traverse(x => { if (x.isMesh) { x.material = gm; x.userData.ghost = true; } });
+    o.scale.setScalar(k); o.userData.id = id; o.userData.ghost = true; par.add(o); FX.ghost = o;
+  }
+  FX.ghost.position.copy(par.worldToLocal(hit.point.clone())); FX.ghost.visible = true; R.dirty = true;
+}
+let fabLiveT = null, fabBusy = false, fabAgain = false;
+function liveRebuild(keepCam = true, wait = 320) {
   if (!S.data) return;
   clearTimeout(fabLiveT);
-  fabLiveT = setTimeout(() => {
-    if (R) R.keepCam = keepCam;
-    document.body.classList.add('live'); // 작은 수정은 화면을 가리지 않고 아래 작은 표시만
-    rebuild().catch(e => setStatus('실패: ' + e.message, true)).finally(() => document.body.classList.remove('live'));
-  }, 250);
+  fabLiveT = setTimeout(async () => {
+    if (fabBusy) { fabAgain = true; return; } // 계산 중이면 끝난 뒤 한 번만 더
+    fabBusy = true; FAB_GEN++;
+    document.body.classList.add('live');
+    try { if (R) R.keepCam = keepCam; await rebuild(); }
+    catch (e) { if (e.message !== 'cancel') setStatus('실패: ' + e.message, true); }
+    finally { document.body.classList.remove('live'); fabBusy = false; if (fabAgain) { fabAgain = false; liveRebuild(keepCam, 0); } }
+  }, wait);
 }
 function selB() { return S.model && S.model.bld.find(b => b.key === S.sel); }
 function delSel() {
-  const b = selB(); if (!b) return;
-  S.edit.del.add(b.key); S.sel = null;
-  toast(`B${b.n} 건물을 지웠어요. 왼쪽 매스 카드에서 되돌릴 수 있어요.`);
-  liveRebuild();
+  const ks = selKeys(); if (!ks.size) return;
+  pushHist();
+  // 화면에서는 바로 사라지게 (등고·판 계산은 뒤에서)
+  for (const k of ks) { S.edit.del.add(k); const m = meshOf(k); if (m) { const t0 = performance.now(), sy = m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 160); m.scale.y = sy * (1 - ease(t)); if (t >= 1) { m.visible = false; return false; } }); } }
+  const one = ks.size === 1 && selB();
+  S.sel = null; S.multi = new Set(); FX.hover = null; renderSel(); buzz(8);
+  toast(one ? `B${one.n} 건물을 지웠어요. Ctrl+Z로 되돌려요.` : `건물 ${ks.size}동을 지웠어요. Ctrl+Z로 되돌려요.`);
+  liveRebuild(true, 700); // 연달아 지우면 한 번에 모아서 계산
 }
 function renderSel() {
-  const box = $('selCard'), b = selB();
+  const box = $('selCard'), ks = selKeys();
+  if (ks.size > 1) {
+    box.hidden = false;
+    box.innerHTML = `<div class="sc-head"><b>건물 ${ks.size}동 선택</b><span class="tag">여러 개</span><button class="x" id="scClose" aria-label="닫기">×</button></div>
+      <div class="hint" style="margin:0 0 8px">Ctrl+끌기로 네모 선택 · Shift+클릭으로 더하기/빼기 · Ctrl+A 전체</div>
+      <label>실제 높이 한꺼번에</label><div class="row"><div class="unit"><input id="scHm" type="number" min="1" max="600" step="0.5" placeholder="예: 12"><span>m</span></div><button class="btn" id="scHmGo">적용</button></div>
+      <button class="btn danger" id="scDel" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-trash"/></svg>${ks.size}동 지우기 <kbd>Del</kbd></button>`;
+    $('scClose').onclick = () => { S.multi = new Set(); S.sel = null; highlightSel(); renderSel(); };
+    $('scDel').onclick = delSel;
+    $('scHmGo').onclick = () => { const v = +$('scHm').value; if (!(v > 0)) return; pushHist(); for (const k of ks) if (k[0] === 'o') S.edit.h[k] = v; liveRebuild(); };
+    return;
+  }
+  const b = selB();
   if (!b) { box.hidden = true; return; }
   const st = S.model.st, mdlIds = Object.keys(S.models);
   const hNow = b.model ? (b.hModel || b.h) : b.h;
@@ -687,19 +828,23 @@ function renderSel() {
     <div class="sc-links"><a href="https://map.kakao.com/link/roadview/${bLatLon(b).map(v => v.toFixed(6)).join(',')}" target="_blank" rel="noopener">카카오 로드뷰</a><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${bLatLon(b).map(v => v.toFixed(6)).join(',')}" target="_blank" rel="noopener">구글 스트리트뷰</a></div>
     ${b.model ? '' : `<label>지붕 모양 <small class="auto">${S.lod < 2 ? '단순 단계에선 평지붕' : '자동: ' + ({ flat: '평지붕', gable: '박공', hip: '모임' }[b.roofAuto] || '평지붕')}</small></label><div class="chips roofc">${[['auto', '자동'], ['flat', '평지붕'], ['gable', '박공'], ['hip', '모임']].map(([v, t]) => `<button data-roof="${v}" class="${((S.edit.roof || {})[b.key] || 'auto') === v ? 'on' : ''}">${t}</button>`).join('')}</div>`}
     ${b.model ? '' : `<label>실제 높이</label><div class="row"><div class="unit"><input id="scH" type="number" min="1" max="600" step="0.5" value="${(+b.h).toFixed(1)}"><span>m</span></div><div class="sc-floors">약 ${Math.max(1, Math.round(b.h / 3))}층</div></div>`}
+    ${b.placed ? placedHTML(b) : ''}
     <label>내 모델</label>
-    ${mdlIds.length ? `<div class="row"><select id="scMdl">${mdlIds.map(id => `<option value="${id}" ${b.model && b.model.id === id ? 'selected' : ''}>${S.models[id].name}</option>`).join('')}</select>
-      <button class="btn" id="scRepl">${b.model ? '다시 맞춤' : '이걸로 바꾸기'}</button></div>
-      ${b.model ? `<div class="row" style="margin-top:6px"><button class="btn" id="scRot">90° 돌리기</button>${b.placed ? '' : '<button class="btn" id="scOrig">원래 매스로</button>'}</div>` : ''}`
+    ${b.placed ? '' : mdlIds.length ? `<div class="row"><select id="scMdl">${mdlIds.map(id => `<option value="${id}" ${b.model && b.model.id === id ? 'selected' : ''}>${S.models[id].name}</option>`).join('')}</select>
+      </div>
+      <div class="row" style="margin-top:6px"><button class="btn pri" id="scReal" title="모델 원래 크기를 축척에 맞춰서">실제 크기로 바꾸기</button><button class="btn" id="scRepl" title="이 건물 자리에 꽉 차게 늘리기">${b.model ? '다시 맞춤' : '자리에 맞추기'}</button></div>
+      ${b.model ? `<div class="row" style="margin-top:6px"><button class="btn" id="scRot">90° 돌리기</button><button class="btn" id="scOrig">원래 매스로</button></div>` : ''}`
       : `<button class="btn" id="scUp" style="width:100%;justify-content:center"><svg class="i"><use href="#i-up"/></svg>모델 파일 올리기</button>`}
     <button class="btn danger" id="scDel" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-trash"/></svg>이 건물 지우기 <kbd>Del</kbd></button>`;
   $('scClose').onclick = () => { S.sel = null; highlightSel(); renderSel(); };
   $('scDel').onclick = delSel;
-  box.querySelectorAll('[data-roof]').forEach(x => x.onclick = () => { S.edit.roof = S.edit.roof || {}; if (x.dataset.roof === 'auto') delete S.edit.roof[b.key]; else S.edit.roof[b.key] = x.dataset.roof; if (S.lod < 2 && x.dataset.roof !== 'auto' && x.dataset.roof !== 'flat') { document.querySelector('#lodSeg button[data-v="2"]').click(); return; } liveRebuild(); });
-  if ($('scH')) $('scH').onchange = () => { const v = +$('scH').value; if (v > 0) { S.edit.h[b.key] = v; liveRebuild(); } };
+  bindPlaced(b);
+  if ($('scReal')) $('scReal').onclick = () => replaceReal(b, $('scMdl').value);
+  box.querySelectorAll('[data-roof]').forEach(x => x.onclick = () => { pushHist(); S.edit.roof = S.edit.roof || {}; if (x.dataset.roof === 'auto') delete S.edit.roof[b.key]; else S.edit.roof[b.key] = x.dataset.roof; if (S.lod < 2 && x.dataset.roof !== 'auto' && x.dataset.roof !== 'flat') { document.querySelector('#lodSeg button[data-v="2"]').click(); return; } liveRebuild(); });
+  if ($('scH')) $('scH').onchange = () => { const v = +$('scH').value; if (v > 0) { pushHist(); S.edit.h[b.key] = v; liveRebuild(); } };
   if ($('scUp')) $('scUp').onclick = () => $('mdlFile').click();
   if ($('scRepl')) $('scRepl').onclick = () => {
-    const id = $('scMdl').value;
+    const id = $('scMdl').value; pushHist();
     if (b.placed) { const a = S.edit.add[+b.key.slice(1)]; a.id = id; }
     else S.edit.repl[b.key] = { id, rot: (S.edit.repl[b.key] || {}).rot || 0, fit: 'fit' };
     liveRebuild();
@@ -709,7 +854,7 @@ function renderSel() {
     else { const r = S.edit.repl[b.key]; r.rot = ((r.rot || 0) + Math.PI / 2) % (2 * Math.PI); }
     liveRebuild();
   };
-  if ($('scOrig')) $('scOrig').onclick = () => { delete S.edit.repl[b.key]; liveRebuild(); };
+  if ($('scOrig')) $('scOrig').onclick = () => { pushHist(); delete S.edit.repl[b.key]; liveRebuild(); };
 }
 function renderEditSum() {
   const ed = S.edit; if (!ed) { $('editSum').innerHTML = ''; return; }
@@ -717,7 +862,7 @@ function renderEditSum() {
   if (!nd && !nr && !nh && !na) { $('editSum').innerHTML = `<div class="hint">3D 화면에서 건물을 누르면 지우거나 높이를 고치거나 내 모델로 바꿀 수 있어요.</div>`; return; }
   $('editSum').innerHTML = `<div class="edits">${nd ? `<span>지운 건물 <b>${nd}</b></span>` : ''}${nr ? `<span>바꾼 건물 <b>${nr}</b></span>` : ''}${nh ? `<span>높이 고침 <b>${nh}</b></span>` : ''}${na ? `<span>놓은 모델 <b>${na}</b></span>` : ''}
     <button class="btn" id="edUndo">모두 되돌리기</button></div>`;
-  $('edUndo').onclick = () => { S.edit = { del: new Set(), h: {}, repl: {}, add: [], roof: {} }; S.sel = null; liveRebuild(); };
+  $('edUndo').onclick = () => { pushHist(); S.edit = { del: new Set(), h: {}, repl: {}, add: [], roof: {} }; S.sel = null; liveRebuild(); };
 }
 
 /* ── 내 모델 올리기 ── */
@@ -745,6 +890,8 @@ $('mdlFile').onchange = async () => {
   } catch (e) { console.error(e); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
 function normModel(obj, zUp, name) {
+  // 법선이 비었거나 0이면 다시 계산 (안 하면 새까맣게 보여요)
+  obj.traverse(o => { if (!o.isMesh || !o.geometry) return; const n = o.geometry.attributes.normal; let ok = false; if (n) for (let i = 0; i < Math.min(n.count * 3, 300); i++) if (n.array[i]) { ok = true; break; } if (!ok) { o.geometry.deleteAttribute && o.geometry.deleteAttribute('normal'); o.geometry.computeVertexNormals(); } });
   const holder = new THREE.Group(), inner = new THREE.Group();
   inner.add(obj); if (zUp) inner.rotation.x = -Math.PI / 2;
   holder.add(inner); holder.updateMatrixWorld(true);
@@ -759,7 +906,7 @@ function renderMdlList() {
   const ids = Object.keys(S.models);
   $('mdlList').innerHTML = ids.map(id => {
     const m = S.models[id], k = UNIT_K[m.unit];
-    return `<div class="mdl"><div class="mdl-t"><b>${m.name}</b><small>${(m.size.x * k).toFixed(1)} × ${(m.size.z * k).toFixed(1)} × 높이 ${(m.size.y * k).toFixed(1)}m</small></div>
+    return `<div class="mdl"><div class="mdl-t"><b>${m.name}</b><small>실제 ${(m.size.x * k).toFixed(1)} × ${(m.size.z * k).toFixed(1)} × 높이 ${(m.size.y * k).toFixed(1)}m${S.model ? ` → 모형 ${(m.size.x * k * 1000 / S.model.st.scale).toFixed(1)} × ${(m.size.z * k * 1000 / S.model.st.scale).toFixed(1)} × ${(m.size.y * k * 1000 / S.model.st.scale).toFixed(1)}mm` : ''}</small></div>
       <div class="mdl-a"><select data-unit="${id}" aria-label="모델 단위">${['m', 'cm', 'mm'].map(u => `<option ${u === m.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
       <button class="btn" data-axis="${id}" title="위쪽 축 바꾸기">${m.zUp ? 'Z 위' : 'Y 위'}</button>
       <button class="btn pri" data-place="${id}">빈 곳에 놓기</button></div></div>`;
@@ -773,8 +920,8 @@ function renderMdlList() {
 }
 function renderPlaceHint() {
   const h = $('placeHint');
-  if (!S.placing) { h.hidden = true; return; }
-  h.hidden = false; h.innerHTML = `<b>${S.models[S.placing].name}</b> 놓을 자리를 대지 위에서 누르세요 <button class="btn" id="phCancel">취소 (Esc)</button>`;
+  if (!S.placing) { h.hidden = true; clearGhost(); return; }
+  h.hidden = false; h.innerHTML = `<b>${S.models[S.placing].name}</b> ${S.model ? mdlScaleTxt(S.models[S.placing], 1) : ''} · 놓을 자리를 누르세요 <button class="btn" id="phCancel">취소 (Esc)</button>`;
   $('phCancel').onclick = () => { S.placing = null; renderPlaceHint(); };
 }
 function placeModelAt(pt) {
@@ -782,7 +929,8 @@ function placeModelAt(pt) {
   const g = R.siteGroup || R.root.children[0];
   const lp = g.worldToLocal(pt.clone());
   const xm = lp.x * st.scale / 1000 - d.W / 2, ym = d.H / 2 - lp.z * st.scale / 1000;
-  S.edit.add.push({ id, x: xm, y: ym, rot: 0, k: UNIT_K[S.models[id].unit] });
+  pushHist(); clearGhost();
+  S.edit.add.push({ id, x: xm, y: ym, rot: 0, s: 1 }); buzz(10);
   S.sel = 'a' + (S.edit.add.length - 1); S.placing = null; renderPlaceHint();
   toast('모델을 놓았어요. 그 자리 등고가 평평하게 다시 계산돼요.', 'ok');
   liveRebuild();
@@ -815,7 +963,7 @@ function placeModelAt(pt) {
 }
 
 // 새 범위로 다시 받으면 건물 편집 초기화
-{ const og = $('go').onclick; $('go').onclick = async (...a) => { S.edit = null; S.sel = null; S.placing = null; renderPlaceHint(); return og.apply(this, a); }; }
+{ const og = $('go').onclick; $('go').onclick = async (...a) => { S.edit = null; S.sel = null; S.multi = new Set(); S.placing = null; FX.hist = []; renderPlaceHint(); return og.apply(this, a); }; }
 // 처음 탭 상태 다시 맞춤
 if (typeof syncProxies === 'function') syncProxies();
 
@@ -973,4 +1121,234 @@ function satThumb(lat, lon) {
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
     img += `<img alt="" loading="lazy" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty + j}/${tx + i}" style="left:${W / 2 - px + i * 256}px;top:${H / 2 - py + j * 256}px">`;
   return `<div class="sat" style="width:${W}px;height:${H}px">${img}<i class="pin"></i><small>위성사진 Esri</small></div>`;
+}
+
+/* =====================================================================
+   v1.3 빠르게 · 손맛
+   - 판 배치(가장 무거움, 큰 대상지에서 10초 이상)는 3D 편집 중엔 건너뛰고
+     제작 파일 탭을 열 때 또는 손을 멈추고 2.5초 뒤 뒤에서 계산 (FAB_GEN으로 오래된 계산 취소)
+   - 지우기·옮기기·돌리기는 화면에서 먼저 바로 반응, 등고 다시 계산은 모아서 한 번
+   ===================================================================== */
+var FAB_GEN = 0;
+let fabIdleT = null;
+function fabSchedule(M) {
+  clearTimeout(fabIdleT);
+  const sb = $('sheets'); if (sb && M.laser && M.laser.pending) sb.innerHTML = '<div class="fabwait"><b>판 배치 준비 중</b><span>편집을 멈추면 뒤에서 계산해요. 이 탭을 열면 바로 계산해요.</span></div>';
+  fabIdleT = setTimeout(() => { if (S.model === M && !FX.drag && !fabBusy) fabEnsure(M, false).catch(() => { }); }, 2500);
+}
+async function fabEnsure(M, visible) {
+  const L = M.laser; if (!L || !L.pending) return;
+  if (L.running) return L.running;
+  const st = M.st, MASS = L.MASS, gen = FAB_GEN;
+  L.running = (async () => {
+    const prog = visible ? (p, t) => setProgress(86 + 7 * p, t) : () => { };
+    try {
+      if (visible) { setProgress(86, '판에 조각 배치하는 중… (빈틈에 끼워 넣기)'); await yieldUI(); }
+      const sheets = await nestPieces(L.pieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .7, '판에 조각 배치하는 중…'));
+      sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
+      let msheets = [];
+      if (L.bldPieces.length) { msheets = await nestPieces(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…')); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      const tpl = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
+      if (gen !== FAB_GEN || S.model !== M) throw new Error('cancel');
+      Object.assign(L, { sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, pending: false });
+      M.templates = tpl;
+      renderSheets(M);
+      if (typeof syncProxies === 'function') syncProxies();
+    } finally { L.running = null; }
+  })();
+  return L.running;
+}
+// 제작 파일 탭을 열면 그때 계산
+{ const og = showTab; showTab = function (v) { og(v); const M = S.model; if (v === 'vSheets' && M && M.laser && M.laser.pending) { clearTimeout(fabIdleT); const b = $('busy'); b && b.classList.add('on'); fabEnsure(M, true).catch(() => { }).finally(() => { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); }); } }; }
+
+// 원래 건물을 내 모델로: 모델 실제 크기 그대로(축척 맞춤), 자리 가운데·건물 방향으로 놓기 → 끌어서 옮길 수 있음
+function replaceReal(b, id) {
+  if (!id) return;
+  const M = S.model, d = M.d, sc = M.st.scale / 1000, r = obbOf(openRing(b.pts));
+  const ang = r ? Math.atan2(-r.uy, r.ux) : 0;
+  pushHist();
+  S.edit.del.add(b.key); delete S.edit.repl[b.key];
+  S.edit.add.push({ id, x: b.c[0] * sc - d.W / 2, y: d.H / 2 - b.c[1] * sc, rot: ang, s: 1, from: b.key });
+  S.sel = 'a' + (S.edit.add.length - 1); buzz(10);
+  toast('모델 원래 크기를 축척에 맞춰 놓았어요. 끌어서 옮기고 Q/E로 돌려요.', 'ok');
+  liveRebuild();
+}
+function mdlScaleTxt(md, s) {
+  const k = (UNIT_K[md.unit] || 1) * s, f = 1000 / S.model.st.scale;
+  return `실제 ${(md.size.x * k).toFixed(1)}×${(md.size.z * k).toFixed(1)}×${(md.size.y * k).toFixed(1)}m → 모형 ${(md.size.x * k * f).toFixed(1)}×${(md.size.z * k * f).toFixed(1)}×${(md.size.y * k * f).toFixed(1)}mm`;
+}
+function placedHTML(b) {
+  const a = S.edit.add[+b.key.slice(1)], md = S.models[a.id]; if (!md) return '';
+  const pct = Math.round((a.s || 1) * 100), deg = Math.round(((a.rot || 0) * 180 / Math.PI % 360 + 360) % 360);
+  return `<div class="sc-scale"><i>1:${S.model.st.scale} 축척 적용</i><b id="scDim">${mdlScaleTxt(md, a.s || 1)}</b></div>
+    <label>크기 배율 <small id="scSv">${pct}%</small></label>
+    <div class="row"><input type="range" id="scS" min="25" max="400" step="5" value="${pct}" aria-label="크기 배율"><button class="btn" id="scS1" title="모델 원래 크기">실제 크기</button></div>
+    <label>방향 <small>${deg}°</small></label>
+    <div class="row"><button class="btn" id="scRl" title="Q">↺ 15°</button><button class="btn" id="scRr" title="E">↻ 15°</button><button class="btn" id="scR90" title="Shift+Q">90°</button></div>
+    <div class="hint sc-keys">끌어서 옮기기 · Shift 누르고 끌면 1m 칸 · 방향키 1m · Q/E 돌리기 · Ctrl+Z 되돌리기</div>
+    ${a.from ? '<button class="btn" id="scBack" style="width:100%;justify-content:center;margin-top:6px">원래 매스로 되돌리기</button>' : ''}`;
+}
+function bindPlaced(b) {
+  if (!b.placed) return;
+  const a = S.edit.add[+b.key.slice(1)], m = meshOf(b.key), s0 = a.s || 1, base = m ? m.scale.clone() : null;
+  const sv = $('scS'); if (!sv) return;
+  sv.oninput = () => { const v = +sv.value / 100; $('scSv').textContent = sv.value + '%'; $('scDim').textContent = mdlScaleTxt(S.models[a.id], v); if (m && base) { m.scale.set(base.x * v / s0, base.y * v / s0, base.z * v / s0); m.userData.sy = m.scale.y; R.dirty = true; } };
+  sv.onchange = () => { pushHist(); a.s = +sv.value / 100; liveRebuild(); };
+  $('scS1').onclick = () => { sv.value = 100; sv.oninput(); sv.onchange(); };
+  $('scRl').onclick = () => rotSel(15); $('scRr').onclick = () => rotSel(-15); $('scR90').onclick = () => rotSel(90);
+  if ($('scBack')) $('scBack').onclick = () => { pushHist(); S.edit.del.add(b.key); S.edit.del.delete(a.from); S.sel = a.from; liveRebuild(); };
+}
+
+/* =====================================================================
+   도로: 축척에 따라 확 구분되게
+   모형 폭 ≥ 1.2mm → 양쪽 경계선 2줄 각인 (차도가 띠로 읽힘) · 3D에선 진한 띠
+   0.5~1.2mm → 가운데 한 줄 · 0.5mm 미만(작은 길) → 생략해서 지저분하지 않게
+   ===================================================================== */
+const ROAD_W_OSM = { motorway: 22, trunk: 20, primary: 16, secondary: 13, tertiary: 10, residential: 7, unclassified: 6, living_street: 5, minor: 6, service: 4, pedestrian: 5, track: 3, footway: 2, path: 1.5, cycleway: 2, steps: 2 };
+function roadWidthM(r) {
+  if (r.width > 0) return r.width;
+  if (r.lanes > 0) return r.lanes * 3.2;
+  const t = String(r.type || '').replace(/_link$/, '');
+  return ROAD_W_OSM[t] || (typeof ROAD_W !== 'undefined' && ROAD_W[t]) || 6;
+}
+const ROAD_EDGE_MM = 1.2, ROAD_MIN_MM = .5;
+function offsetLine(pts, d) {
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let n1 = null, n2 = null;
+    if (i > 0) { const dx = p[0] - a[0], dy = p[1] - a[1], L = Math.hypot(dx, dy) || 1; n1 = [-dy / L, dx / L]; }
+    if (i < n - 1) { const dx = b[0] - p[0], dy = b[1] - p[1], L = Math.hypot(dx, dy) || 1; n2 = [-dy / L, dx / L]; }
+    const m = n1 && n2 ? [n1[0] + n2[0], n1[1] + n2[1]] : (n1 || n2), ml = Math.hypot(m[0], m[1]) || 1;
+    const cos = n1 && n2 ? Math.max(.35, (m[0] * n1[0] + m[1] * n1[1]) / ml) : 1; // 날카로운 꺾임은 제한
+    out.push([p[0] + m[0] / ml * d / cos, p[1] + m[1] / ml * d / cos]);
+  }
+  return out;
+}
+function roadEngraveLines(M) {
+  const out = [];
+  for (const r of M.roads) {
+    if (r.w < ROAD_MIN_MM) continue;
+    if (r.w >= ROAD_EDGE_MM) { out.push(offsetLine(r, r.w / 2), offsetLine(r, -r.w / 2)); }
+    else out.push(r);
+  }
+  return out;
+}
+function roadModeTxt(M) {
+  const ws = M.roads.map(r => r.w), edge = ws.filter(w => w >= ROAD_EDGE_MM).length, one = ws.filter(w => w >= ROAD_MIN_MM && w < ROAD_EDGE_MM).length, skip = ws.length - edge - one;
+  return { edge, one, skip };
+}
+function addRoads3d(M, layers, t) {
+  const { mw, mh } = M, byLayer = {};
+  const inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
+  for (const r of M.roads) {
+    if (r.w < ROAD_MIN_MM) continue;
+    const w = Math.max(.8, r.w), L = offsetLine(r, w / 2), Rr = offsetLine(r, -w / 2);
+    for (let i = 1; i < r.length; i++) {
+      if (!inMod(r[i - 1]) || !inMod(r[i])) continue;
+      const k = M.layerOf(M.elevAtMM((r[i - 1][0] + r[i][0]) / 2, (r[i - 1][1] + r[i][1]) / 2));
+      const y = t + .05 + (r.w >= ROAD_EDGE_MM ? .02 : 0), a = L[i - 1], b = L[i], c = Rr[i], d = Rr[i - 1];
+      (byLayer[k] = byLayer[k] || []).push(a[0], y, a[1], d[0], y, d[1], b[0], y, b[1], b[0], y, b[1], d[0], y, d[1], c[0], y, c[1]);
+    }
+  }
+  const rm = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const k in byLayer) {
+    if (!layers[k]) continue;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, rm); m.userData.terrain = true; m.receiveShadow = true; layers[k].add(m);
+  }
+}
+
+/* =====================================================================
+   3D 미리보기 말풍선: 마우스를 올리면 이름 · 실제 치수 · 모형 치수
+   건물 = 이름/용도 · 가로×세로×높이(m) → mm · 몇 층 정도
+   땅 = 해발 · 몇 번 판 · 도로 위면 도로 이름과 폭
+   ===================================================================== */
+function tipEl() { let t = $('tip3d'); if (!t) { t = document.createElement('div'); t.id = 'tip3d'; t.setAttribute('role', 'tooltip'); $('three').parentElement.appendChild(t); } return t; }
+function hideTip() { const t = $('tip3d'); if (t) t.classList.remove('on'); }
+function fmtM(m) { return m >= 100 ? m.toFixed(0) : m.toFixed(1); }
+function nearRoad(M, x, y) {
+  let best = null, bd = Infinity;
+  for (const r of M.roads) {
+    if (r.w < ROAD_MIN_MM) continue;
+    for (let i = 1; i < r.length; i++) {
+      const [ax, ay] = r[i - 1], [bx, by] = r[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1), d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      if (d < bd) { bd = d; best = r; }
+    }
+  }
+  return best && bd <= Math.max(.8, best.w) / 2 + .4 ? best : null;
+}
+const ROAD_KO = { motorway: '고속도로', trunk: '간선도로', primary: '주간선도로', secondary: '보조간선도로', tertiary: '집산도로', residential: '주거지 도로', minor: '골목길', service: '진입로', footway: '보행로', path: '산책로', pedestrian: '보행자 도로', cycleway: '자전거길', steps: '계단', track: '농로' };
+function showTip(e, m, hit) {
+  const M = S.model, t = tipEl(); if (!M) return;
+  const sc = M.st.scale, mm = v => v * 1000 / sc;
+  let html = '';
+  if (m) {
+    const b = m.userData.b, r = obbOf(openRing(b.pts));
+    const w = r ? (r.u1 - r.u0) * sc / 1000 : 0, dpt = r ? (r.v1 - r.v0) * sc / 1000 : 0;
+    const hh = b.model ? (b.hModel || b.h) : b.h, src = b.src || {};
+    const nm = src.name || (b.placed ? (S.models[b.model.id] || {}).name : '') || '';
+    const use = src.use || src.usability || '';
+    html = `<b>${nm || 'B' + b.n}</b>${nm ? `<small>B${b.n}</small>` : ''}${use ? `<small>${use}</small>` : ''}
+      <div class="tq"><span>가로</span><em>${fmtM(Math.max(w, dpt))}m</em><i>${mm(Math.max(w, dpt)).toFixed(1)}mm</i>
+      <span>세로</span><em>${fmtM(Math.min(w, dpt))}m</em><i>${mm(Math.min(w, dpt)).toFixed(1)}mm</i>
+      <span>높이</span><em>${fmtM(hh)}m</em><i>${mm(hh).toFixed(1)}mm</i></div>
+      <div class="tf">약 ${Math.max(1, Math.round(hh / 3))}층 · 1:${sc}${b.placed ? ' · 끌어서 옮기기' : ''}</div>`;
+  } else if (hit && R.siteGroup && R.siteGroup.parent === R.root) {
+    const l = R.siteGroup.worldToLocal(hit.point.clone());
+    if (l.x < 0 || l.z < 0 || l.x > M.mw || l.z > M.mh) { hideTip(); return; }
+    const el = M.elevAtMM(l.x, l.z), k = M.layerOf(el), rd = nearRoad(M, l.x, l.z);
+    html = rd ? `<b>${rd.name || ROAD_KO[String(rd.type).replace(/_link$/, '')] || '도로'}</b>${rd.name && ROAD_KO[rd.type] ? `<small>${ROAD_KO[rd.type]}</small>` : ''}
+        <div class="tq"><span>폭</span><em>${fmtM(rd.wReal || rd.w * sc / 1000)}m</em><i>${rd.w.toFixed(1)}mm</i></div>
+        <div class="tf">해발 ${el.toFixed(0)}m · ${k + 1}번 판 · ${rd.w >= ROAD_EDGE_MM ? '양쪽 경계선 각인' : '한 줄 각인'}</div>`
+      : `<b>해발 ${el.toFixed(0)}m</b><small>${k + 1}번 판</small>
+        <div class="tf">등고 간격 ${M.I.toFixed(1)}m = 판 ${M.st.t}mm · 모형 10mm = 실제 ${fmtM(10 * sc / 1000)}m</div>`;
+  }
+  if (!html) { hideTip(); return; }
+  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; }
+  const host = t.parentElement.getBoundingClientRect(), tw = t.offsetWidth || 200, th = t.offsetHeight || 80;
+  let x = e.clientX - host.left + 16, y = e.clientY - host.top + 18;
+  if (x + tw > host.width - 8) x = e.clientX - host.left - tw - 14;
+  if (y + th > host.height - 8) y = e.clientY - host.top - th - 14;
+  t.style.transform = `translate(${x}px,${y}px)`; t.classList.add('on');
+}
+
+/* =====================================================================
+   지운 건물 자리: 조금 파인 자국
+   레이저 = 테두리 + 촘촘한 빗금 각인 (빗금을 태우면 표면이 살짝 파여서 자리가 보여요)
+   3D = 표면보다 0.4mm 낮은 어두운 바닥 + 안쪽 벽
+   ===================================================================== */
+function goneLines(ring) {
+  const r = openRing(ring); if (r.length < 3) return [];
+  const out = [r.concat([r[0]])], c = Math.SQRT1_2;
+  const rot = ([x, y]) => [(x + y) * c, (y - x) * c], back = ([u, v]) => [(u - v) * c, (u + v) * c];
+  const q = r.map(rot), vs = q.map(p => p[1]), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const gap = Math.max(.6, (v1 - v0) / 120);
+  for (let v = v0 + gap / 2; v < v1; v += gap) {
+    const xs = [];
+    for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, ay] = q[i], [bx, by] = q[j]; if ((ay <= v) !== (by <= v)) xs.push(ax + (v - ay) * (bx - ax) / (by - ay)); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > .3) out.push([back([xs[k] + .15, v]), back([xs[k + 1] - .15, v])]);
+  }
+  return out;
+}
+function addGone3d(M, layers, t) {
+  const depth = Math.min(.6, t * .25);
+  const floor = new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const wall = new THREE.MeshStandardMaterial({ color: 0x5e4029, roughness: 1, side: THREE.BackSide });
+  const edge = new THREE.LineBasicMaterial({ color: 0xe2603a, transparent: true, opacity: .9 });
+  for (const ring of M.gone) {
+    const r = openRing(ring); if (r.length < 3) continue;
+    const c = centroid(r), k = M.layerOf(M.elevAtMM(c[0], c[1])); if (!layers[k]) continue;
+    const shape = new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, -y)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
+    const grp = new THREE.Group(); grp.userData.terrain = true; grp.userData.gone = true;
+    const walls = new THREE.Mesh(g, wall); walls.position.y = t - depth + .01; grp.add(walls);
+    const fg = new THREE.ShapeGeometry(shape); fg.rotateX(-Math.PI / 2);
+    const fl = new THREE.Mesh(fg, floor); fl.position.y = t + .03; fl.material = floor.clone(); fl.material.transparent = true; fl.material.opacity = .55; grp.add(fl);
+    const pts = r.concat([r[0]]).map(([x, y]) => new THREE.Vector3(x, t + .08, y));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), edge); grp.add(ln);
+    layers[k].add(grp);
+  }
 }
