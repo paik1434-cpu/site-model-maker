@@ -2612,7 +2612,7 @@ var mapSegSync = null;
    · 바닥(탄 색) + 양쪽 벽 그림자(한쪽 진하게 한쪽 옅게) → 파인 깊이감
    ===================================================================== */
 addRoads3d = function (M, layers, t) {
-  const { mw, mh } = M, floor = {}, wallD = {}, wallL = {};
+  const { mw, mh } = M, floor = {}, wallD = {}, wallL = {}, sides = {};
   const put = (o, k, a) => { (o[k] = o[k] || []).push(...a); };
   const L = (x, y) => M.layerOf(M.elevAtMM(Math.min(mw - .01, Math.max(0, x)), Math.min(mh - .01, Math.max(0, y))));
   const y0 = t + .012;
@@ -2638,12 +2638,12 @@ addRoads3d = function (M, layers, t) {
         const ks = [L(...A), L(...B), L(...C), L(...D)];
         if (ks.every(k => k === ks[0])) {
           const k = ks[0];
-          quad(floor, k, A, B, C, D, y0);
+          quad(floor, k, A, B, C, D, y0); (sides[k] = sides[k] || []).push([A, B, -nx, -ny, hw], [D, C, nx, ny, hw]);
           const Ai = off(a0, hw - wall), Bi = off(a1, hw - wall), Ci = off(a1, -hw + wall), Di = off(a0, -hw + wall);
           quad(lit > 0 ? wallL : wallD, k, A, B, Bi, Ai, y0 + .004);
           quad(lit > 0 ? wallD : wallL, k, Di, Ci, C, D, y0 + .004);
         } else if (depth < 5) { const m = (f0 + f1) / 2; piece(f0, m, depth + 1); piece(m, f1, depth + 1); }
-        else { const k = L(...P((f0 + f1) / 2)); quad(floor, k, A, B, C, D, y0); }
+        else { const k = L(...P((f0 + f1) / 2)); quad(floor, k, A, B, C, D, y0); (sides[k] = sides[k] || []).push([A, B, -nx, -ny, hw], [D, C, nx, ny, hw]); }
       };
       const n = Math.max(1, Math.ceil(len / 1.2));
       for (let s = 0; s < n; s++) piece(s / n, (s + 1) / n, 0);
@@ -2660,7 +2660,7 @@ addRoads3d = function (M, layers, t) {
   const f = S.look && S.look.road === 'deep' ? .45 : S.look && S.look.road === 'light' ? .82 : S.roadFill ? .5 : .62;
   const mk = (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const fm = mk(base.clone().multiplyScalar(f)), dm = mk(base.clone().multiplyScalar(f * .55)), lm = mk(base.clone().multiplyScalar(Math.min(1, f * 1.25)));
-  const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.userData.kind = mat === fm ? 'floor' : 'wall'; m.receiveShadow = true; layers[k].add(m); } };
+  const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.userData.kind = mat === fm ? 'floor' : 'wall'; if (mat === fm) m.userData.sides = sides[k] || []; m.receiveShadow = true; layers[k].add(m); } };
   add(floor, fm); add(wallD, dm); add(wallL, lm);
 };
 
@@ -2981,7 +2981,7 @@ addRoads3d = (function () {
     prev(M, layers, t);
     const depth = Math.min(.8, Math.max(.4, t * .27));
     const base = new THREE.Color(M.st.matColor || '#c79a6b');
-    const f = S.look && S.look.road === 'deep' ? .5 : S.look && S.look.road === 'light' ? .85 : S.roadFill ? .55 : .68;
+    const f = S.look && S.look.road === 'deep' ? .5 : S.look && S.look.road === 'light' ? .8 : S.roadFill ? .52 : .6;
     let li = 0;
     for (const k in layers) {
       const grp = layers[k]; li++;
@@ -2994,25 +2994,16 @@ addRoads3d = (function () {
       const ref = (li % 250) + 1;
       const top = new Float32Array(P.length), bot = new Float32Array(P.length);
       for (let i = 0; i < P.length; i += 3) { top[i] = P[i]; top[i + 1] = t + .001; top[i + 2] = P[i + 2]; bot[i] = P[i]; bot[i + 1] = t - depth; bot[i + 2] = P[i + 2]; }
-      // 벽: 삼각형 가장자리 중 한 번만 나오는 선 = 발자국 테두리
-      const key = (x, z) => Math.round(x * 200) + ',' + Math.round(z * 200), edges = new Map();
-      for (let i = 0; i < P.length; i += 9) for (let e = 0; e < 3; e++) {
-        const a = i + e * 3, b = i + ((e + 1) % 3) * 3, ka = key(P[a], P[a + 2]), kb = key(P[b], P[b + 2]);
-        const id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
-        const c = i + ((e + 2) % 3) * 3; // 안쪽을 가리키는 세 번째 점
-        if (edges.has(id)) edges.get(id).n++; else edges.set(id, { n: 1, a: [P[a], P[a + 2]], b: [P[b], P[b + 2]], c: [P[c], P[c + 2]] });
-      }
-      const wl = [], wd = [];
-      const sun = [-.6, -.45]; // 해 방향(x,z)
-      for (const E of edges.values()) {
-        if (E.n !== 1) continue;
-        const [ax, az] = E.a, [bx, bz] = E.b, dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz); if (len < 1e-4) continue;
-        let nx = -dz / len, nz = dx / len; // 안쪽 법선
-        const mx = (ax + bx) / 2, mz = (az + bz) / 2; if ((E.c[0] - mx) * nx + (E.c[1] - mz) * nz < 0) { nx = -nx; nz = -nz; }
-        const y1 = t + .001, y0 = t - depth;
-        // 앞면이 안쪽(n)을 보도록 감기
+      // 벽: 도로 양옆 선만 (층 경계·다른 도로와 겹친 곳은 빼기)
+      const wl = [], wd = [], sun = [-.6, -.45], sides = floorM.userData.sides || [];
+      const segs = []; for (const r of M.roads) for (let i = 1; i < r.length; i++) segs.push([r[i - 1], r[i], Math.max(.6, r.w) / 2]);
+      const HC = 15, hash = new Map(); segs.forEach((sg, n) => { const [a, b] = sg; for (let i = Math.floor(Math.min(a[0], b[0]) / HC) - 1; i <= Math.floor(Math.max(a[0], b[0]) / HC) + 1; i++) for (let j = Math.floor(Math.min(a[1], b[1]) / HC) - 1; j <= Math.floor(Math.max(a[1], b[1]) / HC) + 1; j++) { const kk = i + ',' + j; (hash.get(kk) || hash.set(kk, []).get(kk)).push(n); } });
+      const inRoad = (x, y) => { for (const n of hash.get(Math.floor(x / HC) + ',' + Math.floor(y / HC)) || []) { const [a, b, h] = segs[n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); if (Math.hypot(x - a[0] - tt * dx, y - a[1] - tt * dy) < h - .02) return true; } return false; };
+      for (const [A, B, nx, nz] of sides) {
+        const [ax, az] = A, [bx, bz] = B, dx = bx - ax, dz = bz - az; if (Math.hypot(dx, dz) < 1e-4) continue;
+        const mx = (ax + bx) / 2 - nx * .08, mz = (az + bz) / 2 - nz * .08; if (inRoad(mx, mz)) continue; // 바깥쪽 바로 옆이 또 도로면 벽 없음
+        const y1 = t + .001, y0 = t - depth, h = y1 - y0, fx = dz * h, fz = -dx * h;
         let v = [ax, y1, az, bx, y1, bz, bx, y0, bz, ax, y1, az, bx, y0, bz, ax, y0, az];
-        const h = y1 - y0, fx = dz * h, fz = -dx * h; // 첫 삼각형 앞면 법선 (x,z)
         if (fx * nx + fz * nz < 0) v = [ax, y1, az, bx, y0, bz, bx, y1, bz, ax, y1, az, ax, y0, az, bx, y0, bz];
         ((nx * sun[0] + nz * sun[1]) < 0 ? wl : wd).push(...v);
       }

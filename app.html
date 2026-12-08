@@ -561,7 +561,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v2.6</span>
+    <span class="ver">v2.7</span>
   </div>
 </header>
 
@@ -1835,6 +1835,32 @@ async function rebuild() {
     const pts0 = src.map(m2mm), allIn = pts0.every(p => insideMM(p[0], p[1]));
     for (const pts of (allIn ? [pts0] : clipPoly(pts0))) addB(pts, { h: x.h, name: x.name }, key, Object.assign({ ext: x.kind || 'user', dig: true }, mv ? { moved: true, dz: mv.dz || 0 } : {}));
   });
+  // 도로 따라 지형 정리: 도로 중심선을 따라 높이를 부드럽게 이어서 한 층씩 깔끔하게 오르내리게 (계단 조각·들쭉날쭉 방지)
+  if (S.roadGrade !== false && d.osm.roads.length) {
+    setProgress(52, '도로 따라 지형 정리 중…'); await yieldUI();
+    const kmm = 1000 / st.scale, win = Math.max(3, Math.round(30 * kmm / cell)), minRun = Math.max(2, Math.round(12 * kmm / cell));
+    const DIST = new Float32Array(nx * ny).fill(1e9), G = new Float64Array(nx * ny), WT = new Float32Array(nx * ny);
+    const at = (x, y) => E[clamp(Math.floor(y / cell), 0, ny - 1) * nx + clamp(Math.floor(x / cell), 0, nx - 1)];
+    for (const r of d.osm.roads) {
+      const hw = Math.max(cell * .8, roadWidthM(r) * kmm / 2), sh = Math.max(1.5 * cell, 1.5 * kmm);
+      const P = r.pts.map(m2mm), pts = [];
+      for (let i = 1; i < P.length; i++) { const [a0, a1] = [P[i - 1], P[i]], L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), n = Math.max(1, Math.ceil(L / cell)); for (let k = (i === 1 ? 0 : 1); k <= n; k++) pts.push([a0[0] + (a1[0] - a0[0]) * k / n, a0[1] + (a1[1] - a0[1]) * k / n]); }
+      if (pts.length < 2) continue;
+      const e0 = pts.map(p => at(p[0], p[1])), sm = e0.map((_, k) => { let t = 0, c = 0; for (let q = Math.max(0, k - win); q <= Math.min(e0.length - 1, k + win); q++) { t += e0[q]; c++; } return t / c; });
+      // 층 번호로 바꾸고 너무 짧은 구간은 앞뒤에 붙여서 한 번에 한 층씩만 바뀌게
+      const Lk = sm.map(e => Math.max(0, Math.floor((e - base) / I)));
+      for (let pass = 0; pass < 3; pass++) { let k = 0; while (k < Lk.length) { let j = k; while (j + 1 < Lk.length && Lk[j + 1] === Lk[k]) j++; if (j - k + 1 < minRun && k > 0 && j < Lk.length - 1) { const v = Lk[k - 1]; for (let q = k; q <= j; q++) Lk[q] = v; } k = j + 1; } }
+      const ge = Lk.map(l => base + (l + .5) * I), R = hw + sh;
+      pts.forEach((p, k) => {
+        const i0 = clamp(Math.floor((p[0] - R) / cell), 0, nx - 1), i1 = clamp(Math.ceil((p[0] + R) / cell), 0, nx - 1), j0 = clamp(Math.floor((p[1] - R) / cell), 0, ny - 1), j1 = clamp(Math.ceil((p[1] + R) / cell), 0, ny - 1);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = j * nx + i, dd = Math.hypot((i + .5) * cell - p[0], (j + .5) * cell - p[1]); if (dd > R || dd >= DIST[q]) continue; DIST[q] = dd; G[q] = ge[k]; WT[q] = dd <= hw ? 1 : 1 - (dd - hw) / sh; }
+      });
+    }
+    // 교차로: 여러 도로 높이가 만나는 곳을 도로 안에서만 고르게 섞은 뒤 다시 층 높이로 → 평평한 교차로
+    const rb = Math.max(1, Math.round(win / 3)), G2 = new Float64Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (WT[q] < 1) { G2[q] = G[q]; continue; } let t = 0, c = 0; for (let y = Math.max(0, j - rb); y <= Math.min(ny - 1, j + rb); y++) for (let x = Math.max(0, i - rb); x <= Math.min(nx - 1, i + rb); x++) { const qq = y * nx + x; if (WT[qq] >= 1) { t += G[qq]; c++; } } const v = t / c; G2[q] = base + (Math.max(0, Math.floor((v - base) / I)) + .5) * I; }
+    for (let q = 0; q < nx * ny; q++) if (DIST[q] < 1e9) { const w = WT[q] >= 1 ? 1 : (WT[q] > .5 ? 1 : 0); if (w) E[q] = G2[q]; }
+  }
   // 건물 자리 평평하게: 발자국(+여유) 안의 지형을 한 층 높이로 맞춰 매스가 수평으로 앉게 함
   if (bld.length && (st.pad || bld.some(b => b.placed || b.moved))) {
     setProgress(53, '건물 자리 평평하게 다듬는 중…'); await yieldUI();
@@ -2500,7 +2526,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=33"></script>
+<script src="assets/fab.js?v=35"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>
