@@ -668,7 +668,7 @@ function render3dLaser(M) {
   $('ov3d').innerHTML = `<b>레이저 적층</b> · ${st.matName} ${M.N + 1}층 · 높이 ${((M.N + 1) * st.t).toFixed(0)}mm<br>` +
     `<span>매스 ${M.bld.length}동 · ${MS.short}${st.massFix === 'socket' ? ` · 소켓 공차 ${st.tol}mm` : ''}</span><br>` +
     (() => { const q = roadModeTxt(M); return M.roads.length ? `<span>도로 ${q.edge ? `넓은 길 ${q.edge}개는 양쪽 경계선` : ''}${q.edge && q.one ? ' · ' : ''}${q.one ? `좁은 길 ${q.one}개는 한 줄` : ''}${q.skip ? ` · 작은 길 ${q.skip}개 생략` : ''}</span><br>` : ''; })() +
-    `<span class="sub">클릭 선택 · Ctrl+끌기 여러 개 · Del 지우기 · Ctrl+Z 되돌리기</span>`;
+    `<span class="sub">클릭·끌기 선택 · 휠 누르고 끌기 돌리기 · Ctrl+끌기 옮기기 · Del 지우기</span>`;
   fabAfter3d(M);
 }
 function addBuildings3d(g, M, zOf, sinkAdd = 0, forStl = false) {
@@ -791,19 +791,22 @@ function initPicking() {
   const pickMass = () => { const hit = ray.intersectObjects(massMeshes().filter(m => m.visible), true)[0]; return hit ? massOf(hit.object) : null; };
   const groundHit = () => { const t = []; R.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.ghost && !massOf(o)) t.push(o); }); return ray.intersectObjects(t, false)[0]; };
   host.addEventListener('pointerdown', e => {
+    // 마우스: 왼쪽 = 고르기(빈 곳 끌면 네모 선택) · 가운데(휠) 끌기 = 돌려 보기 · Ctrl+왼쪽 끌기 = 화면 옮기기 · 휠 = 확대
     if (e.target !== el || e.button !== 0) return;
     down = [e.clientX, e.clientY];
-    // Ctrl(⌘) + 끌기 = 네모로 여러 개 고르기
-    if ((e.ctrlKey || e.metaKey) && !S.placing) {
-      e.stopPropagation(); hideTip();
-      const r = host.getBoundingClientRect();
-      marq = { x0: e.clientX, y0: e.clientY, add: e.shiftKey, div: document.createElement('div') };
-      marq.div.className = 'marq'; marq.div.style.left = (e.clientX - r.left) + 'px'; marq.div.style.top = (e.clientY - r.top) + 'px';
-      host.appendChild(marq.div); return;
-    }
-    if (S.placing) return;
+    if (S.placing || e.ctrlKey || e.metaKey) return;
     setRay(e);
-    const m = pickMass(); if (!m || e.shiftKey || !(m.userData.b.placed || (S.sel === m.userData.key && !(S.multi && S.multi.size)))) return;
+    const m = pickMass();
+    if (!m || e.shiftKey || !(m.userData.b.placed || (S.sel === m.userData.key && !(S.multi && S.multi.size)))) {
+      e.stopPropagation(); hideTip(); // 왼쪽은 더 이상 돌리지 않음
+      if (!m) {
+        const r = host.getBoundingClientRect();
+        marq = { x0: e.clientX, y0: e.clientY, add: e.shiftKey, div: document.createElement('div') };
+        marq.div.className = 'marq'; marq.div.style.left = (e.clientX - r.left) + 'px'; marq.div.style.top = (e.clientY - r.top) + 'px';
+        host.appendChild(marq.div);
+      }
+      return;
+    }
     e.stopPropagation(); // 궤도 돌리기 대신 집어서 옮기기
     const wp = m.getWorldPosition(new THREE.Vector3()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y), p = new THREE.Vector3();
     if (!ray.ray.intersectPlane(plane, p)) return;
@@ -838,7 +841,7 @@ function initPicking() {
       if (e.buttons) { hideTip(); return; }
       const m = pickMass(), k = m ? m.userData.key : null;
       showTip(e, m, m ? null : groundHit());
-      el.style.cursor = m ? (m.userData.b.placed || S.sel === m.userData.key ? 'grab' : 'pointer') : (e.ctrlKey || e.metaKey ? 'crosshair' : '');
+      el.style.cursor = m ? (m.userData.b.placed || S.sel === m.userData.key ? 'grab' : 'pointer') : (e.ctrlKey || e.metaKey ? 'move' : 'crosshair');
       if (k !== FX.hover) { FX.hover = k; highlightSel(); }
     });
   });
@@ -951,7 +954,7 @@ function renderSel() {
   if (ks.size > 1) {
     box.hidden = false;
     box.innerHTML = `<div class="sc-head"><b>건물 ${ks.size}동 선택</b><span class="tag">여러 개</span><button class="x" id="scClose" aria-label="닫기">×</button></div>
-      <div class="hint" style="margin:0 0 8px">Ctrl+끌기로 네모 선택 · Shift+클릭으로 더하기/빼기 · Ctrl+A 전체</div>
+      <div class="hint" style="margin:0 0 8px">빈 곳을 끌면 네모 선택 · Shift+클릭 더하기/빼기 · Ctrl+A 전체</div>
       <label>실제 높이 한꺼번에</label><div class="row"><div class="unit"><input id="scHm" type="number" min="1" max="600" step="0.5" placeholder="예: 12"><span>m</span></div><button class="btn" id="scHmGo">적용</button></div>
       <button class="btn danger" id="scDel" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-trash"/></svg>${ks.size}동 지우기 <kbd>Del</kbd></button>`;
     $('scClose').onclick = () => { S.multi = new Set(); S.sel = null; highlightSel(); renderSel(); };
@@ -2576,3 +2579,69 @@ var mapSegSync = null;
   { const og = refreshVWorldBase; refreshVWorldBase = function () { og(); mapSegSync(); }; }
   mapSegSync();
 })();
+
+/* 3D 마우스 배치: 가운데 = 돌리기, 오른쪽 = 옮기기, Ctrl+왼쪽 = 옮기기(OrbitControls는 LEFT=ROTATE일 때 Ctrl이면 옮기기로 바꿔 줌) */
+(function mouseMap() {
+  const set = () => { if (!R || !R.controls) return setTimeout(set, 300); R.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }; R.controls.screenSpacePanning = true; };
+  set();
+  document.addEventListener('mousedown', e => { if (e.button === 1 && e.target.tagName === 'CANVAS') e.preventDefault(); }, true); // 휠 클릭 자동 스크롤 막기
+})();
+
+/* =====================================================================
+   v2.1 도로 3D: '판대기 올린 것' 대신 0.5~1mm 얕게 판 홈처럼
+   · 조각의 네 모서리가 모두 같은 층 위일 때만 그림(층 경계에 걸쳐 떠 있는 조각 없음, 경계는 더 잘게 나눠 붙임)
+   · 모형 테두리에서 끊기지 않게 선분을 잘라 붙이고, 꺾이는 곳은 둥근 이음으로 메움
+   · 바닥(탄 색) + 양쪽 벽 그림자(한쪽 진하게 한쪽 옅게) → 파인 깊이감
+   ===================================================================== */
+addRoads3d = function (M, layers, t) {
+  const { mw, mh } = M, floor = {}, wallD = {}, wallL = {};
+  const put = (o, k, a) => { (o[k] = o[k] || []).push(...a); };
+  const L = (x, y) => M.layerOf(M.elevAtMM(Math.min(mw - .01, Math.max(0, x)), Math.min(mh - .01, Math.max(0, y))));
+  const y0 = t + .012;
+  const quad = (o, k, a, b, c, d, y) => put(o, k, [a[0], y, a[1], d[0], y, d[1], b[0], y, b[1], b[0], y, b[1], d[0], y, d[1], c[0], y, c[1]]);
+  // 선분을 모형 사각형으로 자르기 (Liang–Barsky)
+  const clip = (p, q) => { let t0 = 0, t1 = 1; const dx = q[0] - p[0], dy = q[1] - p[1];
+    for (const [pp, qq] of [[-dx, p[0]], [dx, mw - p[0]], [-dy, p[1]], [dy, mh - p[1]]]) { if (pp === 0) { if (qq < 0) return null; continue; } const r = qq / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
+    return [[p[0] + dx * t0, p[1] + dy * t0], [p[0] + dx * t1, p[1] + dy * t1]]; };
+  for (const r of M.roads) {
+    if (r.w < ROAD_MIN_MM) continue;
+    const w = Math.max(.6, r.w), hw = w / 2, wall = Math.min(.45, w * .18);
+    for (let i = 1; i < r.length; i++) {
+      const c = clip(r[i - 1], r[i]); if (!c) continue;
+      const [p, q] = c, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < .05) continue;
+      const ux = (q[0] - p[0]) / len, uy = (q[1] - p[1]) / len, nx = -uy, ny = ux;
+      // 해가 있는 쪽(위·왼쪽)을 향한 벽은 밝게, 반대쪽은 진하게
+      const lit = (nx * -.6 + ny * -.8) > 0 ? 1 : -1;
+      const piece = (f0, f1, depth) => {
+        const P = f => [p[0] + ux * len * f, p[1] + uy * len * f];
+        const a0 = P(f0), a1 = P(f1);
+        const off = (pt, s) => [pt[0] + nx * s, pt[1] + ny * s];
+        const A = off(a0, hw), B = off(a1, hw), C = off(a1, -hw), D = off(a0, -hw);
+        const ks = [L(...A), L(...B), L(...C), L(...D)];
+        if (ks.every(k => k === ks[0])) {
+          const k = ks[0];
+          quad(floor, k, A, B, C, D, y0);
+          const Ai = off(a0, hw - wall), Bi = off(a1, hw - wall), Ci = off(a1, -hw + wall), Di = off(a0, -hw + wall);
+          quad(lit > 0 ? wallL : wallD, k, A, B, Bi, Ai, y0 + .004);
+          quad(lit > 0 ? wallD : wallL, k, Di, Ci, C, D, y0 + .004);
+        } else if (depth < 5) { const m = (f0 + f1) / 2; piece(f0, m, depth + 1); piece(m, f1, depth + 1); }
+        else { const k = L(...P((f0 + f1) / 2)); quad(floor, k, A, B, C, D, y0); }
+      };
+      const n = Math.max(1, Math.ceil(len / 1.2));
+      for (let s = 0; s < n; s++) piece(s / n, (s + 1) / n, 0);
+    }
+    // 꺾이는 곳 둥근 이음
+    for (let i = 1; i < r.length - 1; i++) {
+      const [x, y] = r[i]; if (x < 0 || y < 0 || x > mw || y > mh) continue;
+      const k = L(x, y), seg = 10, pts = [];
+      for (let j = 0; j < seg; j++) { const a = j / seg * Math.PI * 2, b = (j + 1) / seg * Math.PI * 2, A = [x + Math.cos(a) * hw, y + Math.sin(a) * hw], B = [x + Math.cos(b) * hw, y + Math.sin(b) * hw]; if (L(...A) !== k || L(...B) !== k) continue; pts.push(x, y0 + .002, y, B[0], y0 + .002, B[1], A[0], y0 + .002, A[1]); }
+      if (pts.length) put(floor, k, pts);
+    }
+  }
+  const base = new THREE.Color(M.st.matColor || '#c79a6b');
+  const f = S.look && S.look.road === 'deep' ? .45 : S.look && S.look.road === 'light' ? .82 : S.roadFill ? .5 : .62;
+  const mk = (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const fm = mk(base.clone().multiplyScalar(f)), dm = mk(base.clone().multiplyScalar(f * .55)), lm = mk(base.clone().multiplyScalar(Math.min(1, f * 1.25)));
+  const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.receiveShadow = true; layers[k].add(m); } };
+  add(floor, fm); add(wallD, dm); add(wallL, lm);
+};
