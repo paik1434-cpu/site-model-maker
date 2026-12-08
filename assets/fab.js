@@ -277,8 +277,100 @@ async function nestPieces(items, W, H, margin, gap, onProg, opt = {}) {
     }
   }
   onProg && onProg(1);
-  for (const sh of sheets) { sh.use = sh.area / (W * H); delete sh.occ; delete sh.rf; delete sh.last; delete sh.rowMax; }
+  for (const sh of sheets) sh.use = sh.area / (W * H);
+  if (opt.keep) { // 마지막 판 줄이기에서 앞 판 빈틈에 더 넣을 수 있게 격자를 남겨 둠
+    sheets.placeOn = (it, upto) => {
+      const mks = masksOf(it); if (!mks.length) return false;
+      for (let si = 0; si < upto; si++) { const sh = sheets[si]; if (sh.full) continue; const b = tryOn(sh, it, mks); if (b) { put(sh, it, b.mk, b.X, b.Y); sh.use = sh.area / (W * H); return true; } }
+      return false;
+    };
+    return sheets;
+  }
+  dropGrid(sheets);
   return sheets;
+}
+function dropGrid(sheets) { for (const sh of sheets) { delete sh.occ; delete sh.rf; delete sh.last; delete sh.rowMax; } delete sheets.placeOn; }
+
+/* ── 마지막 판 낭비 줄이기 ──
+   1) 마지막 판 조각을 앞 판 빈틈으로 옮김 (통째로)
+   2) 그래도 남으면 조각을 반씩 잘라 끼워 봄 → 마지막 판이 통째로 없어질 때만 채택 (괜히 조각만 늘지 않게)
+   3) 남은 조각은 판 한쪽 끝으로 몰아서, 나머지를 깨끗한 직사각형 자투리로 남김 */
+function halvePiece(it) {
+  if ((it.cut2 || 0) >= 2 || Math.max(it.bw, it.bh) < 24 || !window.polygonClipping || it.kind === 'bld') return null;
+  const vert = it.bw >= it.bh, m = vert ? it.bx + it.bw / 2 : it.by + it.bh / 2;
+  const x0 = it.bx - 1, y0 = it.by - 1, x1 = it.bx + it.bw + 1, y1 = it.by + it.bh + 1;
+  const rects = vert ? [[x0, y0, m, y1], [m, y0, x1, y1]] : [[x0, y0, x1, m], [x0, m, x1, y1]];
+  const root = it.parent || it, subs = [];
+  try {
+    for (const [a, b, c, d] of rects) for (const poly of polygonClipping.intersection(it.polys, [[[a, b], [c, b], [c, d], [a, d], [a, b]]])) {
+      const sub = Object.assign({}, it, { polys: [poly], engrave: clipLines(it.engrave, a, b, c, d), labels: [], noLabel: false, parent: root, cut2: (it.cut2 || 0) + 1, oversize: false });
+      if (pieceArea(sub) < 2) continue;
+      let p = Infinity, q = Infinity, r = -Infinity, s = -Infinity;
+      for (const [x, y] of poly[0]) { p = Math.min(p, x); q = Math.min(q, y); r = Math.max(r, x); s = Math.max(s, y); }
+      Object.assign(sub, { bx: p, by: q, bw: r - p, bh: s - q });
+      placeLabelPoly(sub, root.name, 2.4);
+      subs.push(sub);
+    }
+  } catch (e) { return null; }
+  return subs.length >= 2 ? subs : null;
+}
+async function squeezeLast(sheets, W, H, margin, gap, canSplit) {
+  const gen = FAB_GEN;
+  const fin = () => { dropGrid(sheets); for (const s of sheets) s.use = s.area / (W * H); return sheets; };
+  if (!sheets.placeOn || !sheets.length) return fin();
+  let tY = performance.now();
+  const breathe = async () => { if (performance.now() - tY > 40) { await yieldUI(); tY = performance.now(); if (gen !== FAB_GEN) throw new Error('cancel'); } };
+  const last = sheets.at(-1);
+  if (sheets.length > 1 && !last.full) {
+    const n = sheets.length - 1;
+    // 1) 통째로 옮기기
+    const stay = [];
+    for (const e of last.items.slice().sort((a, b) => pieceArea(b.it) - pieceArea(a.it))) { await breathe(); if (!sheets.placeOn(e.it, n)) stay.push(e); }
+    last.items = stay; last.area = stay.reduce((s, e) => s + pieceArea(e.it), 0);
+    // 2) 반씩 잘라서 옮기기 (전부 들어갈 때만)
+    if (stay.length && canSplit) {
+      const snap = sheets.slice(0, n).map(s => ({ s, occ: s.occ.slice(), rf: s.rf.slice(), rm: s.rowMax.slice(), items: s.items.slice(), area: s.area, free: s.free, last: new Map(s.last) }));
+      const queue = stay.map(e => e.it); let ok = true;
+      while (queue.length && ok) {
+        await breathe();
+        const it = queue.shift();
+        if (sheets.placeOn(it, n)) continue;
+        const h = halvePiece(it); if (h) queue.unshift(...h); else ok = false;
+      }
+      if (ok) {
+        sheets.pop();
+        for (const s of sheets) for (const e of s.items) if (e.it.cut2 && e.it.parent) e.it.parent.split = e.it.parent.split || 2;
+      } else snap.forEach(o => Object.assign(o.s, { occ: o.occ, rf: o.rf, rowMax: o.rm, items: o.items, area: o.area, free: o.free, last: o.last }));
+    }
+    if (sheets.at(-1) === last && !last.items.length) sheets.pop();
+  }
+  // 3) 마지막 판 조각을 한쪽 끝으로 몰기 → 남는 부분이 통째 직사각형
+  const L2 = sheets.at(-1);
+  if (L2 && !L2.full && L2.items.length && L2.use < .7) {
+    const its = L2.items.map(e => e.it);
+    const fits = async (w, h) => { await breathe(); const r = await nestPieces(its, w, h, margin, gap, null, { fine: 420 * Math.max(w, h) / Math.max(W, H) }); const bad = r.length !== 1 || r[0].items.some(e => e.it.oversize); its.forEach(it => { it.oversize = false; }); return bad ? null : r[0]; };
+    const shrink = async axis => { // axis 'y' = 세로를 줄임, 'x' = 가로를 줄임
+      let lo = 2 * margin + 4, hi = axis === 'y' ? H : W, best = null;
+      for (let k = 0; k < 7 && hi - lo > 6; k++) {
+        const mid = (lo + hi) / 2, r = await fits(axis === 'y' ? W : mid, axis === 'y' ? mid : H);
+        if (r) { best = r; hi = mid; } else lo = mid;
+      }
+      if (!best) return null;
+      let ux = 0, uy = 0;
+      for (const e of best.items) { ux = Math.max(ux, e.X + (e.r % 2 ? e.it.bh : e.it.bw)); uy = Math.max(uy, e.Y + (e.r % 2 ? e.it.bw : e.it.bh)); }
+      const cut = (axis === 'y' ? uy : ux) + Math.max(gap, 3);
+      const left = axis === 'y' ? W * (H - cut) : H * (W - cut);
+      return { best, axis, cut, left };
+    };
+    try {
+      const a = await shrink('y'), b = await shrink('x');
+      const pick = [a, b].filter(Boolean).sort((p, q) => q.left - p.left)[0];
+      if (pick && pick.left > W * H * .12) {
+        Object.assign(L2, { items: pick.best.items, trim: { axis: pick.axis, cut: pick.cut, w: pick.axis === 'y' ? W : W - pick.cut, h: pick.axis === 'y' ? H - pick.cut : H } });
+      }
+    } catch (e) { if (e.message === 'cancel') throw e; }
+  }
+  return fin();
 }
 // 여러 순서로 배치해 보고 판이 가장 적은(같으면 마지막 판이 가장 빈) 결과
 const NEST_ORDERS = [
@@ -287,11 +379,11 @@ const NEST_ORDERS = [
   (a, b) => Math.min(b.bw, b.bh) - Math.min(a.bw, a.bh),
   (a, b) => (b.bw + b.bh) - (a.bw + a.bh) || b.bw * b.bh - a.bw * a.bh,
 ];
-async function nestBest(items, W, H, margin, gap, onProg, tries) {
+async function nestBest(items, W, H, margin, gap, onProg, tries, keep) {
   const n = tries || (items.length > 600 ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
   let best = null;
   for (let k = 0; k < n; k++) {
-    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache });
+    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache, keep });
     const score = sh.length * 10 + (sh.length ? sh.at(-1).use : 0);
     if (!best || score < best.score) best = { sh, score, k };
   }
@@ -312,8 +404,11 @@ function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
     if (forScreen) for (const p of it.polys) fill += `<path d="${p.map(r => pathD(map(r), true)).join('')}"/>`;
   }
   const sw = forScreen ? 1 : 0.1, bg = forScreen ? (sheet.group === 'mass' ? '#eef0ee' : '#ead9c2') : null;
+  let off = '';
+  if (forScreen && sheet.trim) { const t = sheet.trim, x = t.axis === 'x' ? t.cut : 0, y = t.axis === 'y' ? t.cut : 0;
+    off = `<g class="offcut"><rect x="${x}" y="${y}" width="${t.w}" height="${t.h}" fill="url(#offHatch)"/><path d="${t.axis === 'y' ? `M0 ${y}H${W}` : `M${x} 0V${H}`}" stroke="#1c2d36" stroke-width="1.2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" fill="none"/><text x="${x + t.w / 2}" y="${y + t.h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="${Math.max(10, Math.min(t.w, t.h) / 7)}" fill="#1c2d36" opacity=".55" font-family="Pretendard, sans-serif">남는 자투리 ${t.w.toFixed(0)}×${t.h.toFixed(0)}</text></g>`; }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
-    (forScreen ? `<rect width="${W}" height="${H}" fill="${bg}"/><g fill="${sheet.group === 'mass' ? 'rgba(255,255,255,.75)' : 'rgba(255,248,238,.55)'}" fill-rule="evenodd">${fill}</g>` : '') +
+    (forScreen ? `<defs><pattern id="offHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#f6f1e8"/><path d="M0 0V8" stroke="#cdbfa8" stroke-width="2"/></pattern></defs><rect width="${W}" height="${H}" fill="${bg}"/>${off}<g fill="${sheet.group === 'mass' ? 'rgba(255,255,255,.75)' : 'rgba(255,248,238,.55)'}" fill-rule="evenodd">${fill}</g>` : '') +
     `<g id="1_engrave" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .7 : 1)}">${eng}</g>` +
     `<g id="2_labels" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .6 : 1)}" stroke-linecap="round">${lab}</g>` +
     `<g id="3_cut_inner" fill="none" stroke="#ff0000" stroke-width="${sw}">${cin}</g>` +
@@ -321,6 +416,7 @@ function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
 }
 function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
   if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
+  if (sheet.trim) { const t = sheet.trim; dxfPoly(out, 'OFFCUT', t.axis === 'y' ? [[0, t.cut], [W, t.cut]] : [[t.cut, 0], [t.cut, H]], false, ox, oy, H); }
   const items = sheet.items.map(e => ({ e, T: xfItem(e) }));
   for (const { e, T } of items) for (const l of e.it.engrave) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
   for (const { e, T } of items) for (const l of e.it.labels || []) dxfPoly(out, 'LABEL', l.map(T), false, ox, oy, H);
@@ -425,7 +521,8 @@ function renderSheets(M) {
   if (laser.sheets.some(s => s.items.some(x => x.it.oversize))) warns.push('작업판보다 큰 조각이 있어요. 작업판 크기를 키우거나 범위를 줄여 주세요.');
   const noLabel = laser.pieces.filter(p => p.noLabel).length;
   if (noLabel) warns.push(`${noLabel}개 조각은 너무 작아서 번호를 못 새겼어요. 아래 쌓는 순서표를 보고 맞춰 주세요.`);
-  if (last && tS.length > 1 && last.use < .22) warns.push(`마지막 판은 ${(last.use * 100).toFixed(0)}%만 써요. 작업판을 한 단계 큰 것으로 바꾸거나, 등고 정리를 <b>단순</b>으로 하면 한 장 줄어들 수 있어요.`);
+  if (last && last.trim) warns.push(`마지막 판(대지 ${tS.length})은 조각을 한쪽으로 몰아서 <b>${last.trim.w.toFixed(0)}×${last.trim.h.toFixed(0)}mm 자투리</b>가 통째로 남아요. 점선을 따라 먼저 잘라 두면 다음 작업에 다시 쓸 수 있어요.`);
+  else if (last && tS.length > 1 && last.use < .22) warns.push(`마지막 판은 ${(last.use * 100).toFixed(0)}%만 써요. 작업판을 한 단계 큰 것으로 바꾸거나, 등고 정리를 <b>단순</b>으로 하면 한 장 줄어들 수 있어요.`);
 
   const fmtMin = m => m < 60 ? m.toFixed(0) + '분' : (m / 60).toFixed(1) + '시간';
   let html = `<div class="toolbar"><h3>제작 파일</h3>
@@ -456,7 +553,7 @@ function renderSheets(M) {
     <span>커프 보정 <b id="kerfNote"></b></span></div>`;
   const sheetCard = (s, i, gi, label) => {
     const names = [...new Set(s.items.map(x => x.it.name || x.it.label))];
-    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em><span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
+    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em>${s.trim ? `<em class="offtag">자투리 ${s.trim.w.toFixed(0)}×${s.trim.h.toFixed(0)}</em>` : ''}<span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
       ${sheetSVG(s, st.bedW, st.bedH, true)}
       <div class="parts">${names.slice(0, 30).join(' ')}${names.length > 30 ? ` 외 ${names.length - 30}개` : ''}</div></div>`;
   };
@@ -1155,7 +1252,8 @@ function massStackPieces(M, MASS) {
 /* 선택한 건물의 위경도 · 위성 썸네일 */
 function bLatLon(b) {
   const M = S.model, st = M.st, d = M.d, c = d3.polygonCentroid(openRing(b.pts));
-  const xm = c[0] * st.scale / 1000 - d.W / 2, ym = d.H / 2 - c[1] * st.scale / 1000;
+  const u = c[0] * st.scale / 1000 - d.W / 2, v = d.H / 2 - c[1] * st.scale / 1000, t = (d.rot || 0) * Math.PI / 180;
+  const xm = u * Math.cos(t) - v * Math.sin(t), ym = u * Math.sin(t) + v * Math.cos(t);
   return [d.b.lat + ym / 110540, d.b.lon + xm / (111320 * Math.cos(d.b.lat * Math.PI / 180))];
 }
 function satThumb(lat, lon) {
@@ -1191,10 +1289,13 @@ async function fabEnsure(M, visible) {
       // 속을 비운 테두리 조각은 네 쪽(ㄱ자)으로 나눠야 서로 끼워져서 판이 크게 줄어요
       const nestItems = splitForNest(L.pieces, st);
       L.splitN = nestItems.length - L.pieces.length;
-      const sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .7, '판을 적게 쓰는 배치 찾는 중…'));
+      let sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .65, '판을 적게 쓰는 배치 찾는 중…'), 0, true);
+      prog(.66, '마지막 판 낭비 줄이는 중…');
+      sheets = await squeezeLast(sheets, st.bedW, st.bedH, L.margin, st.gap, st.hollow && +fabStore.get('smm_split', 1) > 0);
+      L.splitN = sheets.reduce((s, x) => s + x.items.length, 0) - L.pieces.length;
       sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
       let msheets = [];
-      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…')); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…'), 0, true); msheets = await squeezeLast(msheets, st.bedW, st.bedH, L.margin, st.gap, false); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
       const tpl = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
       if (gen !== FAB_GEN || S.model !== M) throw new Error('cancel');
       Object.assign(L, { sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, pending: false });
@@ -1285,24 +1386,36 @@ function roadModeTxt(M) {
   const ws = M.roads.map(r => r.w), edge = ws.filter(w => w >= ROAD_EDGE_MM).length, one = ws.filter(w => w >= ROAD_MIN_MM && w < ROAD_EDGE_MM).length, skip = ws.length - edge - one;
   return { edge, one, skip };
 }
+// 도로 = 판에 살짝 파인 각인 홈 (올리지 않음). 경사에서 층이 바뀌면 그 자리의 층 윗면에 붙도록 잘게 나눠서
 function addRoads3d(M, layers, t) {
-  const { mw, mh } = M, byLayer = {};
+  const { mw, mh } = M, floorBy = {}, edgeBy = {};
   const inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
+  const push = (o, k, arr) => { (o[k] = o[k] || []).push(...arr); };
   for (const r of M.roads) {
     if (r.w < ROAD_MIN_MM) continue;
-    const w = Math.max(.8, r.w), L = offsetLine(r, w / 2), Rr = offsetLine(r, -w / 2);
+    const w = Math.max(.6, r.w), Lf = offsetLine(r, w / 2), Rf = offsetLine(r, -w / 2), edge = r.w >= ROAD_EDGE_MM;
     for (let i = 1; i < r.length; i++) {
       if (!inMod(r[i - 1]) || !inMod(r[i])) continue;
-      const k = M.layerOf(M.elevAtMM((r[i - 1][0] + r[i][0]) / 2, (r[i - 1][1] + r[i][1]) / 2));
-      const y = t + .05 + (r.w >= ROAD_EDGE_MM ? .02 : 0), a = L[i - 1], b = L[i], c = Rr[i], d = Rr[i - 1];
-      (byLayer[k] = byLayer[k] || []).push(a[0], y, a[1], d[0], y, d[1], b[0], y, b[1], b[0], y, b[1], d[0], y, d[1], c[0], y, c[1]);
+      const len = Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]), n = Math.max(1, Math.ceil(len / .8));
+      const lerp = (p, q, f) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+      for (let s2 = 0; s2 < n; s2++) {
+        const f0 = s2 / n, f1 = (s2 + 1) / n, m = lerp(r[i - 1], r[i], (f0 + f1) / 2);
+        const k = M.layerOf(M.elevAtMM(m[0], m[1]));
+        const a = lerp(Lf[i - 1], Lf[i], f0), b = lerp(Lf[i - 1], Lf[i], f1), c = lerp(Rf[i - 1], Rf[i], f1), d = lerp(Rf[i - 1], Rf[i], f0), y = t + .012;
+        push(floorBy, k, [a[0], y, a[1], d[0], y, d[1], b[0], y, b[1], b[0], y, b[1], d[0], y, d[1], c[0], y, c[1]]);
+        if (edge) push(edgeBy, k, [a[0], y + .01, a[1], b[0], y + .01, b[1], d[0], y + .01, d[1], c[0], y + .01, c[1]]);
+      }
     }
   }
-  const rm = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  for (const k in byLayer) {
+  // 레이저로 태운 색: 판 색을 어둡게
+  const base = new THREE.Color(M.st.matColor || '#c79a6b'), burnt = base.clone().multiplyScalar(.62), deep = base.clone().multiplyScalar(.38);
+  const fm = new THREE.MeshStandardMaterial({ color: burnt, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const em = new THREE.LineBasicMaterial({ color: deep, transparent: true, opacity: .85 });
+  for (const k in floorBy) {
     if (!layers[k]) continue;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, rm); m.userData.terrain = true; m.receiveShadow = true; layers[k].add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(floorBy[k], 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, fm); m.userData.terrain = true; m.userData.road = true; m.receiveShadow = true; layers[k].add(m);
+    if (edgeBy[k]) { const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(edgeBy[k], 3)); const l = new THREE.LineSegments(eg, em); l.userData.terrain = true; layers[k].add(l); }
   }
 }
 
@@ -1482,3 +1595,171 @@ function splitForNest(pieces, st) {
     const on = $('saveOn'); if (on) on.onclick = () => { $('hollow').checked = true; $('hollow').dispatchEvent(new Event('change')); if (S.data) rebuild(); };
   };
 }
+
+/* =====================================================================
+   지도에서 대상지 고르기 편하게
+   - 판 크기에 맞추기: 고른 축척 × 판(여백 뺀) = 대상지 크기, 축척 바꾸면 따라 바뀜
+   - 지도 위 점선 칸 = 판 한 장 (몇 장으로 나뉘는지 바로 보임)
+   - 더블클릭한 곳으로 대상지 옮기기, 맞춤(F), 내 위치
+   ===================================================================== */
+(function mapFind() {
+  if (typeof map === 'undefined' || !$('fitChips')) return;
+  const SAFE = 12; // 판 여백(양쪽 5mm) + 여유
+  let fit = null; try { fit = JSON.parse(fabStore.get('smm_fit', 'null')); } catch (e) { }
+  let self = false;
+  const sync = () => {
+    $('fitChips').querySelectorAll('button').forEach(b => { const on = !!fit && b.dataset.fit === fit.bed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    $('fitOri').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.o === (fit ? fit.o : 'land')));
+    $('fitN').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === (fit ? fit.n : 1)));
+    document.querySelector('.fitbox').classList.toggle('active', !!fit);
+  };
+  const apply = (quiet) => {
+    if (!fit) return sync();
+    let [bw, bh] = fit.bed.split('x').map(Number);
+    if ((fit.o === 'port') !== (bh > bw)) [bw, bh] = [bh, bw];
+    const n = fit.n || 1, cols = n === 4 ? 2 : (n === 2 && bw >= bh ? 2 : 1), rows = n === 4 ? 2 : (n === 2 && bw < bh ? 2 : 1);
+    const sc = +$('scale').value / 1000;
+    let W = Math.floor((bw - SAFE) * cols * sc), H = Math.floor((bh - SAFE) * rows * sc);
+    const k = Math.min(1, 3000 / Math.max(W, H)); W = Math.max(10, Math.floor(W * k)); H = Math.max(10, Math.floor(H * k));
+    self = true;
+    $('siteW').value = W; $('siteH').value = H;
+    $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input'));
+    self = false;
+    const bedSel = $('bed'); if ([...bedSel.options].some(o => o.value === fit.bed) && bedSel.value !== fit.bed) { bedSel.value = fit.bed; bedSel.dispatchEvent(new Event('input')); bedSel.dispatchEvent(new Event('change')); }
+    $('fitNote').innerHTML = `<b>${W}×${H}m</b> · 판 ${fit.bed.replace('x', '×')} ${n}장${k < 1 ? ' (3km로 줄임)' : ''}`;
+    sync(); if (!quiet) { haptic && haptic(); fitView(); }
+  };
+  const save = () => fabStore.set('smm_fit', JSON.stringify(fit));
+  $('fitChips').querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (fit && fit.bed === b.dataset.fit) { fit = null; save(); $('fitNote').textContent = '고른 축척으로 판 한 장에 꼭 맞는 범위'; sync(); return; }
+    fit = { bed: b.dataset.fit, o: fit ? fit.o : 'land', n: fit ? fit.n : 1 }; save(); apply();
+  });
+  $('fitOri').querySelectorAll('button').forEach(b => b.onclick = () => { fit = { bed: fit ? fit.bed : '600x400', o: b.dataset.o, n: fit ? fit.n : 1 }; save(); apply(); });
+  $('fitN').querySelectorAll('button').forEach(b => b.onclick = () => { fit = { bed: fit ? fit.bed : '600x400', o: fit ? fit.o : 'land', n: +b.dataset.n }; save(); apply(); });
+  $('scale').addEventListener('input', () => { if (fit) apply(true); });
+  ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', () => { if (!self && fit) { fit = null; save(); $('fitNote').textContent = '크기를 직접 바꿔서 판 맞추기를 껐어요'; sync(); } }));
+
+  // 판 한 장 칸 (점선) — 레이저 모드에서만
+  const grid = L.layerGroup().addTo(map);
+  const drawGrid = () => {
+    grid.clearLayers();
+    if (S.mode !== 'laser' || typeof siteBBox !== 'function') return;
+    const st = settings(), b = siteBBox();
+    const mw = st.W * 1000 / st.scale, mh = st.H * 1000 / st.scale;
+    const cw = st.bedW - 10, ch = st.bedH - 10, tx = Math.ceil(mw / cw), ty = Math.ceil(mh / ch);
+    // 상자 좌표(u: 가로, v: 세로, m) → 위경도 (돌린 상자도 맞게)
+    const t = (b.rot || 0) * Math.PI / 180, kx = 111320 * Math.cos(b.lat * Math.PI / 180);
+    const F = (u, v) => [b.lat + (u * Math.sin(t) + v * Math.cos(t)) / 110540, b.lon + (u * Math.cos(t) - v * Math.sin(t)) / kx];
+    const W2 = st.W / 2, H2 = st.H / 2, k = st.scale / 1000;
+    const bottom = S.shape ? [b.s, b.lon] : [[-W2, -H2], [W2, -H2], [W2, H2], [-W2, H2]].map(([u, v]) => F(u, v)).sort((p, q) => p[0] - q[0])[0];
+    const lab = txt => L.marker(bottom, { interactive: false, icon: L.divIcon({ className: 'tilelab', html: txt, iconSize: null }) }).addTo(grid);
+    if (S.shape || tx * ty === 1) { lab(`판 ${tx * ty}장 · 모형 ${mw.toFixed(0)}×${mh.toFixed(0)}mm`); return; }
+    const line = ll => L.polyline(ll, { color: '#1c2d36', weight: 1.3, opacity: .75, dashArray: '3 5', interactive: false }).addTo(grid);
+    for (let i = 1; i < tx; i++) { const u = -W2 + i * cw * k; if (u < W2) line([F(u, -H2), F(u, H2)]); }
+    for (let j = 1; j < ty; j++) { const v = H2 - j * ch * k; if (v > -H2) line([F(-W2, v), F(W2, v)]); }
+    lab(`판 ${tx}×${ty} = ${tx * ty}장으로 나눠 붙여요 · 모형 ${mw.toFixed(0)}×${mh.toFixed(0)}mm`);
+  };
+  { const og = updateRect; updateRect = function () { og(); drawGrid(); }; }
+  map.on('move', () => { if (S.shape) drawGrid(); });
+  ['bed', 'scale', 'siteW', 'siteH'].forEach(id => $(id).addEventListener('input', drawGrid));
+  document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', drawGrid));
+
+  // 대상지가 화면에 꽉 차는 줌
+  window.siteZoom = () => {
+    const b = siteBBox(), sz = map.getSize(), pad = L.point(Math.min(560, sz.x * .45), 200);
+    return Math.min(18, map.getBoundsZoom(L.latLngBounds([b.s, b.w], [b.n, b.e]), false, pad));
+  };
+  const fitView = () => {
+    if (S.shape) return map.flyToBounds(L.latLngBounds(S.shape.ll).pad(.25), { duration: .6 });
+    const b = siteBBox(); map.flyTo([b.lat, b.lon], siteZoom(), { duration: .6 });
+  };
+  window.fitView = fitView;
+  $('fitView').onclick = () => { fitView(); haptic && haptic(); };
+  document.addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && S.tab === 'vMap') fitView(); });
+  $('myLoc').onclick = () => {
+    if (!navigator.geolocation) return toast('이 브라우저는 위치를 알려주지 않아요.', 'warn');
+    $('myLoc').classList.add('busy');
+    navigator.geolocation.getCurrentPosition(p => { $('myLoc').classList.remove('busy'); if (S.shape) setShape(null); if (S.box) S.box.c = null; map.flyTo([p.coords.latitude, p.coords.longitude], siteZoom(), { duration: .9 }); },
+      () => { $('myLoc').classList.remove('busy'); toast('위치를 못 가져왔어요. 브라우저 위치 권한을 확인해 주세요.', 'warn'); }, { timeout: 8000, maximumAge: 60000 });
+  };
+  // 더블클릭 = 그곳으로 대상지 옮기기 (그린 모양도 같이 이동)
+  map.doubleClickZoom.disable(); map.doubleClickZoom.enable = () => map.doubleClickZoom;
+  map.on('dblclick', e => {
+    if (map.getContainer().style.cursor === 'crosshair') return; // 그리는 중
+    if (S.shape) {
+      const [la0, ln0] = S.shape.c, dla = e.latlng.lat - la0, dln = e.latlng.lng - ln0;
+      setShape({ kind: S.shape.kind, ll: S.shape.ll.map(([a, b]) => [a + dla, b + dln]) });
+    } else if (S.box && S.box.c) { S.box.c = [e.latlng.lat, e.latlng.lng]; updateRect(); }
+    else map.panTo(e.latlng, { animate: true, duration: .45 });
+    const pulse = L.circleMarker(e.latlng, { radius: 6, color: '#1c2d36', weight: 2, fillOpacity: 0, className: 'dbl-pulse', interactive: false }).addTo(map);
+    setTimeout(() => map.removeLayer(pulse), 650);
+    haptic && haptic();
+  });
+  if (fit) apply(true); else sync();
+  updateRect();
+})();
+
+/* ── 지도 위 대상지 상자 손잡이: 모서리 = 늘리기, 변 가운데 = 한쪽만, 위 동그라미 = 돌리기, 가운데 = 옮기기 ──
+   상자를 만지면 그 자리에 고정되고(지도를 움직여도 안 따라옴), [가운데] 버튼을 누르면 다시 화면 가운데를 따라와요.
+   사각형으로 그린 범위도 이 상자로 바뀌어서 바로 늘리고 돌릴 수 있어요. */
+(function boxHandles() {
+  if (typeof map === 'undefined') return;
+  S.box = S.box || { c: null, rot: 0 };
+  const grp = L.layerGroup().addTo(map);
+  const ico = (cls, html, sz) => L.divIcon({ className: 'bh ' + cls, html: html || '', iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] });
+  const mk = (cls, html, sz, title) => { const m = L.marker([0, 0], { draggable: true, keyboard: false, title: title || '', icon: ico(cls, html, sz), zIndexOffset: 900 }); m.addTo(grp); return m; };
+  const kx = lat => 111320 * Math.cos(lat * Math.PI / 180);
+  const cen = () => { const b = siteBBox(); return [b.lat, b.lon]; };
+  const toLL = (c, u, v) => { const t = (S.box.rot || 0) * Math.PI / 180, x = u * Math.cos(t) - v * Math.sin(t), y = u * Math.sin(t) + v * Math.cos(t); return [c[0] + y / 110540, c[1] + x / kx(c[0])]; };
+  const fromLL = (c, ll) => { const x = (ll.lng - c[1]) * kx(c[0]), y = (ll.lat - c[0]) * 110540, t = (S.box.rot || 0) * Math.PI / 180; return [x * Math.cos(t) + y * Math.sin(t), -x * Math.sin(t) + y * Math.cos(t), x, y]; };
+  const CS = [[-1, -1], [-1, 1], [1, 1], [1, -1]], ES = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const corners = CS.map(() => mk('bh-c', '', 14, '끌어서 크기 바꾸기'));
+  const edges = ES.map(([a]) => mk('bh-e ' + (a ? 'v' : 'h'), '', 12, '끌어서 한쪽만 늘리기'));
+  const rotH = mk('bh-r', '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"/></svg>', 26, '끌어서 돌리기 (Shift = 15°씩)');
+  const moveH = mk('bh-m', '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>', 30, '끌어서 옮기기');
+  const stem = L.polyline([], { color: '#1c2d36', weight: 1.5, opacity: .7, interactive: false }).addTo(grp);
+  let dragging = null;
+  const visible = () => !S.shape && S.tab === 'vMap' && map.getContainer().style.cursor !== 'crosshair';
+  const place = () => {
+    const show = visible();
+    grp.eachLayer(l => { const el = l.getElement && l.getElement(); if (el) el.style.display = show ? '' : 'none'; });
+    if (!show) return;
+    const st = settings(), c = cen(), W2 = st.W / 2, H2 = st.H / 2;
+    CS.forEach(([a, b], i) => corners[i] !== dragging && corners[i].setLatLng(toLL(c, a * W2, b * H2)));
+    ES.forEach(([a, b], i) => edges[i] !== dragging && edges[i].setLatLng(toLL(c, a * W2, b * H2)));
+    const mpp = 156543.03 * Math.cos(c[0] * Math.PI / 180) / 2 ** map.getZoom(), off = H2 + 34 * mpp;
+    if (rotH !== dragging) rotH.setLatLng(toLL(c, 0, off));
+    if (moveH !== dragging) moveH.setLatLng(c);
+    stem.setLatLngs([toLL(c, 0, H2), toLL(c, 0, off)]);
+    const chip = $('siteChip'); if (chip) { let r = chip.querySelector('.rot'); const v = Math.round(S.box.rot || 0); if (v) { if (!r) { r = document.createElement('em'); r.className = 'rot'; chip.appendChild(r); } r.textContent = '회전 ' + v + '°'; } else if (r) r.remove(); }
+  };
+  const pin = () => { if (!S.box.c) S.box.c = cen(); };
+  const setWH = (W, H) => {
+    W = Math.round(clamp(W, 10, 3000)); H = Math.round(clamp(H, 10, 3000));
+    if (W !== +$('siteW').value) { $('siteW').value = W; $('siteW').dispatchEvent(new Event('input')); }
+    if (H !== +$('siteH').value) { $('siteH').value = H; $('siteH').dispatchEvent(new Event('input')); }
+  };
+  const begin = m => () => { dragging = m; pin(); map.getContainer().classList.add('bh-drag'); };
+  const end = () => { dragging = null; map.getContainer().classList.remove('bh-drag'); updateRect(); haptic && haptic(); };
+  corners.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', () => { const [u, v] = fromLL(S.box.c, m.getLatLng()); setWH(2 * Math.abs(u), 2 * Math.abs(v)); updateRect(); }); });
+  edges.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', () => { const [u, v] = fromLL(S.box.c, m.getLatLng()), st = settings(); if (ES[i][0]) setWH(2 * Math.abs(u), st.H); else setWH(st.W, 2 * Math.abs(v)); updateRect(); }); });
+  rotH.on('dragstart', begin(rotH)).on('dragend', end).on('drag', e => {
+    const [, , x, y] = fromLL(S.box.c, rotH.getLatLng());
+    let a = Math.atan2(y, x) * 180 / Math.PI - 90; a = ((a + 540) % 360) - 180;
+    const shift = e.originalEvent && e.originalEvent.shiftKey;
+    if (shift) a = Math.round(a / 15) * 15; else { const n = Math.round(a / 90) * 90; if (Math.abs(a - n) < 4) a = n; }
+    S.box.rot = ((a + 540) % 360) - 180; updateRect();
+  });
+  moveH.on('dragstart', begin(moveH)).on('dragend', end).on('drag', () => { const ll = moveH.getLatLng(); S.box.c = [ll.lat, ll.lng]; updateRect(); });
+  { const og = updateRect; updateRect = function () { og(); place(); }; }
+  map.on('zoomend moveend', place);
+  // 사각형으로 그리면 → 손잡이 상자로 / 가운데 버튼 → 다시 화면 가운데 따라오기
+  { const og = setShape; setShape = function (sh) { og(sh); if (sh && sh.kind === 'rect' && S.shape === sh) { S.box.c = sh.c.slice(); S.box.rot = 0; S.shape = null; updateRect(); } place(); }; }
+  const cb = document.querySelector('#drawbar [data-draw=center]'); if (cb) cb.addEventListener('click', () => { if (S.box.c) { S.box.c = null; map.panTo(map.getCenter()); updateRect(); toast('대상지 상자가 다시 화면 가운데를 따라와요.'); } });
+  const clr = document.querySelector('#drawbar [data-draw=clear]'); if (clr) clr.addEventListener('click', () => { S.box.c = null; S.box.rot = 0; updateRect(); });
+  { const og = showTab; showTab = function (v) { og(v); setTimeout(place, 0); }; }
+  document.addEventListener('keydown', e => { if (S.tab !== 'vMap' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || S.shape) return;
+    if (e.key === 'q' || e.key === 'e' || e.key === 'Q' || e.key === 'E') { pin(); S.box.rot = (((S.box.rot || 0) + (e.key.toLowerCase() === 'q' ? 1 : -1) * (e.shiftKey ? 15 : 1)) + 540) % 360 - 180; updateRect(); } });
+  setInterval(() => { if ((map.getContainer().style.cursor === 'crosshair') === !!grp._hiddenDraw) return; grp._hiddenDraw = map.getContainer().style.cursor === 'crosshair'; place(); }, 300);
+  updateRect();
+})();

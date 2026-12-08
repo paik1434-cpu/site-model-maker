@@ -527,7 +527,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=14">
+<link rel="stylesheet" href="assets/fab.css?v=15">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -558,7 +558,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v1.4</span>
+    <span class="ver">v1.5</span>
   </div>
 </header>
 
@@ -579,8 +579,19 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
           <div><label>가로</label><div class="unit"><input id="siteW" type="number" value="800" min="10" max="3000" step="5" autocomplete="off"><span>m</span></div></div>
           <div><label>세로</label><div class="unit"><input id="siteH" type="number" value="600" min="10" max="3000" step="5" autocomplete="off"><span>m</span></div></div>
         </div>
+        <div class="fitbox">
+          <div class="fit-h"><b>판 크기에 맞추기</b><span id="fitNote">고른 축척으로 판 한 장에 꼭 맞는 범위</span></div>
+          <div class="fitchips" id="fitChips" role="radiogroup" aria-label="판 크기">
+            <button data-fit="600x400" role="radio"><i style="aspect-ratio:3/2"></i>600×400</button>
+            <button data-fit="900x600" role="radio"><i style="aspect-ratio:3/2"></i>900×600</button>
+            <button data-fit="1200x900" role="radio"><i style="aspect-ratio:4/3"></i>1200×900</button>
+            <button data-fit="420x297" role="radio"><i style="aspect-ratio:1.414"></i>A3</button>
+          </div>
+          <div class="fit-o"><div class="seg-mini" id="fitOri" role="radiogroup" aria-label="판 방향"><button data-o="land" class="on">가로</button><button data-o="port">세로</button></div>
+          <div class="seg-mini" id="fitN" role="radiogroup" aria-label="판 몇 장"><button data-n="1" class="on">1장</button><button data-n="2">2장</button><button data-n="4">4장</button></div></div>
+        </div>
         <button class="btn" id="drawBtn" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-ruler"/></svg>지도에서 범위 직접 그리기</button>
-        <div class="hint">지도를 끌어 옮기면 가운데 주황색 상자가 대상지가 돼요. 최대 3km.</div>
+        <div class="hint">지도를 끌거나 <b>더블클릭한 곳</b>으로 대상지가 옮겨가요. 점선 칸 = 판 한 장. 최대 3km.</div>
       </div>
     </details>
 
@@ -619,7 +630,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <div class="chips" id="scaleChips"></div>
         <div class="scale-in" id="scaleInWrap"><span>직접 입력</span><b>1 :</b><input id="scaleCustom" type="number" min="5" max="50000" step="1" placeholder="예: 150" inputmode="numeric"><em id="scaleNote"></em></div>
         <select id="scale" hidden>
-          <option value="20">1:20</option><option value="40">1:40</option><option value="80">1:80</option><option value="100">1:100</option><option value="200">1:200</option><option value="500">1:500</option>
+          <option value="20">1:20</option><option value="40">1:40</option><option value="80">1:80</option><option value="100">1:100</option><option value="200">1:200</option><option value="250">1:250</option><option value="300">1:300</option><option value="500">1:500</option><option value="600">1:600</option>
           <option value="1000">1:1000</option><option value="2000" selected>1:2000</option>
           <option value="2500">1:2500</option><option value="5000">1:5000</option>
         </select>
@@ -822,6 +833,8 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
       <button data-draw="free" title="자유곡선: 누른 채로 따라 그리기"><svg class="i" viewBox="0 0 24 24"><path d="M5 15c1-5 4-9 7-8 3 1-2 6 1 8 2.4 1.6 5-1 6-4"/></svg><span>자유</span></button>
       <button data-draw="circle" title="원: 가운데를 누르고 끌기"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1"/></svg><span>원</span></button>
       <span class="dsep"></span>
+      <button id="fitView" title="대상지가 화면에 꽉 차게 (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>맞춤</span></button>
+      <button id="myLoc" title="내 위치로"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="7"/></svg><span>내 위치</span></button>
       <button data-draw="clear" title="그린 범위 지우기"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg><span>지우기</span></button>
     </div>
     <div class="float drawhint" id="drawhint"></div>
@@ -1198,13 +1211,21 @@ const siteMask = L.polygon([[[-89, -179], [-89, 179], [89, 179], [89, -179]], [[
 const siteRect = L.polygon([[0, 0], [0, 0], [0, 0]], { color: '#1d4a62', weight: 2.5, fillColor: '#6f9fc2', fillOpacity: .16, dashArray: '7 5', interactive: false }).addTo(map);
 function siteBBox() {
   const st = settings();
-  const c = S.shape ? { lat: S.shape.c[0], lng: S.shape.c[1] } : map.getCenter(); // 그린 모양은 지도에 고정
-  const dLat = st.H / 2 / 110540, dLon = st.W / 2 / (111320 * Math.cos(c.lat * Math.PI / 180));
-  return { lat: c.lat, lon: c.lng, s: c.lat - dLat, n: c.lat + dLat, w: c.lng - dLon, e: c.lng + dLon };
+  const bx = S.box || {};
+  const c = S.shape ? { lat: S.shape.c[0], lng: S.shape.c[1] } : bx.c ? { lat: bx.c[0], lng: bx.c[1] } : map.getCenter(); // 그린 모양·고정한 상자는 지도에 고정
+  const rot = S.shape ? 0 : (bx.rot || 0), t = rot * Math.PI / 180, ca = Math.abs(Math.cos(t)), sa = Math.abs(Math.sin(t));
+  const EW = st.W * ca + st.H * sa, EH = st.W * sa + st.H * ca; // 돌린 상자를 감싸는 범위 (데이터 받을 때)
+  const dLat = EH / 2 / 110540, dLon = EW / 2 / (111320 * Math.cos(c.lat * Math.PI / 180));
+  return { lat: c.lat, lon: c.lng, s: c.lat - dLat, n: c.lat + dLat, w: c.lng - dLon, e: c.lng + dLon, rot };
+}
+// 돌린 상자의 네 모서리 (위경도). 프레임: u축 = (cos, sin), v축 = (-sin, cos) (동·북 기준, 반시계 회전)
+function boxRing(b, st) {
+  const t = (b.rot || 0) * Math.PI / 180, co = Math.cos(t), si = Math.sin(t), kx = 111320 * Math.cos(b.lat * Math.PI / 180);
+  return [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, c]) => { const u = a * st.W / 2, v = c * st.H / 2; return [b.lat + (u * si + v * co) / 110540, b.lon + (u * co - v * si) / kx]; });
 }
 function updateRect() {
   const b = siteBBox();
-  const ring = S.shape ? S.shape.ll : [[b.s, b.w], [b.n, b.w], [b.n, b.e], [b.s, b.e]];
+  const ring = S.shape ? S.shape.ll : boxRing(b, settings());
   siteRect.setLatLngs(ring);
   siteMask.setLatLngs([[[-89, -179], [-89, 179], [89, 179], [89, -179]], ring]);
   updateCalc();
@@ -1230,7 +1251,8 @@ map.on('move', () => { if (!S.shape) updateRect(); });
   const choose = it => {
     if (!it) return;
     q.value = it.name; render([], ''); q.blur();
-    map.flyTo([it.lat, it.lon], 16, { duration: .9 });
+    if (S.shape) setShape(null); if (S.box) S.box.c = null;
+    map.flyTo([it.lat, it.lon], typeof siteZoom === 'function' ? siteZoom() : 16, { duration: .9 });
     const r = recent().filter(x => x.name !== it.name); r.unshift({ ...it, icon: 'recent', src: '' }); store.set('smm_recent', JSON.stringify(r.slice(0, 5)));
     haptic();
   };
@@ -1593,7 +1615,11 @@ $('go').onclick = async () => {
     }
     const cosB = Math.cos(b.lat * Math.PI / 180);
     const shape = S.shape ? S.shape.ll.map(([la, ln]) => [(ln - b.lon) * 111320 * cosB, (la - b.lat) * 110540]) : null;
-    S.data = { b, sample, osm, W: st.W, H: st.H, osmErr, shape };
+    if (b.rot) { // 상자를 돌렸으면 모든 좌표를 상자 기준(가로=u, 세로=v)으로
+      const t = b.rot * Math.PI / 180, co = Math.cos(t), si = Math.sin(t), R = ([x, y]) => [x * co + y * si, -x * si + y * co];
+      for (const k of ['buildings', 'roads', 'parcels']) for (const f of osm[k] || []) f.pts = f.pts.map(R);
+    }
+    S.data = { b, sample, osm, W: st.W, H: st.H, osmErr, shape, rot: b.rot || 0 };
     await rebuild();
   } catch (e) { console.error(e); setStatus('실패: ' + e.message, true); }
   btn.disabled = false;
@@ -1656,8 +1682,10 @@ async function rebuild() {
   const cell = Math.max(.5, Math.max(mw, mh) / 700);
   const nx = Math.ceil(mw / cell), ny = Math.ceil(mh / cell);
   // mm → 위경도
+  const rt = (d.rot || 0) * Math.PI / 180, rco = Math.cos(rt), rsi = Math.sin(rt);
   const mm2ll = (xmm, ymm) => {
-    const xm = xmm * st.scale / 1000 - d.W / 2, ym = d.H / 2 - ymm * st.scale / 1000;
+    const u = xmm * st.scale / 1000 - d.W / 2, v = d.H / 2 - ymm * st.scale / 1000;
+    const xm = u * rco - v * rsi, ym = u * rsi + v * rco; // 돌린 상자면 상자 좌표 → 동·북
     return [d.b.lat + ym / 110540, d.b.lon + xm / (111320 * Math.cos(d.b.lat * Math.PI / 180))];
   };
   const m2mm = ([xm, ym]) => [(xm + d.W / 2) * 1000 / st.scale, (d.H / 2 - ym) * 1000 / st.scale];
@@ -1671,7 +1699,8 @@ async function rebuild() {
   const rowStep = Math.max(1, Math.ceil(ny / 10));
   for (let j = 0; j < ny; j++) {
     const fy = FY[j], o = j * nx;
-    for (let i = 0; i < nx; i++) { const e = d.sample.at(FX[i], fy); E[o + i] = e; if (e < emin) emin = e; if (e > emax) emax = e; }
+    if (d.rot) for (let i = 0; i < nx; i++) { const ll = mm2ll((i + .5) * cell, (j + .5) * cell), e = d.sample.at(d.sample.fxOf(ll[1]), d.sample.fyOf(ll[0])); E[o + i] = e; if (e < emin) emin = e; if (e > emax) emax = e; }
+    else for (let i = 0; i < nx; i++) { const e = d.sample.at(FX[i], fy); E[o + i] = e; if (e < emin) emin = e; if (e > emax) emax = e; }
     if (j % rowStep === rowStep - 1) { setProgress(40 + 10 * j / ny); await yieldUI(); }
   }
   // 등고 정리: 잔물결 같은 작은 굴곡을 흐려서 읽히는 큰 지형만 남김 (0 원본 · 1 정리 · 2 단순)
@@ -1947,7 +1976,7 @@ const kerfPolys = (polys, h) => polys.map(p => p.map((r, i) => offsetRing(r, i =
 const cutPolysOf = (it, kerf) => kerf > 0 ? kerfPolys(it.polys, kerf / 2) : it.polys;
 
 /* ---------------- DXF 만들기 (R12, 단위 mm) ---------------- */
-const DXF_LAYERS = [['CUT', 1], ['ENGRAVE', 5], ['LABEL', 5], ['SHEET', 8]];
+const DXF_LAYERS = [['CUT', 1], ['ENGRAVE', 5], ['LABEL', 5], ['SHEET', 8], ['OFFCUT', 3]];
 function dxfPoly(out, layer, pts, closed, ox, oy, H) {
   let p = pts;
   if (closed && p.length > 1 && p[0][0] === p.at(-1)[0] && p[0][1] === p.at(-1)[1]) p = p.slice(0, -1);
@@ -1973,8 +2002,9 @@ function dxfDoc(build, maxX, maxY, layers = DXF_LAYERS, units = 4) {
 function siteContext(M) {
   const d = M.d, b = d.b, st = M.st, k = st.scale / 1000;
   const cosL = Math.cos(b.lat * Math.PI / 180);
-  const toLL = ([x, y]) => [+(b.lon + x / (111320 * cosL)).toFixed(7), +(b.lat + y / 110540).toFixed(7)];
-  const zAt = ([x, y]) => d.sample(b.lat + y / 110540, b.lon + x / (111320 * cosL));
+  const rt = (d.rot || 0) * Math.PI / 180, G = ([u, v]) => [u * Math.cos(rt) - v * Math.sin(rt), u * Math.sin(rt) + v * Math.cos(rt)]; // 상자 좌표 → 동·북
+  const toLL = p => { const [x, y] = G(p); return [+(b.lon + x / (111320 * cosL)).toFixed(7), +(b.lat + y / 110540).toFixed(7)]; };
+  const zAt = p => { const [x, y] = G(p); return d.sample(b.lat + y / 110540, b.lon + x / (111320 * cosL)); };
   // 대상지 경계(m): 그린 모양 또는 사각형
   const boundary = d.shape || [[-d.W / 2, -d.H / 2], [d.W / 2, -d.H / 2], [d.W / 2, d.H / 2], [-d.W / 2, d.H / 2]];
   const inSite = ([x, y]) => d3.polygonContains(boundary, [x, y]);
@@ -2411,6 +2441,6 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=14"></script>
+<script src="assets/fab.js?v=15"></script>
 </body>
 </html>
