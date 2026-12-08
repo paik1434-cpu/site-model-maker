@@ -3254,3 +3254,43 @@ async function fillContext(M) {
 }
 // 판 배치가 끝나면 정보 카드의 '필요한 판'도 새로
 { const og = fabEnsure; fabEnsure = async function (M, v) { const r = await og.apply(this, arguments); try { if (S.model === M && !M.laser.pending) renderInfo(M); } catch (e) { } return r; }; }
+
+/* v2.8 3D 미리보기에서 판 크기 정하기: 고른 판 한 장에 대상지 전체가 들어가도록 축척을 다시 맞춤
+   (예: 600×900으로 만들었는데 300×400 판 한 장으로 뽑고 싶을 때). 판 방향은 대상지 모양에 맞춰 자동. */
+function fitBoard(bw, bh, quiet) {
+  const st = settings(), W = st.W, H = st.H, M = 12;
+  const opt = [[bw, bh], [bh, bw]].map(([a, b]) => ({ a, b, sc: Math.ceil(Math.max(W * 1000 / (a - M), H * 1000 / (b - M)) / 10) * 10 })).sort((x, y) => x.sc - y.sc)[0];
+  const val = opt.a + 'x' + opt.b, sel = $('bed');
+  if (![...sel.options].some(o => o.value === val)) { const o = document.createElement('option'); o.value = val; o.textContent = `${opt.a} × ${opt.b} mm`; sel.appendChild(o); }
+  sel.value = val; sel.dispatchEvent(new Event('input')); sel.dispatchEvent(new Event('change'));
+  setScaleTo(opt.sc);
+  if (S.data) liveRebuild(true, 0);
+  if (!quiet) toast(`판 ${opt.a}×${opt.b} 한 장에 맞췄어요 · 1:${opt.sc.toLocaleString()} · 모형 ${Math.round(W * 1000 / opt.sc)}×${Math.round(H * 1000 / opt.sc)}mm`, 'ok');
+  window.SFX && SFX.play('ok');
+  return opt;
+}
+(function boardPicker() {
+  const BOARDS = [[400, 300, '300×400'], [420, 297, 'A3'], [600, 400, '600×400'], [600, 900, '600×900'], [900, 600, '900×600'], [1200, 900, '1200×900']];
+  const chips = () => BOARDS.map(([w, h, n]) => `<button data-bw="${w}" data-bh="${h}">${n}</button>`).join('') + `<span class="bp-cus"><input type="number" class="bpW" placeholder="가로" min="50" max="3000"><b>×</b><input type="number" class="bpH" placeholder="세로" min="50" max="3000"><button class="bpGo">맞추기</button></span>`;
+  const wire = root => {
+    root.querySelectorAll('[data-bw]').forEach(b => b.onclick = () => { fitBoard(+b.dataset.bw, +b.dataset.bh); sync(); });
+    const go = root.querySelector('.bpGo'); if (go) go.onclick = () => { const w = +root.querySelector('.bpW').value, h = +root.querySelector('.bpH').value; if (w < 50 || h < 50) return toast('판 가로·세로를 mm로 넣어 주세요.', 'warn'); fitBoard(w, h); sync(); };
+  };
+  const sync = () => setTimeout(() => { const [a, b] = $('bed').value.split('x').map(Number); document.querySelectorAll('.bpicker [data-bw]').forEach(x => x.classList.toggle('on', (+x.dataset.bw === a && +x.dataset.bh === b) || (+x.dataset.bw === b && +x.dataset.bh === a))); const t = $('bpNow'); if (t) t.textContent = `지금 ${a}×${b} · 1:${settings().scale.toLocaleString()}`; }, 60);
+  // ① 모형 크기 카드 안
+  const card = $('mSizeCard');
+  if (card) { const d = document.createElement('div'); d.className = 'bpicker'; d.innerHTML = `<label>판 한 장에 맞추기</label><div class="bp-chips">${chips()}</div>`; card.querySelector('.hint').insertAdjacentElement('beforebegin', d); wire(d); }
+  // ② 3D 아래 도구줄 버튼 → 위로 뜨는 판 고르기
+  const bar = $('tool3d');
+  if (bar) {
+    const b = document.createElement('button'); b.className = 'btn bpbtn'; b.type = 'button'; b.title = '판 크기를 골라 전체를 그 판 한 장에 맞추기';
+    b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="1.5"/><path d="M7 9.5h4M7 12h7"/></svg><span class="glab">판 크기</span>';
+    const q = bar.querySelector('.qmodel'); (q || $('viewSeg')).insertAdjacentElement('afterend', b);
+    const pop = document.createElement('div'); pop.className = 'bppop bpicker'; pop.hidden = true;
+    pop.innerHTML = `<div class="bp-h"><b>판 한 장에 맞추기</b><small id="bpNow"></small></div><div class="bp-chips">${chips()}</div><div class="hint">대상지 범위는 그대로, 고른 판 한 장에 전체가 들어가도록 축척만 바뀌어요.</div>`;
+    bar.parentElement.appendChild(pop); wire(pop);
+    b.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) { const r = b.getBoundingClientRect(), pr = bar.parentElement.getBoundingClientRect(); pop.style.left = Math.max(12, r.left - pr.left - 120) + 'px'; sync(); } };
+    document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== b && !b.contains(e.target)) pop.hidden = true; });
+  }
+  sync();
+})();
