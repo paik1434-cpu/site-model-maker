@@ -527,6 +527,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
+<link rel="stylesheet" href="assets/fab.css?v=12">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -540,7 +541,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></symbol>
   <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6.5 11.5 12 6l5.5 5.5M5 20h14"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
 </svg>
 
@@ -557,7 +558,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v1.0</span>
+    <span class="ver">v1.2</span>
   </div>
 </header>
 
@@ -661,17 +662,17 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
                 <option value="1200x900">1200 × 900 mm</option>
                 <option value="420x297">A3 420 × 297</option>
               </select></div>
-            <div style="flex:0 0 110px"><label style="margin-top:0">커팅 속도</label><div class="unit"><input id="speed" type="number" value="20" min="1" max="200"><span>mm/s</span></div></div>
+            <div style="flex:0 0 92px"><label style="margin-top:0">조각 간격</label><div class="unit"><input id="gapMM" type="number" value="2" min="0.5" max="10" step="0.5"><span>mm</span></div></div>
+            <div style="flex:0 0 100px"><label style="margin-top:0">커팅 속도</label><div class="unit"><input id="speed" type="number" value="20" min="1" max="200"><span>mm/s</span></div></div>
           </div>
           <div style="margin-top:8px">
             <label class="sw"><input type="checkbox" id="engNext" checked><span>윗층 위치선 각인<small>붙일 자리가 보여서 맞추기 쉬워요</small></span></label>
-            <label class="sw"><input type="checkbox" id="engBld" checked><span>건물 자리 각인</span></label>
+            <label class="sw"><input type="checkbox" id="engBld" checked><span>건물 자리 각인<small>소켓으로 끼울 땐 구멍이 대신 뚫려요</small></span></label>
             <label class="sw"><input type="checkbox" id="engRoad" checked><span>도로 각인</span></label>
             <label class="sw"><input type="checkbox" id="hollow"><span>속 비우기<small>테두리만 남겨 가볍게 · 빈 가운데에 위층 조각 배치</small></span></label>
             <div class="row" id="ringRow" style="display:none;padding:0 0 6px 44px">
               <div><label style="margin-top:0">테두리 폭</label><div class="unit"><input id="ringW" type="number" value="8" min="3" max="30"><span>mm</span></div></div>
             </div>
-            <label class="sw"><input type="checkbox" id="cutBld"><span>건물 매스도 판으로 자르기<small>건물 높이만큼 같은 판을 여러 장 쌓아요</small></span></label>
           </div>
         </div>
         <div id="printOpts" style="display:none">
@@ -692,6 +693,50 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
       </div>
     </details>
 
+    <section class="sec infocard" data-pane="v3d" id="siteCard">
+      <div class="ih"><svg class="i"><use href="#i-layers"/></svg>대지 · 등고<span class="tag">땅</span></div>
+      <label style="margin-top:0">등고 정리</label>
+      <div class="seg3" id="simpSeg" role="radiogroup" aria-label="등고 정리 수준">
+        <button data-v="0" role="radio">원본<small>데이터 그대로</small></button>
+        <button data-v="1" role="radio" class="on">정리<small>잔굴곡 정리</small></button>
+        <button data-v="2" role="radio">단순<small>큰 지형만</small></button>
+      </div>
+      <div class="hint" id="simpHint">자잘한 굴곡과 작은 섬 조각을 정리해서, 대지의 큰 흐름(능선·골짜기·경사)이 분명하게 읽히게 해요.</div>
+      <label class="sw" style="margin-top:6px"><input type="checkbox" id="pad" checked><span>건물 자리 평평하게<small>건물 밑 등고를 한 층으로 맞춰서 매스가 수평으로 앉아요</small></span></label>
+      <div class="row" style="padding:0 0 2px 44px"><div><label style="margin-top:0">자리 여유</label><div class="unit"><input id="padM" type="number" value="1" min="0" max="10" step="0.5"><span>mm</span></div></div></div>
+    </section>
+
+    <section class="sec infocard" data-pane="v3d" id="massCard">
+      <div class="ih"><svg class="i"><use href="#i-cube"/></svg>건물 매스<span class="tag" id="massCount">따로 뽑기</span></div>
+      <label style="margin-top:0">매스 디테일</label>
+      <div class="seg3" id="lodSeg" role="radiogroup" aria-label="매스 디테일">
+        <button data-v="1" role="radio">단순<small>블록</small></button>
+        <button data-v="2" role="radio" class="on">표준<small>지붕·저층부</small></button>
+        <button data-v="3" role="radio">정밀<small>층 띠·처마</small></button>
+      </div>
+      <div class="hint" id="lodHint"></div>
+      <label>매스 재료</label>
+      <select id="massMat" hidden></select>
+      <div class="mmgrid" id="massMats" role="radiogroup" aria-label="매스 재료"></div>
+      <div class="hint" id="massHint"></div>
+      <label>대지에 고정하는 방법</label>
+      <div class="seg2" id="fixSeg" role="radiogroup" aria-label="고정 방법">
+        <button data-v="socket" class="on" role="radio">끼움 소켓</button>
+        <button data-v="engrave" role="radio">얹기 + 각인선</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label style="margin-top:0">끼움 공차 (한쪽)</label><div class="unit"><input id="tol" type="number" value="0.2" min="0" max="1" step="0.05"><span>mm</span></div></div>
+      </div>
+      <div class="hint" id="fixHint"></div>
+      <div class="mymodel">
+        <input type="file" id="mdlFile" accept=".glb,.gltf,.obj,.stl" hidden>
+        <button class="btn" id="mdlBtn" style="width:100%;justify-content:center"><svg class="i"><use href="#i-up"/></svg>내 모델 파일 올리기</button>
+        <div class="hint" style="margin-top:6px">GLB · OBJ · STL. 올린 뒤 3D 화면에서 건물을 눌러 <b>내 모델로 바꾸기</b>, 또는 <b>빈 곳에 놓기</b>를 골라요.</div>
+        <div id="mdlList"></div>
+      </div>
+      <div id="editSum"></div>
+    </section>
+
     <section class="sec infocard" data-pane="v3d">
       <div class="ih"><svg class="i"><use href="#i-cube"/></svg>모형 정보</div>
       <div id="info"><div class="hint" style="margin:0">아직 만든 모형이 없어요. STEP 1에서 <b>모형 만들기</b>를 눌러 주세요.</div></div>
@@ -703,14 +748,25 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
       <div class="xlist">
         <button class="xbtn" data-proxy="dlDxfAll"><b>전체 판 DXF</b><small>판들을 한 파일에 · CUT / ENGRAVE 레이어</small></button>
         <button class="xbtn" data-proxy="dlAll"><b>판별 SVG</b><small>레이저 프로그램(LightBurn 등)에 바로</small></button>
-        <button class="xbtn" data-proxy="dlAsm"><b>조립 순서표 CSV</b><small>층 · 조각 · 판 번호</small></button>
-        <button class="xbtn" data-proxy="dlBldStl"><b>건물만 STL</b><small>흰 건물을 3D 프린트해서 나무 지형 위에</small></button>
+        <button class="xbtn" data-proxy="dlAsm"><b>쌓는 순서표 CSV</b><small>순서 번호 · 조각 · 판 번호</small></button>
       </div>
       <div class="row" style="margin-top:10px">
         <div><label style="margin-top:0">커프 보정 (레이저 선 폭)</label><div class="unit"><input id="kerf" type="number" value="0.15" min="0" max="1" step="0.01"><span>mm</span></div></div>
       </div>
       <div class="hint">받는 파일에만 적용돼요. 바깥선은 절반만큼 키우고 구멍은 절반만큼 줄여요. MDF 3mm는 보통 0.1~0.2mm.</div>
     </section>
+
+    <section class="sec xsec" data-pane="vSheets">
+      <div class="ih"><svg class="i"><use href="#i-cube"/></svg>건물 매스<span class="tag" id="massTag">따로 받기</span></div>
+      <div class="xlist">
+        <button class="xbtn" data-proxy="dlMassDxf"><b>매스 판 DXF</b><small>판으로 쌓는 재료일 때 · 매스끼리 한 파일</small></button>
+        <button class="xbtn" data-proxy="dlMassTpl"><b>매스 재단 도안 SVG</b><small>스티로폼·우드 블록용 · 종이에 1:1로 출력</small></button>
+        <button class="xbtn" data-proxy="dlBldStl"><b>매스 STL</b><small>3D 프린트 · 소켓 깊이·공차 반영</small></button>
+      </div>
+      <div class="hint xoff">지금 고른 재료로는 받을 파일이 없어요.</div>
+    </section>
+
+    <section class="sec infocard" data-pane="vSheets" id="costSide"></section>
 
     <section class="sec xsec" data-pane="vSheets">
       <div class="ih"><svg class="i"><use href="#i-print"/></svg>3D 프린트<span class="tag">STL</span></div>
@@ -755,16 +811,16 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="view on" id="vMap"><div id="map"></div>
     <div class="float searchbar" id="searchbar">
       <svg class="i" style="color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <input id="q" placeholder="장소·주소 검색 — 치는 대로 찾아드려요" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="sugg">
+      <input id="q" placeholder="장소·주소 검색 (치는 대로 찾아드려요)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="sugg">
       <kbd id="qKbd">/</kbd>
       <ul id="sugg" role="listbox"></ul>
     </div>
     <div class="float drawbar" id="drawbar" role="toolbar" aria-label="대상지 그리기">
       <button data-draw="center" class="on" title="가운데 상자 (지도를 움직이면 따라와요)"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" stroke-dasharray="3 2.5"/><path d="M12 9v6M9 12h6"/></svg><span>가운데</span></button>
-      <button data-draw="rect" title="사각형 — 끌어서 그리기"><svg class="i" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="12" rx="1.5"/></svg><span>사각형</span></button>
-      <button data-draw="poly" title="다각형 — 점을 찍고 첫 점이나 더블클릭으로 완성"><svg class="i" viewBox="0 0 24 24"><path d="M5 17 8 6l9 2 3 8-9 3z"/><circle cx="5" cy="17" r="1.3"/><circle cx="8" cy="6" r="1.3"/><circle cx="17" cy="8" r="1.3"/></svg><span>다각형</span></button>
-      <button data-draw="free" title="자유곡선 — 누른 채로 따라 그리기"><svg class="i" viewBox="0 0 24 24"><path d="M5 15c1-5 4-9 7-8 3 1-2 6 1 8 2.4 1.6 5-1 6-4"/></svg><span>자유</span></button>
-      <button data-draw="circle" title="원 — 가운데를 누르고 끌기"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1"/></svg><span>원</span></button>
+      <button data-draw="rect" title="사각형: 끌어서 그리기"><svg class="i" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="12" rx="1.5"/></svg><span>사각형</span></button>
+      <button data-draw="poly" title="다각형: 점을 찍고 첫 점이나 더블클릭으로 완성"><svg class="i" viewBox="0 0 24 24"><path d="M5 17 8 6l9 2 3 8-9 3z"/><circle cx="5" cy="17" r="1.3"/><circle cx="8" cy="6" r="1.3"/><circle cx="17" cy="8" r="1.3"/></svg><span>다각형</span></button>
+      <button data-draw="free" title="자유곡선: 누른 채로 따라 그리기"><svg class="i" viewBox="0 0 24 24"><path d="M5 15c1-5 4-9 7-8 3 1-2 6 1 8 2.4 1.6 5-1 6-4"/></svg><span>자유</span></button>
+      <button data-draw="circle" title="원: 가운데를 누르고 끌기"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1"/></svg><span>원</span></button>
       <span class="dsep"></span>
       <button data-draw="clear" title="그린 범위 지우기"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg><span>지우기</span></button>
     </div>
@@ -774,12 +830,18 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="view" id="v3d"><div id="three"></div>
     <div class="float ov3d" id="ov3d" style="display:none"></div>
     <div class="float tool3d" id="tool3d" style="display:none">
-      <div class="grp"><button data-cam="iso">사선</button><button data-cam="top">위에서</button><button data-cam="front">정면</button><button id="shot">이미지 저장</button></div>
+      <div class="grp seg-mini" id="viewSeg" role="radiogroup" aria-label="보기"><button data-view="all" class="on">전체</button><button data-view="site">대지만</button><button data-view="mass">매스만</button></div>
+      <div class="vsep"></div>
+      <div class="grp" id="grpLift">매스 띄우기 <input type="range" id="liftR" min="0" max="100" value="0" aria-label="매스 띄우기"></div>
+      <div class="vsep"></div>
+      <div class="grp"><button data-cam="iso">사선</button><button data-cam="top">위</button><button data-cam="front">정면</button><button id="shot" title="이미지 저장">PNG</button></div>
       <div class="vsep"></div>
       <div class="grp" id="grpStack">조립 단계 <input type="range" id="stackR" min="0" max="1" value="1"><output id="stackO"></output></div>
       <div class="vsep" id="sepExp"></div>
       <div class="grp" id="grpExp">분해 보기 <input type="range" id="expR" min="0" max="100" value="0"><output id="expO">0</output></div>
     </div>
+    <div class="float selcard" id="selCard" hidden></div>
+    <div class="float placehint" id="placeHint" hidden></div>
     <div class="empty pic" id="e3d"><img src="assets/exploded.jpg" alt=""><b>아직 만든 모형이 없어요</b><span>왼쪽 아래 <em>모형 만들기</em>를 누르면 여기서 돌려보고,<br>층을 벌려 분해도까지 만들 수 있어요.</span></div></div>
   <div class="view" id="vSheets"><div id="sheets"><div class="empty pic"><img src="assets/sheets.jpg" alt=""><b>제작 파일이 여기에 생겨요</b><span>레이저 판 배치(SVG·DXF), 조립 순서표, 3D 프린트 STL,<br>Rhino용 사이트 데이터를 한 곳에서 받아요.</span></div></div></div>
   <div id="busy"><div class="box"><canvas id="busyMascot" class="bmascot"></canvas><div id="busyPct"></div><div id="busyMsg">준비 중…</div><div class="bar"><i id="busyBar"></i></div></div></div>
@@ -793,6 +855,8 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
 <script src="assets/mascot.js"></script>
 <script>
 'use strict';
@@ -811,7 +875,9 @@ function settings() {
     t: +$('mat').value, matName: matOpt.textContent, matColor: matOpt.dataset.c,
     bedW: bw, bedH: bh, hollow: $('hollow').checked, ringW: +$('ringW').value,
     engNext: $('engNext').checked, engBld: $('engBld').checked, engRoad: $('engRoad').checked,
-    cutBld: $('cutBld').checked, speed: +$('speed').value || 20, kerf: Math.max(0, +$('kerf').value || 0),
+    simp: S.simp ?? 1, pad: $('pad').checked, padM: Math.max(0, +$('padM').value || 0),
+    massMat: $('massMat').value, massFix: S.massFix || 'socket', tol: Math.max(0, +$('tol').value || 0), gap: Math.max(.5, +$('gapMM').value || 2),
+    speed: +$('speed').value || 20, kerf: Math.max(0, +$('kerf').value || 0),
     pW: +$('pW').value, pH: +$('pH').value, pBase: +$('pBase').value || 3,
     pStyle: $('pStyle').value, pFit: $('pFit').checked, pBld: $('pBld').checked,
     src: S.src || 'osm', vwKey: $('vwKey').value.trim(), vwParcel: $('vwParcel').checked,
@@ -1045,7 +1111,7 @@ function syncChips() {
   // 축척에 맞는 대상지 크기 안내
   const n = +v, st = settings(), mw = st.W * 1000 / n, mh = st.H * 1000 / n;
   $('scaleNote').textContent = n <= 100 ? `건물·외부공간용 · 대상지 ${Math.round(600 * n / 1000)}m 안쪽 추천` : '';
-  if (Math.max(mw, mh) > 2000) $('scaleNote').textContent = `지금 범위면 모형이 ${(Math.max(mw, mh) / 1000).toFixed(1)}m예요 — 범위를 줄여 주세요`;
+  if (Math.max(mw, mh) > 2000) $('scaleNote').textContent = `지금 범위면 모형이 ${(Math.max(mw, mh) / 1000).toFixed(1)}m예요. 범위를 줄여 주세요`;
 }
 // 축척 직접 입력 (예: 1:150, 1:750)
 $('scaleCustom').addEventListener('change', () => {
@@ -1097,7 +1163,7 @@ function renderInfo(M) {
 }
 // STEP 2에서 설정을 바꾸면 데이터를 다시 받지 않고 바로 다시 계산
 let liveT = null;
-['scale', 'mat', 'exag', 'bed', 'engNext', 'engBld', 'engRoad', 'hollow', 'ringW', 'cutBld', 'pW', 'pH', 'pBase', 'pStyle', 'pFit', 'pBld'].forEach(id => {
+['scale', 'mat', 'exag', 'bed', 'engNext', 'engBld', 'engRoad', 'hollow', 'ringW', 'gapMM', 'pad', 'padM', 'massMat', 'tol', 'pW', 'pH', 'pBase', 'pStyle', 'pFit', 'pBld'].forEach(id => {
   const h = () => {
     if (!S.data || S.tab !== 'v3d' || $('go').disabled) return;
     clearTimeout(liveT); liveT = setTimeout(() => rebuild().catch(e => setStatus('실패: ' + e.message, true)), 450);
@@ -1112,7 +1178,8 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 const baseOSM = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', className: 'tiles-soft'
 }).addTo(map);
-const layerCtl = L.control.layers({ '일반 지도 (OpenStreetMap)': baseOSM }, null, { position: 'topright', collapsed: false }).addTo(map);
+const baseSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
+const layerCtl = L.control.layers({ '일반 지도 (OpenStreetMap)': baseOSM, '위성사진 (Esri)': baseSat }, null, { position: 'topright', collapsed: false }).addTo(map);
 let vwBases = [];
 function refreshVWorldBase() {
   const key = $('vwKey').value.trim();
@@ -1554,13 +1621,13 @@ const polyLen = (p, closed) => { let s = 0; for (let i = 1; i < p.length; i++) s
 function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }
 
 // d3 MultiPolygon(격자 좌표) → mm 폴리곤 목록 [[outer, hole...], ...]
-function convPolys(mp, cell, minA) {
+function convPolys(mp, cell, minA, tol = .08) {
   const out = [];
   if (!mp) return out;
   for (const poly of mp.coordinates) {
     const rings = [];
     poly.forEach((ring, ri) => {
-      const r = rdp(ring.map(([x, y]) => [x * cell, y * cell]), .08);
+      const r = rdp(ring.map(([x, y]) => [x * cell, y * cell]), tol);
       if (r.length >= 4 && ringArea(r) >= minA) rings.push(r);
       else if (ri === 0) rings.push(null);
     });
@@ -1607,9 +1674,17 @@ async function rebuild() {
     for (let i = 0; i < nx; i++) { const e = d.sample.at(FX[i], fy); E[o + i] = e; if (e < emin) emin = e; if (e > emax) emax = e; }
     if (j % rowStep === rowStep - 1) { setProgress(40 + 10 * j / ny); await yieldUI(); }
   }
+  // 등고 정리: 잔물결 같은 작은 굴곡을 흐려서 읽히는 큰 지형만 남김 (0 원본 · 1 정리 · 2 단순)
+  const smR = Math.round([0, 1.4, 3.6][st.simp] / cell);
+  if (smR >= 1) {
+    setProgress(51, '등고 정리 중…'); await yieldUI();
+    boxBlur(E, nx, ny, smR); boxBlur(E, nx, ny, smR);
+    emin = Infinity; emax = -Infinity;
+    for (let q = 0; q < E.length; q++) { const e = E[q]; if (e < emin) emin = e; if (e > emax) emax = e; }
+  }
   const I = st.t * st.scale / 1000 / st.exag;
   const base = Math.floor(emin / I) * I;
-  const N = Math.max(0, Math.floor((emax - base) / I));
+  let N = Math.max(0, Math.floor((emax - base) / I));
   const layerOf = e => clamp(Math.floor((e - base) / I), 0, N);
   const elevAtMM = (x, y) => { const i = clamp(Math.floor(x / cell), 0, nx - 1), j = clamp(Math.floor(y / cell), 0, ny - 1); return E[j * nx + i]; };
 
@@ -1652,15 +1727,47 @@ async function rebuild() {
     if (window.polygonClipping) { try { return polygonClipping.intersection([r], [s]).map(p => p[0]).filter(q => q.length >= 4); } catch (e) { } }
     return insideMM(...centroid(ring)) ? [r] : [];
   };
-  const bld = [];
-  for (const bd of d.osm.buildings) {
+  const bld = [], ed = S.edit || (S.edit = { del: new Set(), h: {}, repl: {}, add: [] });
+  const addB = (pts, bd, key, extra) => {
+    if (ringArea(pts) < .2) return;
+    const c = centroid(pts);
+    bld.push(Object.assign({ pts, c, h: ed.h[key] ?? bd.h, e: elevAtMM(c[0], c[1]), src: bd, key, n: bld.length + 1 }, extra));
+  };
+  d.osm.buildings.forEach((bd, i) => {
+    const key = 'o' + i;
+    if (ed.del.has(key)) return;
     const pts0 = bd.pts.map(m2mm);
     const allIn = pts0.every(p => insideMM(p[0], p[1]));
-    for (const pts of (allIn ? [pts0] : clipPoly(pts0))) {
-      if (ringArea(pts) < .2) continue;
-      const c = centroid(pts);
-      bld.push({ pts, c, h: bd.h, e: elevAtMM(c[0], c[1]), src: bd });
+    for (const pts of (allIn ? [pts0] : clipPoly(pts0))) addB(pts, bd, key, ed.repl[key] ? { model: ed.repl[key] } : null);
+  });
+  // 내 모델을 빈 곳에 놓은 것: 발자국 = 모델을 위에서 본 사각형(실제 크기 m)
+  ed.add.forEach((a, i) => {
+    const key = 'a' + i; if (ed.del.has(key)) return;
+    const mdl = S.models && S.models[a.id]; if (!mdl) return;
+    const fw = mdl.size.x * a.k / 2, fd = mdl.size.z * a.k / 2, cs = Math.cos(a.rot), sn = Math.sin(a.rot);
+    const ring = [[-fw, -fd], [fw, -fd], [fw, fd], [-fw, fd]].map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
+    addB(ring, { h: mdl.size.y * a.k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, fit: 'real', k: a.k }, placed: true });
+  });
+  // 건물 자리 평평하게: 발자국(+여유) 안의 지형을 한 층 높이로 맞춰 매스가 수평으로 앉게 함
+  if (st.pad && bld.length) {
+    setProgress(53, '건물 자리 평평하게 다듬는 중…'); await yieldUI();
+    const cellsOf = b => {
+      const ring = st.padM > 0 ? offsetRing(b.pts, st.padM) : b.pts, xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+      const i0 = clamp(Math.floor(Math.min(...xs) / cell), 0, nx - 1), i1 = clamp(Math.ceil(Math.max(...xs) / cell), 0, nx - 1);
+      const j0 = clamp(Math.floor(Math.min(...ys) / cell), 0, ny - 1), j1 = clamp(Math.ceil(Math.max(...ys) / cell), 0, ny - 1), out = [];
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (d3.polygonContains(ring, [(i + .5) * cell, (j + .5) * cell])) out.push(j * nx + i);
+      if (!out.length) out.push(clamp(Math.floor(b.c[1] / cell), 0, ny - 1) * nx + clamp(Math.floor(b.c[0] / cell), 0, nx - 1));
+      return out;
+    };
+    const jobs = bld.map(b => { const cs = cellsOf(b), v = cs.map(q => E[q]).sort((a, c) => a - c); return { b, cs, med: v[v.length >> 1] }; });
+    jobs.sort((a, c) => a.med - c.med); // 낮은 자리부터 → 겹치면 높은 쪽이 이김
+    for (const j of jobs) {
+      const k = Math.max(0, Math.floor((j.med - base) / I)), pe = base + (k + .5) * I;
+      for (const q of j.cs) E[q] = pe;
+      j.b.e = pe; j.b.pad = true;
+      if (pe > emax) emax = pe;
     }
+    N = Math.max(0, Math.floor((emax - base) / I));
   }
   // 도로·필지: 대상지 밖 부분은 잘라냄
   const clipLineMM = line => { const out = []; let cur = []; for (const p of line) { if (insideMM(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); return out; };
@@ -1683,23 +1790,22 @@ async function buildLaser(M) {
   const tilesI = d3.range(TX + 1).map(k => Math.round(k * nx / TX));
   const tilesJ = d3.range(TY + 1).map(k => Math.round(k * ny / TY));
   const ths = d3.range(1, N + 1).map(k => base + k * I);
-  const minA = 2; // mm² 보다 작은 조각은 버림
+  const minA = [2, 10, 30][st.simp] || 2, tol = [.08, .2, .4][st.simp] || .08; // 등고 정리 수준에 따라 작은 조각·잔굴곡 정리
   const pieces = [], pieceMap = {};
   const tileName = (tx, ty) => (TX * TY > 1 ? String.fromCharCode(65 + ty) + (tx + 1) : '');
 
   for (let ty = 0; ty < TY; ty++) for (let tx = 0; tx < TX; tx++) {
     const tIdx = ty * TX + tx;
-    setProgress(50 + 38 * tIdx / (TX * TY), `등고선 판 계산 중…${TX * TY > 1 ? ` (조각 ${tIdx + 1}/${TX * TY})` : ''}`); await yieldUI();
+    setProgress(55 + 30 * tIdx / (TX * TY), `등고선 판 계산 중…${TX * TY > 1 ? ` (구역 ${tIdx + 1}/${TX * TY})` : ''}`); await yieldUI();
     const i0 = tilesI[tx], i1 = tilesI[tx + 1], j0 = tilesJ[ty], j1 = tilesJ[ty + 1];
     const sw = i1 - i0, sh = j1 - j0, n = sw * sh;
     const Es = new Float64Array(n);
     for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) Es[j * sw + i] = E[(j + j0) * nx + i + i0];
-    // 그린 모양이면 경계 거리장(Ds)을 같이 써서 모양대로 매끈하게 잘림
     let Ds = null;
     if (M.D) { Ds = new Float32Array(n); for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) Ds[j * sw + i] = M.D[(j + j0) * nx + i + i0] / cell; }
     const solid = (!Ds && ths.length) ? d3.contours().size([sw, sh]).thresholds(ths)(Es) : [];
     const solidCache = [];
-    const solidMP = kk => { // kk층(1..N)의 꽉 찬 모양
+    const solidMP = kk => {
       if (!Ds) return solid[kk - 1];
       if (solidCache[kk]) return solidCache[kk];
       const F = new Float64Array(n), h = ths[kk - 1];
@@ -1709,14 +1815,13 @@ async function buildLaser(M) {
     const tw = sw * cell, th = sh * cell;
     const rectPoly = [[[0, 0], [tw, 0], [tw, th], [0, th], [0, 0]]];
     for (let k = 0; k <= N; k++) {
-      if (k % 4 === 3) { setProgress(50 + 38 * (tIdx + k / (N + 1)) / (TX * TY)); await yieldUI(); }
-      let polys; var holeRect = null;
-      if (k === 0) polys = Ds ? convPolys(d3.contours().size([sw, sh]).thresholds([0])(Float64Array.from(Ds))[0], cell, minA) : [rectPoly];
-      else if (!st.hollow || k === N) polys = convPolys(solidMP(k), cell, minA);
+      if (k % 4 === 3) { setProgress(55 + 30 * (tIdx + k / (N + 1)) / (TX * TY)); await yieldUI(); }
+      let polys;
+      if (k === 0) polys = Ds ? convPolys(d3.contours().size([sw, sh]).thresholds([0])(Float64Array.from(Ds))[0], cell, minA, tol) : [rectPoly];
+      else if (!st.hollow || k === N) polys = convPolys(solidMP(k), cell, minA, tol);
       else {
-        // 속 비우기: 윗층 영역을 테두리 폭만큼 깎은 부분을 구멍으로
-        const r = Math.max(1, Math.round(st.ringW / cell));
-        const hk1 = ths[k];
+        // 속 비우기: 윗층이 덮는 부분을 테두리 폭만큼 남기고 비움 (빈 곳엔 판 배치 때 다른 조각이 들어감)
+        const r = Math.max(1, Math.round(st.ringW / cell)), hk1 = ths[k];
         const S2 = new Float64Array((sw + 1) * (sh + 1));
         for (let j = 0; j < sh; j++) { let row = 0; for (let i = 0; i < sw; i++) { row += (Es[j * sw + i] >= hk1 && (!Ds || Ds[j * sw + i] > 0)) ? 1 : 0; S2[(j + 1) * (sw + 1) + i + 1] = S2[j * (sw + 1) + i + 1] + row; } }
         const full = (2 * r + 1) ** 2, H = new Float64Array(n);
@@ -1726,158 +1831,94 @@ async function buildLaser(M) {
           const s = S2[dd * (sw + 1) + c] - S2[b * (sw + 1) + c] - S2[dd * (sw + 1) + a] + S2[b * (sw + 1) + a];
           H[j * sw + i] = s === full ? 1 : 0;
         }
-        var holeRect = maxRect(H, sw, sh, Math.ceil(2 / cell));
-        if (holeRect) holeRect = { x: holeRect.x * cell, y: holeRect.y * cell, w: holeRect.w * cell, h: holeRect.h * cell };
-        const Hb = new Float64Array(n); // 3x3 흐리기로 구멍 가장자리 매끈하게
+        const Hb = new Float64Array(n);
         for (let j = 1; j < sh - 1; j++) for (let i = 1; i < sw - 1; i++) {
           let s = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) s += H[(j + y) * sw + i + x]; Hb[j * sw + i] = s / 9;
         }
         const F = new Float64Array(n);
         for (let q = 0; q < n; q++) F[q] = Math.min((Es[q] - ths[k - 1]) / I, .5 - Hb[q], Ds ? Ds[q] : Infinity);
-        polys = convPolys(d3.contours().size([sw, sh]).thresholds([0])(F)[0], cell, minA);
+        polys = convPolys(d3.contours().size([sw, sh]).thresholds([0])(F)[0], cell, minA, tol);
       }
       if (!polys.length) continue;
-      let engrave = [];
+      // 섬(떨어진 조각)마다 따로: 판 배치에서 각자 빈자리를 찾아 들어가요
+      const isl = polys.map((p, ii) => ({ layer: k, tx, ty, tile: tileName(tx, ty), ox: i0 * cell, oy: j0 * cell, tw, th, polys: [p], engrave: [], labels: [], texts: [], kind: 'layer', isl: ii, nIsl: polys.length }));
+      pieces.push(...isl); pieceMap[`${k}_${tx}_${ty}`] = isl;
       if (st.engNext && k < N) {
-        for (const p of convPolys(solidMP(k + 1), cell, minA)) for (const ring of p) engrave.push(...splitOnBorder(ring, tw, th, cell * .01));
+        for (const p of convPolys(solidMP(k + 1), cell, minA, tol)) for (const ring of p) for (const l of splitOnBorder(ring, tw, th, cell * .01)) assignLine(isl, l);
       }
-      const pc = { layer: k, tx, ty, tile: tileName(tx, ty), ox: i0 * cell, oy: j0 * cell, tw, th, polys, engrave, texts: [], kind: 'layer', holeRect, grid: { Es, Ds, sw, sh, thr: k ? ths[k - 1] : -Infinity } };
-      pieces.push(pc); pieceMap[`${k}_${tx}_${ty}`] = pc;
     }
   }
 
-  // 각인: 건물, 도로, 라벨
+  // 각인 · 소켓: 건물, 도로
   const tileOf = (x, y) => [clamp(Math.floor(x / mw * TX), 0, TX - 1), clamp(Math.floor(y / mh * TY), 0, TY - 1)];
-  if (st.engBld) for (const b of M.bld) {
-    const k = M.layerOf(b.e), [tx, ty] = tileOf(...b.c), pc = pieceMap[`${k}_${tx}_${ty}`];
-    if (pc) pc.engrave.push(b.pts.map(([x, y]) => [x - pc.ox, y - pc.oy]));
+  const socket = st.massFix === 'socket';
+  for (const b of M.bld) {
+    const k = M.layerOf(b.e), [tx, ty] = tileOf(...b.c), isl = pieceMap[`${k}_${tx}_${ty}`];
+    b.k = k; b.sink = 0;
+    if (!isl) continue;
+    const local = b.pts.map(([x, y]) => [x - isl[0].ox, y - isl[0].oy]);
+    if (socket) {
+      // 끼움 소켓: 발자국보다 공차만큼 큰 구멍 → 매스가 판 한 장 두께만큼 박혀서 고정돼요
+      const pc = islandAt(isl, centroid(local));
+      if (pc && local.every(p => inPoly(pc.polys[0], p))) { pc.polys[0].push(offsetRing(local, st.tol)); b.sink = st.t; continue; }
+    }
+    if (st.engBld) assignLine(isl, local.concat([local[0]]));
   }
   const lineSets = [];
   if (st.engRoad) lineSets.push(...M.roads);
-  lineSets.push(...M.parcels); // 지적도는 받았을 때만 들어 있음
+  lineSets.push(...M.parcels);
   for (const r of lineSets) {
     let cur = null, curKey = '';
     for (let i = 1; i < r.length; i++) {
       const a = r[i - 1], b = r[i], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (mid[0] < 0 || mid[1] < 0 || mid[0] > mw || mid[1] > mh) { cur = null; curKey = ''; continue; }
-      const k = M.layerOf(M.elevAtMM(...mid)), [tx, ty] = tileOf(...mid), key = `${k}_${tx}_${ty}`, pc = pieceMap[key];
+      const k = M.layerOf(M.elevAtMM(...mid)), [tx, ty] = tileOf(...mid), isl = pieceMap[`${k}_${tx}_${ty}`];
+      if (!isl) { cur = null; curKey = ''; continue; }
+      const ox = isl[0].ox, oy = isl[0].oy, pc = islandAt(isl, [mid[0] - ox, mid[1] - oy]);
       if (!pc) { cur = null; curKey = ''; continue; }
-      if (key !== curKey) { cur = [[a[0] - pc.ox, a[1] - pc.oy]]; pc.engrave.push(cur); curKey = key; }
-      cur.push([b[0] - pc.ox, b[1] - pc.oy]);
+      const key = `${k}_${tx}_${ty}_${pc.isl}`;
+      if (key !== curKey) { cur = [[a[0] - ox, a[1] - oy]]; pc.engrave.push(cur); curKey = key; }
+      cur.push([b[0] - ox, b[1] - oy]);
     }
   }
-  for (const pc of pieces) placeLabel(pc, `L${pc.layer}${pc.tile ? '-' + pc.tile : ''}`, cell, I);
-  const b0 = pieceMap['0_0_0'];
-  if (b0 && !M.D) b0.texts.push({ x: 4, y: b0.th - 4, s: 3.5, txt: `1:${st.scale}  N↑  간격 ${I.toFixed(1)}m  ${st.matName}` });
-
-  // 건물 매스 판
-  const bldPieces = [];
-  if (st.cutBld) {
-    for (const [bi, b] of M.bld.entries()) {
-      const ring = b.pts; if (ringArea(ring) < 4) continue;
-      const nLayers = Math.max(1, Math.round(b.h * 1000 / st.scale / st.t));
-      for (let c = 0; c < nLayers && bldPieces.length < 3000; c++) {
-        const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
-        const mx = Math.min(...xs), my = Math.min(...ys);
-        const pr = ring.map(([x, y]) => [x - mx, y - my]);
-        bldPieces.push({ kind: 'bld', layer: -1, label: `B${bi + 1}`, polys: [[pr]], engrave: [], texts: [], tw: Math.max(...xs) - mx, th: Math.max(...ys) - my, ox: mx, oy: my, count: nLayers, bi });
-      }
-    }
-  }
-
-  // 조각 bbox로 줄이기
+  // 쌓는 순서 번호: 바닥판 = 1 부터, 구역이 나뉘면 앞에 구역 이름 (선 글꼴로 각인)
   for (const pc of pieces) {
+    pc.order = pc.layer + 1;
+    pc.name = `${pc.tile ? pc.tile + '-' : ''}${pc.order}`;
+    placeLabelPoly(pc, pc.name, 2.4);
+  }
+  const b0 = pieces.find(p => p.layer === 0);
+  if (b0 && !M.D) b0.labels.push(...strokeText(`1:${st.scale} N ${I.toFixed(1)}M`, 4, b0.th - 4, 2.6));
+
+  // 건물 매스 판 (판으로 쌓는 재료일 때)
+  const MASS = massMat(st.massMat), bldPieces = [];
+  if (MASS.how === 'stack') bldPieces.push(...massStackPieces(M, MASS));
+
+  for (const pc of [...pieces, ...bldPieces]) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of pc.polys) for (const [x, y] of p[0]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     pc.bx = x0; pc.by = y0; pc.bw = x1 - x0; pc.bh = y1 - y0;
   }
-  for (const pc of bldPieces) { pc.bx = 0; pc.by = 0; pc.bw = pc.tw; pc.bh = pc.th; }
 
-  setProgress(89, '판 배치 정리 중…'); await yieldUI();
-  const sheets = packSheets([...pieces, ...bldPieces], st.bedW, st.bedH, margin, 3);
+  // 판 배치: 실제 모양대로 빈틈에 끼워 넣기(회전 포함) → 판 수 최소화
+  setProgress(86, '판에 조각 배치하는 중… (빈틈에 끼워 넣기)'); await yieldUI();
+  const sheets = await nestPieces(pieces, st.bedW, st.bedH, margin, st.gap, p => setProgress(86 + 5 * p));
+  sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
+  let msheets = [];
+  if (bldPieces.length) {
+    setProgress(91, '매스 판 배치하는 중…'); await yieldUI();
+    msheets = await nestPieces(bldPieces, st.bedW, st.bedH, margin, st.gap);
+    msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; });
+  }
   let cutLen = 0;
   for (const pc of [...pieces, ...bldPieces]) for (const p of pc.polys) for (const r of p) cutLen += polyLen(r, true);
-  M.laser = { pieces, bldPieces, sheets, TX, TY, cutLen };
+  M.laser = { pieces, bldPieces, sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, TX, TY, cutLen, MASS };
+  M.templates = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
   setProgress(93, '3D 미리보기 만드는 중…'); await yieldUI();
   render3dLaser(M);
   setProgress(98, '제작 파일 화면 그리는 중…'); await yieldUI();
   renderSheets(M);
   setProgress(100, '완성!');
-}
-
-// 조각 안쪽 빈자리 찾아 라벨 넣기
-function placeLabel(pc, txt, cell, I) {
-  const { Es, Ds, sw, sh, thr } = pc.grid;
-  const s = 3.2, need = Math.ceil((txt.length * s * .62 + 2) / cell), needH = Math.ceil((s + 2) / cell);
-  const inside = new Uint8Array(sw * sh);
-  for (let q = 0; q < inside.length; q++) inside[q] = ((pc.layer === 0 || Es[q] >= thr + I * .05) && (!Ds || Ds[q] > 1.5)) ? 1 : 0;
-  const S2 = new Int32Array((sw + 1) * (sh + 1));
-  for (let j = 0; j < sh; j++) { let row = 0; for (let i = 0; i < sw; i++) { row += inside[j * sw + i]; S2[(j + 1) * (sw + 1) + i + 1] = S2[j * (sw + 1) + i + 1] + row; } }
-  const step = Math.max(1, Math.round(2 / cell));
-  for (let j = 0; j + needH <= sh; j += step) for (let i = 0; i + need <= sw; i += step) {
-    const c = i + need, d = j + needH;
-    const sum = S2[d * (sw + 1) + c] - S2[j * (sw + 1) + c] - S2[d * (sw + 1) + i] + S2[j * (sw + 1) + i];
-    if (sum === need * needH) { pc.texts.push({ x: (i + 1 / cell) * cell, y: (d - 1 / cell) * cell, s, txt }); delete pc.grid; return; }
-  }
-  pc.noLabel = true; delete pc.grid;
-}
-
-// 0/1 격자에서 가장 큰 직사각형 (속 비운 구멍 안에 다른 조각을 넣기 위해)
-function maxRect(M, w, h, shrink) {
-  const hist = new Int32Array(w); let best = null, ba = 0;
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) hist[i] = M[j * w + i] ? hist[i] + 1 : 0;
-    const st = [];
-    for (let i = 0; i <= w; i++) {
-      const hv = i < w ? hist[i] : 0;
-      while (st.length && hist[st.at(-1)] >= hv) {
-        const top = st.pop(), hh = hist[top], l = st.length ? st.at(-1) + 1 : 0, ww = i - l;
-        if (hh * ww > ba) { ba = hh * ww; best = { x: l, y: j - hh + 1, w: ww, h: hh }; }
-      }
-      st.push(i);
-    }
-  }
-  if (!best) return null;
-  best = { x: best.x + shrink, y: best.y + shrink, w: best.w - 2 * shrink, h: best.h - 2 * shrink };
-  return best.w > 10 && best.h > 10 ? best : null;
-}
-
-function packSheets(items, W, H, margin, gap) {
-  const order = items.slice().sort((a, b) => b.bh * b.bw - a.bh * a.bw);
-  const sheets = [];
-  let sh = null, x = 0, y = 0, rowH = 0;
-  const free = []; // 앞서 놓인 조각의 빈 가운데 {sheet, x, y, w, h}
-  const newSheet = () => { sh = { items: [] }; sheets.push(sh); x = margin; y = margin; rowH = 0; };
-  newSheet();
-  const place = (target, it, px, py) => {
-    target.items.push({ it, x: px - it.bx, y: py - it.by });
-    if (it.holeRect) {
-      const r = it.holeRect;
-      free.push({ sheet: target, x: px - it.bx + r.x, y: py - it.by + r.y, w: r.w, h: r.h });
-    }
-  };
-  for (const it of order) {
-    if (it.bw > W - 2 * margin || it.bh > H - 2 * margin) { it.oversize = true; }
-    // 1) 구멍 안에 들어가는지 먼저 확인 (가장 꼭 맞는 곳)
-    let bi = -1, bArea = Infinity;
-    free.forEach((r, i) => { if (it.bw + 2 * gap <= r.w && it.bh + 2 * gap <= r.h && r.w * r.h < bArea) { bArea = r.w * r.h; bi = i; } });
-    if (bi >= 0) {
-      const r = free.splice(bi, 1)[0];
-      place(r.sheet, it, r.x + gap, r.y + gap);
-      it.inHole = true;
-      // 남은 공간을 오른쪽/아래로 나눠 다시 사용
-      const used = { w: it.bw + 2 * gap, h: it.bh + 2 * gap };
-      if (r.w - used.w > 10) free.push({ sheet: r.sheet, x: r.x + used.w, y: r.y, w: r.w - used.w, h: used.h });
-      if (r.h - used.h > 10) free.push({ sheet: r.sheet, x: r.x, y: r.y + used.h, w: r.w, h: r.h - used.h });
-      continue;
-    }
-    // 2) 아니면 판 위에 줄지어 놓기
-    if (x + it.bw > W - margin) { x = margin; y += rowH + gap; rowH = 0; }
-    if (y + it.bh > H - margin) { newSheet(); }
-    place(sh, it, x, y);
-    x += it.bw + gap; rowH = Math.max(rowH, it.bh);
-  }
-  return sheets.filter(s => s.items.length);
 }
 
 /* ---------------- 커프 보정 ---------------- */
@@ -1918,17 +1959,6 @@ function dxfPoly(out, layer, pts, closed, ox, oy, H) {
   out.push('0', 'POLYLINE', '8', layer, '66', '1', '10', '0', '20', '0', '30', '0', '70', closed ? '1' : '0');
   for (const [x, y] of p) out.push('0', 'VERTEX', '8', layer, '10', (ox + x).toFixed(3), '20', (oy + H - y).toFixed(3), '30', '0');
   out.push('0', 'SEQEND', '8', layer);
-}
-function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
-  if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
-  for (const { it, x, y } of sheet.items) {
-    for (const l of it.engrave) dxfPoly(out, 'ENGRAVE', l.map(([a, b]) => [a + x, b + y]), false, ox, oy, H);
-    for (const p of cutPolysOf(it, kerf)) for (const r of p) dxfPoly(out, 'CUT', r.map(([a, b]) => [a + x, b + y]), true, ox, oy, H);
-    for (const t of it.texts) {
-      const txt = t.txt.replace(/↑/g, '^').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
-      if (txt) out.push('0', 'TEXT', '8', 'LABEL', '10', (ox + x + t.x).toFixed(3), '20', (oy + H - (y + t.y)).toFixed(3), '30', '0', '40', String(t.s), '1', txt);
-    }
-  }
 }
 function dxfDoc(build, maxX, maxY, layers = DXF_LAYERS, units = 4) {
   const DXF_LAYERS = layers;
@@ -2054,11 +2084,11 @@ function siteGeoJSON(M, opt) {
 function siteExportHTML(M) {
   const B = M.d.osm.buildings, cnt = s => B.filter(b => b.hsrc === s).length;
   const P = (M.d.osm.parcels || []).length;
-  return `<h4 class="sub">사이트 데이터 뽑기 — Rhino · SketchUp · AutoCAD로 가져가기 (실제 크기, m)</h4>
+  return `<h4 class="sub">사이트 데이터 뽑기 · Rhino · SketchUp · AutoCAD로 가져가기 (실제 크기, m)</h4>
   <div class="sheet" style="padding:14px 16px">
     <div class="legend" style="margin:0 0 10px">
       <span>출처 <b>${M.d.osm.src}</b></span>
-      <span>건물 ${B.length}동 — 실제 높이 <b>${cnt('height')}</b> · 층수로 추정 <b>${cnt('floors')}</b> · 기본값(9m) <b>${cnt('default')}</b></span>
+      <span>건물 ${B.length}동 · 실제 높이 <b>${cnt('height')}</b> · 층수로 추정 <b>${cnt('floors')}</b> · 기본값(9m) <b>${cnt('default')}</b></span>
       <span>도로 ${M.d.osm.roads.length}개 · 필지 ${P}개</span>
       <span>지형 해발 ${M.emin.toFixed(0)}~${M.emax.toFixed(0)}m</span></div>
     <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:10px 14px">
@@ -2097,114 +2127,11 @@ function bindSiteExport(M) {
 /* ---------------- SVG 만들기 ---------------- */
 const f2 = v => (Math.round(v * 100) / 100).toString();
 const pathD = (pts, closed) => 'M' + pts.map(p => f2(p[0]) + ' ' + f2(p[1])).join('L') + (closed ? 'Z' : '');
-function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
-  const ve = forScreen ? ' vector-effect="non-scaling-stroke"' : '';
-  let cut = '', eng = '', txt = '';
-  for (const { it, x, y } of sheet.items) {
-    const tr = `translate(${f2(x)} ${f2(y)})`;
-    let c = '', e = '';
-    for (const p of cutPolysOf(it, kerf)) for (const r of p) c += `<path d="${pathD(r, true)}"${ve}/>`;
-    for (const l of it.engrave) e += `<path d="${pathD(l, false)}"${ve}/>`;
-    cut += `<g transform="${tr}">${c}</g>`;
-    if (e) eng += `<g transform="${tr}">${e}</g>`;
-    for (const t of it.texts) txt += `<text x="${f2(x + t.x)}" y="${f2(y + t.y)}" font-size="${t.s}">${t.txt}</text>`;
-  }
-  const sw = forScreen ? 1 : 0.1;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
-    (forScreen ? `<rect width="${W}" height="${H}" fill="#e9d6bd"/>` : '') +
-    `<g id="engrave" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .7 : 1)}">${eng}</g>` +
-    `<g id="labels" fill="#0000ff" font-family="Malgun Gothic, Arial, sans-serif">${txt}</g>` +
-    `<g id="cut" fill="${forScreen ? 'rgba(255,255,255,.35)' : 'none'}" stroke="#ff0000" stroke-width="${sw}" fill-rule="evenodd">${cut}</g></svg>`;
-}
 function download(name, data, type) {
   toast(`받았어요 · ${name}`, 'ok');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-
-function renderSheets(M) {
-  const { st, laser, N, I } = M;
-  const box = $('sheets');
-  const mins = laser.cutLen / st.speed / 60;
-  const warns = [];
-  if (N > 40) warns.push(`층이 ${N + 1}장으로 많아요. 축척을 줄이거나(예: 1:5000), 두꺼운 판을 쓰거나, 수직 과장을 낮춰 보세요.`);
-  if (N === 0) warns.push('대상지가 거의 평지라서 등고선 층이 없어요. 수직 과장을 높여 보세요.');
-  if (laser.bldPieces.length >= 3000) warns.push('건물 판이 너무 많아서 3000장에서 멈췄어요. 건물은 3D 프린트를 추천해요.');
-  const hasOversize = laser.sheets.some(s => s.items.some(x => x.it.oversize));
-  if (hasOversize) warns.push('작업판보다 큰 조각이 있어요. 작업판 크기를 확인해 주세요.');
-  const noLabel = laser.pieces.filter(p => p.noLabel).length;
-  if (noLabel) warns.push(`${noLabel}개 조각은 너무 작아서 번호 각인을 못 넣었어요(아래 조립표 참고).`);
-
-  let html = `<div class="toolbar"><h3>레이저 커팅 파일 · 판 ${laser.sheets.length}장</h3>
-    <button class="btn pri" id="dlDxfAll"><svg class="i"><use href="#i-down"/></svg>전체 DXF (한 파일)</button>
-    <button class="btn" id="dlAll"><svg class="i"><use href="#i-down"/></svg>전체 SVG</button>
-    <button class="btn" id="dlAsm"><svg class="i"><use href="#i-file"/></svg>조립표 CSV</button>
-    ${M.bld.length ? `<button class="btn" id="dlBldStl" title="나무 지형 위에 올릴 흰 건물을 3D 프린터로 뽑을 때"><svg class="i"><use href="#i-cube"/></svg>건물 ${M.bld.length}동 STL</button>` : ''}
-    <button class="btn" onclick="document.getElementById('xDxf').scrollIntoView({behavior:'smooth',block:'center'})"><svg class="i"><use href="#i-pin"/></svg>사이트 데이터 (Rhino용)</button></div>
-  <div class="stats">
-    <div class="stat"><div class="k">모형 크기</div><div class="v">${M.mw.toFixed(0)}×${M.mh.toFixed(0)}<small>mm</small></div></div>
-    <div class="stat"><div class="k">층 수 (바닥 포함)</div><div class="v">${N + 1}장</div></div>
-    <div class="stat"><div class="k">완성 높이</div><div class="v">${((N + 1) * st.t).toFixed(0)}<small>mm</small></div></div>
-    <div class="stat"><div class="k">등고선 간격</div><div class="v">${I.toFixed(1)}<small>m</small></div></div>
-    <div class="stat"><div class="k">필요한 판</div><div class="v">${laser.sheets.length}장</div></div>
-    <div class="stat"><div class="k">조각 수</div><div class="v">${laser.pieces.length + laser.bldPieces.length}</div></div>
-    <div class="stat"><div class="k">자르는 길이</div><div class="v">${(laser.cutLen / 1000).toFixed(1)}<small>m</small></div></div>
-    <div class="stat"><div class="k">예상 커팅 시간</div><div class="v">${mins < 60 ? mins.toFixed(0) + '분' : (mins / 60).toFixed(1) + '시간'}</div></div>
-  </div>`;
-  html += warns.map(w => `<div class="warnbox"><svg class="i"><use href="#i-warn"/></svg><span>${w}</span></div>`).join('');
-  html += `<div class="legend">
-    <span><i style="background:var(--cut)"></i>자르기 <code>CUT</code></span>
-    <span><i style="background:var(--eng)"></i>각인 <code>ENGRAVE</code> <code>LABEL</code> — 윗층 위치선·건물·도로·번호</span>
-    <span>커프 보정 <b id="kerfNote"></b> (받는 파일에만)</span>
-    <span>단위 mm · 판 테두리는 '전체 DXF'에만 <code>SHEET</code> 레이어로 들어가요</span></div>`;
-  html += '<div class="sheetgrid">';
-  laser.sheets.forEach((s, i) => {
-    const names = s.items.map(x => x.it.kind === 'bld' ? x.it.label : `L${x.it.layer}${x.it.tile ? '-' + x.it.tile : ''}`);
-    const uniq = [...new Set(names)];
-    html += `<div class="sheet"><div class="head"><b>판 ${i + 1}</b><span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
-      ${sheetSVG(s, st.bedW, st.bedH, true)}
-      <div class="parts">${uniq.slice(0, 24).join(', ')}${uniq.length > 24 ? ` 외 ${uniq.length - 24}개` : ''}</div></div>`;
-  });
-  html += '</div>';
-  html += `<h4 class="sub">조립 순서 — 아래(L0)부터 번호대로 쌓아요</h4><table class="asm"><tr><th>순서</th><th>층</th><th>조각</th><th>판 번호</th></tr>`;
-  const where = new Map(); laser.sheets.forEach((s, i) => s.items.forEach(x => where.set(x.it, i + 1)));
-  for (let k = 0; k <= N; k++) {
-    const ps = laser.pieces.filter(p => p.layer === k);
-    html += `<tr><td>${k + 1}</td><td>L${k}${k === 0 ? ' (바닥판)' : ''}</td><td>${ps.map(p => (p.tile || '전체') + (p.noLabel ? '*' : '')).join(', ')}</td><td>${[...new Set(ps.map(p => where.get(p)))].join(', ')}</td></tr>`;
-  }
-  html += '</table>';
-  html += siteExportHTML(M);
-  box.innerHTML = html;
-  bindSiteExport(M);
-  const kerf = () => settings().kerf; // 받을 때의 값을 사용 (다시 계산할 필요 없음)
-  const showKerf = () => { const k = kerf(); $('kerfNote').textContent = k > 0 ? `${k}mm (바깥선 +${(k / 2).toFixed(3)}mm, 구멍 −${(k / 2).toFixed(3)}mm)` : '꺼짐'; };
-  showKerf(); $('kerf').oninput = showKerf;
-  const name = (i, ext) => `site_1-${st.scale}_${st.t}mm_sheet${String(i + 1).padStart(2, '0')}.${ext}`;
-  const svgOf = i => sheetSVG(laser.sheets[i], st.bedW, st.bedH, false, kerf());
-  const dxfOf = i => dxfDoc(out => dxfSheet(out, laser.sheets[i], 0, 0, st.bedW, st.bedH, kerf(), false), st.bedW, st.bedH);
-  box.querySelectorAll('button[data-sheet]').forEach(b => b.onclick = () => { const i = +b.dataset.sheet; download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); });
-  box.querySelectorAll('button[data-dxf]').forEach(b => b.onclick = () => { const i = +b.dataset.dxf; download(name(i, 'dxf'), dxfOf(i), 'application/dxf'); });
-  $('dlAll').onclick = async () => { for (let i = 0; i < laser.sheets.length; i++) { download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); await sleep(350); } };
-  $('dlDxfAll').onclick = () => {
-    const gapX = 30, n = laser.sheets.length;
-    const doc = dxfDoc(out => laser.sheets.forEach((s, i) => {
-      dxfSheet(out, s, i * (st.bedW + gapX), 0, st.bedW, st.bedH, kerf(), true);
-      out.push('0', 'TEXT', '8', 'SHEET', '10', String(i * (st.bedW + gapX)), '20', String(st.bedH + 8), '30', '0', '40', '10', '1', `SHEET ${i + 1}`);
-    }), n * (st.bedW + gapX), st.bedH + 20);
-    download(`site_1-${st.scale}_${st.t}mm_all_sheets.dxf`, doc, 'application/dxf');
-  };
-  // 건물만 STL: 바닥을 모두 0에 맞춰 대상지 배치 그대로 (프린트 후 각인된 자리에 붙이기)
-  if ($('dlBldStl')) $('dlBldStl').onclick = () => {
-    const grp = new THREE.Group(); addBuildings3d(grp, M, () => 0);
-    download(`buildings_1-${st.scale}_${M.bld.length}.stl`, stlFrom(grp, () => true), 'model/stl');
-  };
-  $('dlAsm').onclick = () => {
-    let csv = '﻿순서,층,조각,판번호\n';
-    for (const p of laser.pieces) csv += `${p.layer + 1},L${p.layer},${p.tile || '전체'},${where.get(p)}\n`;
-    for (const p of laser.bldPieces) csv += `건물,${p.label},${p.count}장 쌓기,${where.get(p)}\n`;
-    download('assembly.csv', csv, 'text/csv');
-  };
 }
 
 /* ---------------- 3D 미리보기 ---------------- */
@@ -2286,66 +2213,6 @@ function shapeFrom(poly) {
   for (let i = 1; i < poly.length; i++) sh.holes.push(new THREE.Path(toV(poly[i])));
   return sh;
 }
-function render3dLaser(M) {
-  clear3d();
-  const { st, laser, mw, mh } = M;
-  const mat = new THREE.MeshStandardMaterial({ color: st.matColor, roughness: .85 });
-  const matEdge = new THREE.LineBasicMaterial({ color: 0x6b4a2b, transparent: true, opacity: .35 });
-  const g = new THREE.Group(); g.position.set(-mw / 2, 0, -mh / 2);
-  // 층마다 그룹 → 조립 단계·분해 보기에서 따로 움직임
-  const layers = d3.range(M.N + 1).map(k => { const lg = new THREE.Group(); lg.position.y = k * st.t; g.add(lg); return lg; });
-  for (const pc of laser.pieces) {
-    const shapes = pc.polys.map(shapeFrom);
-    const geo = new THREE.ExtrudeGeometry(shapes, { depth: st.t, bevelEnabled: false, curveSegments: 1 });
-    geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true;
-    m.position.set(pc.ox, 0, pc.oy);
-    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), matEdge));
-    layers[pc.layer].add(m);
-  }
-  const tmp = new THREE.Group();
-  addBuildings3d(tmp, M, () => 0);
-  [...tmp.children].forEach(m => { const k = M.layerOf(m.userData.b.e); m.position.y = st.t; layers[k].add(m); });
-  // 도로: 해당 층 윗면에 선으로 (각인되는 자리와 같음)
-  if (M.roads.length) {
-    const byLayer = {}, inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
-    for (const r of M.roads) for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1], c = r[i]; if (!inMod(a) || !inMod(c)) continue;
-      const k = M.layerOf(M.elevAtMM((a[0] + c[0]) / 2, (a[1] + c[1]) / 2));
-      (byLayer[k] = byLayer[k] || []).push(a[0], st.t + .06, a[1], c[0], st.t + .06, c[1]);
-    }
-    const rm = new THREE.LineBasicMaterial({ color: 0x4a3a2c, transparent: true, opacity: .6 });
-    for (const k in byLayer) {
-      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3));
-      layers[k].add(new THREE.LineSegments(lg, rm));
-    }
-  }
-  R.root.add(g);
-  R.layers = layers; R.t = st.t;
-  $('stackR').max = M.N; $('stackR').value = M.N; $('expR').value = 0; applyStack();
-  ['grpStack', 'grpExp', 'sepExp'].forEach(id => $(id).style.display = '');
-  $('tool3d').style.display = '';
-  frame3d(mw, mh, (M.N + 1) * st.t);
-  $('ov3d').style.display = '';
-  $('ov3d').innerHTML = `<b>레이저 적층</b> · ${st.matName} ${M.N + 1}장 · 높이 ${((M.N + 1) * st.t).toFixed(0)}mm<br>` +
-    `<span style="color:var(--sub)">드래그 회전 · 휠 확대 · 오른쪽 드래그 이동<br>아래 <b>분해 보기</b>로 판넬용 분해도를 만들 수 있어요</span>`;
-}
-function addBuildings3d(g, M, zOf, sink = 0) {
-  const { st } = M;
-  if (!M.bld.length) return;
-  const mat = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: .7 });
-  for (const b of M.bld) {
-    const h = b.h * 1000 / st.scale;
-    let pts = b.pts.slice(); if (pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop();
-    if (pts.length < 3 || ringArea(pts) < .3) continue;
-    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y))), { depth: h + sink, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true;
-    m.position.y = zOf(b) - sink; m.userData.bld = true; m.userData.b = b;
-    g.add(m);
-  }
-}
-
 /* ---------------- 3D 프린트 ---------------- */
 async function buildPrint(M) {
   setProgress(60, '3D 프린트 모형 만드는 중…'); await yieldUI();
@@ -2548,5 +2415,6 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
+<script src="assets/fab.js?v=12"></script>
 </body>
 </html>

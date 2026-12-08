@@ -1,0 +1,976 @@
+/* =====================================================================
+   사이트 모형 메이커 · 제작(fab) 모듈 v1.2
+   - 등고 정리 / 건물 자리 평평하게 (계산은 app.html rebuild)
+   - 대지 ↔ 건물 매스 분리: 보기 전환, 매스 띄우기, 하나씩 선택·삭제·높이 수정
+   - 매스 재료(3D 프린트 · 아이소핑크 · 폼보드 · MDF · 아크릴), 끼움 소켓 + 공차
+   - 내 모델(GLB/OBJ/STL) 올려서 건물 교체 또는 빈 곳에 놓기
+   - 실제 모양 기준 판 배치(회전·빈틈 채우기), 판 사용률
+   - 재료비 견적(온라인몰 시세 기준, 단가 수정 가능), 쌓는 순서 번호(선 글꼴 각인)
+   ===================================================================== */
+'use strict';
+
+/* ── 매스 재료 ── */
+const FAB_MASS = [
+  { id: 'foam5', name: '폼보드 5mm', short: '폼보드 5T', how: 'stack', t: 5, color: '#f4f3ef', price: { w: 610, h: 910, won: 3500, src: '추정' },
+    hint: '가장 흔한 학생 매스 재료예요. 칼로 자르기 쉽고 가벼워요. 레이저로 자르면 단면이 녹을 수 있어서 학교 랩 규정을 먼저 확인하세요. 1:1 재단 도안도 같이 받아요.' },
+  { id: 'isopink', name: '아이소핑크 (스티로폼)', short: '아이소핑크', how: 'block', t: 30, color: '#f3c3cf', price: { w: 900, h: 600, won: 5000, src: '추정' },
+    hint: '열선 커터로 덩어리째 잘라요. 매스 스터디에 빠르고 싸요. 1:1 재단 도안을 종이로 뽑아 블록에 붙이고 따라 자르면 돼요. 높이가 블록 두께보다 크면 두 장을 붙여요.' },
+  { id: 'print', name: '3D 프린트 (PLA)', short: '3D 프린트', how: 'print', t: 0, color: '#f6f4f0', price: { perKg: 20000, src: '추정' },
+    hint: '정확한 모양 그대로 뽑아요. 내 모델로 바꾼 건물도 이 방식으로 나와요. 소켓 깊이와 공차가 STL에 들어가요.' },
+  { id: 'mdf3', name: 'MDF 3mm 적층', short: 'MDF 3T', how: 'stack', t: 3, color: '#d9b48a', price: { w: 600, h: 400, won: 5500, src: '11번가 MDF 3T 600×400 1장 5,500원 (2026-12 검색)' },
+    hint: '대지와 같은 재료로 통일감 있게 쌓아요. 레이저로 깨끗하게 잘려요.' },
+  { id: 'acr3', name: '아크릴 3mm (백색·투명)', short: '아크릴 3T', how: 'stack', t: 3, color: '#e9f1f4', price: { w: 600, h: 400, won: 12000, src: '추정' },
+    hint: '계획 건물을 돋보이게 할 때 좋아요. 투명 아크릴은 기존 건물과 구분돼요.' },
+  { id: 'none', name: '매스 안 만듦', short: '없음', how: 'none', t: 0, color: '#ffffff', hint: '건물 자리만 각인하거나 소켓 구멍만 뚫어 둬요.' },
+];
+function massMat(id) { return FAB_MASS.find(m => m.id === id) || FAB_MASS[0]; }
+
+/* ── 대지 판 재료 시세 (판 1장, 원). 출처가 없는 값은 추정이라 화면에서 고칠 수 있어요 ── */
+const FAB_SHEET_PRICE = [
+  { key: 'MDF 3mm', w: 600, h: 400, won: 5500, src: '11번가 MDF 3T 600×400 5,500원 (2026-12 검색)' },
+  { key: 'MDF 2.5mm', w: 600, h: 400, won: 5000, src: '추정' },
+  { key: 'MDF 5mm', w: 600, h: 400, won: 8000, src: '추정' },
+  { key: '하드보드지 2mm', w: 600, h: 400, won: 2500, src: '추정' },
+  { key: '우드락 5mm', w: 600, h: 900, won: 2000, src: '추정' },
+  { key: '아크릴 3mm', w: 600, h: 400, won: 12000, src: '추정' },
+  { key: '골판지 3mm', w: 600, h: 400, won: 1500, src: '추정' },
+];
+const fabStore = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
+const wonFmt = n => '₩' + (Math.round(n / 100) * 100).toLocaleString('ko-KR');
+
+/* ── 공통 기하 ── */
+function boxBlur(E, nx, ny, r) {
+  const tmp = new Float64Array(E.length);
+  for (let j = 0; j < ny; j++) { // 가로
+    const o = j * nx; let s = 0, c = 0;
+    for (let i = -r; i <= r; i++) { const ii = clamp(i, 0, nx - 1); s += E[o + ii]; c++; }
+    for (let i = 0; i < nx; i++) {
+      tmp[o + i] = s / c;
+      s += E[o + clamp(i + r + 1, 0, nx - 1)] - E[o + clamp(i - r, 0, nx - 1)];
+    }
+  }
+  for (let i = 0; i < nx; i++) { // 세로
+    let s = 0, c = 0;
+    for (let j = -r; j <= r; j++) { s += tmp[clamp(j, 0, ny - 1) * nx + i]; c++; }
+    for (let j = 0; j < ny; j++) {
+      E[j * nx + i] = s / c;
+      s += tmp[clamp(j + r + 1, 0, ny - 1) * nx + i] - tmp[clamp(j - r, 0, ny - 1) * nx + i];
+    }
+  }
+}
+// 구멍 포함 폴리곤 [outer, hole...] 안인지 (짝홀 규칙)
+function inPoly(poly, p) { let inside = false; for (const r of poly) if (d3.polygonContains(r, p)) inside = !inside; return inside; }
+function islandAt(isl, p) { return isl.find(pc => inPoly(pc.polys[0], p)) || null; }
+function assignLine(isl, line) {
+  if (line.length < 2) return;
+  let pc = islandAt(isl, line[line.length >> 1]) || islandAt(isl, line[0]);
+  if (!pc && isl.length === 1) pc = isl[0];
+  if (pc) pc.engrave.push(line);
+}
+
+/* ── 선 글꼴 (레이저 각인용 한 줄 글자: 숫자 · 영문 대문자 · 기호) 4×6 격자 ── */
+const FAB_GLYPH = (() => {
+  const O = [[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0]];
+  const P = [[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]];
+  return {
+    '0': [O, [[1, 5], [3, 1]]], '1': [[[1, 1], [2, 0], [2, 6]], [[1, 6], [3, 6]]], '2': [[[0, 1], [1, 0], [3, 0], [4, 1], [4, 2], [0, 6], [4, 6]]],
+    '3': [[[0, 0], [4, 0], [2, 2.5], [3, 2.5], [4, 3.5], [4, 5], [3, 6], [1, 6], [0, 5]]], '4': [[[3, 6], [3, 0], [0, 4], [4, 4]]],
+    '5': [[[4, 0], [0, 0], [0, 2.5], [3, 2.5], [4, 3.5], [4, 5], [3, 6], [0, 6]]], '6': [[[3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3.5], [3, 2.5], [0, 2.5]]],
+    '7': [[[0, 0], [4, 0], [1.5, 6]]], '8': [[[1, 0], [3, 0], [4, 1], [4, 2], [3, 3], [1, 3], [0, 4], [0, 5], [1, 6], [3, 6], [4, 5], [4, 4], [3, 3], [1, 3], [0, 2], [0, 1], [1, 0]]],
+    '9': [[[4, 3.5], [1, 3.5], [0, 2.5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6]]],
+    '-': [[[.5, 3], [3.5, 3]]], '.': [[[1.7, 5.4], [2.3, 5.4], [2.3, 6], [1.7, 6], [1.7, 5.4]]], ':': [[[2, 1.5], [2, 2]], [[2, 4.5], [2, 5]]], '/': [[[0, 6], [4, 0]]],
+    'A': [[[0, 6], [2, 0], [4, 6]], [[.7, 4], [3.3, 4]]], 'B': [P.slice(0, 6).concat([[3, 3], [0, 3]]), [[3, 3], [4, 4], [4, 5], [3, 6], [0, 6]]],
+    'C': [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]], 'D': [[[0, 0], [0, 6], [2.5, 6], [4, 4.5], [4, 1.5], [2.5, 0], [0, 0]]],
+    'E': [[[4, 0], [0, 0], [0, 6], [4, 6]], [[0, 3], [3, 3]]], 'F': [[[4, 0], [0, 0], [0, 6]], [[0, 3], [3, 3]]],
+    'G': [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3.5], [2.5, 3.5]]], 'H': [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]],
+    'I': [[[1, 0], [3, 0]], [[2, 0], [2, 6]], [[1, 6], [3, 6]]], 'J': [[[4, 0], [4, 5], [3, 6], [1, 6], [0, 5]]], 'K': [[[0, 0], [0, 6]], [[4, 0], [0, 3.5]], [[1.3, 2.7], [4, 6]]],
+    'L': [[[0, 0], [0, 6], [4, 6]]], 'M': [[[0, 6], [0, 0], [2, 3], [4, 0], [4, 6]]], 'N': [[[0, 6], [0, 0], [4, 6], [4, 0]]], 'O': [O], 'P': [P],
+    'Q': [O, [[2.5, 4.5], [4, 6]]], 'R': [P, [[2, 3], [4, 6]]], 'S': [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
+    'T': [[[0, 0], [4, 0]], [[2, 0], [2, 6]]], 'U': [[[0, 0], [0, 5], [1, 6], [3, 6], [4, 5], [4, 0]]], 'V': [[[0, 0], [2, 6], [4, 0]]],
+    'W': [[[0, 0], [1, 6], [2, 3], [3, 6], [4, 0]]], 'X': [[[0, 0], [4, 6]], [[4, 0], [0, 6]]], 'Y': [[[0, 0], [2, 3], [4, 0]], [[2, 3], [2, 6]]], 'Z': [[[0, 0], [4, 0], [0, 6], [4, 6]]],
+  };
+})();
+const strokeWidth = (txt, h) => { const s = h / 6; return Math.max(0, txt.length * 5.4 * s - 1.4 * s); };
+// (x, y) = 글자 왼쪽 아래(기준선). 선 목록을 돌려줘요
+function strokeText(txt, x, y, h) {
+  const s = h / 6, out = []; let cx = x;
+  for (const ch of String(txt).toUpperCase()) {
+    const g = FAB_GLYPH[ch];
+    if (g) for (const st of g) out.push(st.map(([gx, gy]) => [cx + gx * s, y - h + gy * s]));
+    cx += 5.4 * s;
+  }
+  return out;
+}
+
+/* ── 래스터 (판 배치·라벨 자리 찾기용) ── */
+// polys: [[outer, hole...], ...]  → c(mm) 격자. cons=true면 조금이라도 걸치는 칸까지 칠함
+function rasterPolys(polys, c, gw, gh, cons) {
+  const m = new Uint8Array(gw * gh), subs = cons ? [.08, .5, .92] : [.5];
+  const rings = []; for (const p of polys) for (const r of p) rings.push(r);
+  for (let j = 0; j < gh; j++) for (const sy of subs) {
+    const y = (j + sy) * c, xs = [];
+    for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+      const [ax, ay] = r[a], [bx, by] = r[b];
+      if ((ay <= y) !== (by <= y)) xs.push(ax + (y - ay) * (bx - ax) / (by - ay));
+    }
+    xs.sort((u, v) => u - v);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      let i0, i1;
+      if (cons) { i0 = Math.floor(xs[k] / c); i1 = Math.floor(xs[k + 1] / c); }
+      else { i0 = Math.ceil(xs[k] / c - .5); i1 = Math.floor(xs[k + 1] / c - .5); }
+      for (let i = Math.max(0, i0); i <= Math.min(gw - 1, i1); i++) m[j * gw + i] = 1;
+    }
+  }
+  return m;
+}
+function maskRuns(m, w, h) {
+  const rows = [];
+  for (let j = 0; j < h; j++) {
+    const rr = []; let i = 0;
+    while (i < w) { if (!m[j * w + i]) { i++; continue; } const a = i; while (i < w && m[j * w + i]) i++; rr.push(a, i); }
+    rows.push(rr);
+  }
+  return rows;
+}
+function dilate(m, w, h, d) { // 정사각형 팽창 (가로 → 세로), 크기는 (w+2d, h+2d)
+  const W = w + 2 * d, H = h + 2 * d, a = new Uint8Array(W * H), b = new Uint8Array(W * H);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (m[j * w + i]) a[(j + d) * W + i + d] = 1;
+  for (let j = 0; j < H; j++) { let cnt = 0; const o = j * W; for (let i = -d; i < W; i++) { if (i + d < W) cnt += a[o + i + d]; if (i - d - 1 >= 0) cnt -= a[o + i - d - 1]; if (i >= 0) b[o + i] = cnt > 0 ? 1 : 0; } }
+  a.fill(0);
+  for (let i = 0; i < W; i++) { let cnt = 0; for (let j = -d; j < H; j++) { if (j + d < H) cnt += b[(j + d) * W + i]; if (j - d - 1 >= 0) cnt -= b[(j - d - 1) * W + i]; if (j >= 0) a[j * W + i] = cnt > 0 ? 1 : 0; } }
+  return a;
+}
+
+/* ── 순서 번호 자리: 조각 안쪽, 가운데에 가까운 빈자리 ── */
+function placeLabelPoly(pc, txt, h) {
+  const poly = pc.polys[0], outer = poly[0];
+  const xs = outer.map(p => p[0]), ys = outer.map(p => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+  for (const hh of [h, h * .75, h * .55]) {
+    const w = strokeWidth(txt, hh), pad = .9;
+    if (w + 2 * pad > bw || hh + 2 * pad > bh) continue;
+    const c = Math.max(.4, Math.max(bw, bh) / 260), gw = Math.ceil(bw / c), gh = Math.ceil(bh / c);
+    const m = rasterPolys([poly.map(r => r.map(([x, y]) => [x - x0, y - y0]))], c, gw, gh, false);
+    const S2 = new Int32Array((gw + 1) * (gh + 1));
+    for (let j = 0; j < gh; j++) { let row = 0; for (let i = 0; i < gw; i++) { row += m[j * gw + i]; S2[(j + 1) * (gw + 1) + i + 1] = S2[j * (gw + 1) + i + 1] + row; } }
+    const nw = Math.ceil((w + 2 * pad) / c) + 1, nh = Math.ceil((hh + 2 * pad) / c) + 1;
+    const [cx, cy] = d3.polygonCentroid(outer);
+    let best = null, bd = Infinity;
+    for (let j = 0; j + nh <= gh; j++) for (let i = 0; i + nw <= gw; i++) {
+      const s = S2[(j + nh) * (gw + 1) + i + nw] - S2[j * (gw + 1) + i + nw] - S2[(j + nh) * (gw + 1) + i] + S2[j * (gw + 1) + i];
+      if (s !== nw * nh) continue;
+      const mx = x0 + (i + nw / 2) * c, my = y0 + (j + nh / 2) * c, dd = (mx - cx) ** 2 + (my - cy) ** 2;
+      if (dd < bd) { bd = dd; best = [mx, my]; }
+    }
+    if (best) { pc.labels.push(...strokeText(txt, best[0] - w / 2, best[1] + hh / 2, hh)); pc.labelAt = best; return true; }
+  }
+  pc.noLabel = true; return false;
+}
+
+/* ── 판 배치: 실제 모양 래스터로 빈틈에 끼워 넣기 (회전 0/90/180/270°) ── */
+function rotPt(r, u, v, bw, bh) { return r === 0 ? [u, v] : r === 1 ? [bh - v, u] : r === 2 ? [bw - u, bh - v] : [v, bw - u]; }
+function xfItem(e) {
+  const { bx, by, bw, bh } = e.it, r = e.r || 0;
+  return p => { const q = rotPt(r, p[0] - bx, p[1] - by, bw, bh); return [q[0] + e.X, q[1] + e.Y]; };
+}
+async function nestPieces(items, W, H, margin, gap, onProg) {
+  const c = clamp(Math.max(W, H) / 460, .6, 3);
+  const Gw = Math.floor(W / c), Gh = Math.floor(H / c), mg = Math.ceil(margin / c), dg = Math.max(1, Math.ceil(gap / c));
+  const sheets = [];
+  const rfRow = (sh, y) => { const o = y * Gw; let run = 0; for (let x = Gw - 1; x >= 0; x--) { run = sh.occ[o + x] ? 0 : run + 1; sh.rf[o + x] = run; } };
+  const newSheet = () => {
+    const sh = { items: [], occ: new Uint8Array(Gw * Gh), rf: new Int32Array(Gw * Gh), area: 0 };
+    for (let y = 0; y < Gh; y++) for (let x = 0; x < Gw; x++) if (x < mg || y < mg || x >= Gw - mg || y >= Gh - mg) sh.occ[y * Gw + x] = 1;
+    for (let y = 0; y < Gh; y++) rfRow(sh, y);
+    sheets.push(sh); return sh;
+  };
+  const masksOf = it => {
+    const out = [];
+    for (const r of [0, 1, 2, 3]) {
+      const rw = r % 2 ? it.bh : it.bw, rh = r % 2 ? it.bw : it.bh;
+      const w = Math.ceil(rw / c) + 1, h = Math.ceil(rh / c) + 1;
+      if (w > Gw - 2 * mg || h > Gh - 2 * mg) continue;
+      const polys = it.polys.map(p => p.map(ring => ring.map(([x, y]) => rotPt(r, x - it.bx, y - it.by, it.bw, it.bh))));
+      const m = rasterPolys(polys, c, w, h, true);
+      const dm = dilate(m, w, h, dg);
+      out.push({ r, w, h, runs: maskRuns(m, w, h), druns: maskRuns(dm, w + 2 * dg, h + 2 * dg) });
+    }
+    return out;
+  };
+  const find = (sh, mk, limit) => {
+    const { w, h, runs } = mk, rf = sh.rf;
+    for (let Y = 0; Y + h <= Gh; Y++) {
+      if (Y * Gw >= limit) return null;
+      let X = 0;
+      scan: while (X + w <= Gw) {
+        for (let r = 0; r < h; r++) {
+          const rr = runs[r], o = (Y + r) * Gw + X;
+          for (let k = 0; k < rr.length; k += 2) {
+            const f = rf[o + rr[k]];
+            if (f < rr[k + 1] - rr[k]) { X += f + 1; continue scan; }
+          }
+        }
+        return { X, Y, score: Y * Gw + X };
+      }
+    }
+    return null;
+  };
+  const put = (sh, it, mk, X, Y) => {
+    const { druns, h } = mk;
+    for (let r = 0; r < druns.length; r++) {
+      const y = Y + r - dg; if (y < 0 || y >= Gh) continue;
+      const rr = druns[r];
+      for (let k = 0; k < rr.length; k += 2) for (let x = Math.max(0, X + rr[k] - dg); x < Math.min(Gw, X + rr[k + 1] - dg); x++) sh.occ[y * Gw + x] = 1;
+      rfRow(sh, y);
+    }
+    sh.items.push({ it, X: X * c, Y: Y * c, r: mk.r });
+    sh.area += pieceArea(it);
+  };
+  const order = items.slice().sort((a, b) => b.bw * b.bh - a.bw * a.bh);
+  const startOf = {};
+  for (let n = 0; n < order.length; n++) {
+    const it = order[n];
+    if (n % 6 === 5) { onProg && onProg(n / order.length); await yieldUI(); }
+    const mks = masksOf(it);
+    if (!mks.length) { // 작업판보다 큰 조각: 따로 한 장
+      it.oversize = true; const sh = newSheet(); sh.items.push({ it, X: margin, Y: margin, r: 0 }); sh.area += pieceArea(it); sh.full = true; continue;
+    }
+    let done = false;
+    for (let si = startOf[it.shapeKey] || 0; si < sheets.length && !done; si++) {
+      const sh = sheets[si]; if (sh.full) continue;
+      let best = null;
+      for (const mk of mks) { const p = find(sh, mk, best ? best.score : Infinity); if (p && (!best || p.score < best.score)) best = Object.assign(p, { mk }); }
+      if (best) { put(sh, it, best.mk, best.X, best.Y); if (it.shapeKey) startOf[it.shapeKey] = si; done = true; }
+    }
+    if (!done) {
+      const sh = newSheet(); let best = null;
+      for (const mk of mks) { const p = find(sh, mk, best ? best.score : Infinity); if (p && (!best || p.score < best.score)) best = Object.assign(p, { mk }); }
+      if (best) put(sh, it, best.mk, best.X, best.Y);
+      else { sh.items.push({ it, X: margin, Y: margin, r: 0 }); it.oversize = true; }
+      if (it.shapeKey) startOf[it.shapeKey] = sheets.length - 1;
+    }
+  }
+  onProg && onProg(1);
+  for (const sh of sheets) { sh.use = sh.area / (W * H); delete sh.occ; delete sh.rf; }
+  return sheets;
+}
+function pieceArea(it) { let a = 0; for (const p of it.polys) p.forEach((r, i) => { a += (i ? -1 : 1) * ringArea(r); }); return Math.max(0, a); }
+
+/* ── SVG / DXF 내보내기 (각인 → 번호 → 안쪽 자르기 → 바깥 자르기 순서) ── */
+function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
+  const ve = forScreen ? ' vector-effect="non-scaling-stroke"' : '';
+  let eng = '', lab = '', cin = '', cout = '', fill = '';
+  for (const e of sheet.items) {
+    const T = xfItem(e), it = e.it, map = r => r.map(T);
+    for (const l of it.engrave) eng += `<path d="${pathD(map(l), false)}"${ve}/>`;
+    for (const l of it.labels || []) lab += `<path d="${pathD(map(l), false)}"${ve}/>`;
+    const cp = cutPolysOf(it, kerf);
+    for (const p of cp) p.forEach((r, i) => { const d = `<path d="${pathD(map(r), true)}"${ve}/>`; if (i) cin += d; else cout += d; });
+    if (forScreen) for (const p of it.polys) fill += `<path d="${p.map(r => pathD(map(r), true)).join('')}"/>`;
+  }
+  const sw = forScreen ? 1 : 0.1, bg = forScreen ? (sheet.group === 'mass' ? '#eef0ee' : '#ead9c2') : null;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
+    (forScreen ? `<rect width="${W}" height="${H}" fill="${bg}"/><g fill="${sheet.group === 'mass' ? 'rgba(255,255,255,.75)' : 'rgba(255,248,238,.55)'}" fill-rule="evenodd">${fill}</g>` : '') +
+    `<g id="1_engrave" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .7 : 1)}">${eng}</g>` +
+    `<g id="2_labels" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .6 : 1)}" stroke-linecap="round">${lab}</g>` +
+    `<g id="3_cut_inner" fill="none" stroke="#ff0000" stroke-width="${sw}">${cin}</g>` +
+    `<g id="4_cut_outer" fill="none" stroke="#ff0000" stroke-width="${sw}">${cout}</g></svg>`;
+}
+function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
+  if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
+  const items = sheet.items.map(e => ({ e, T: xfItem(e) }));
+  for (const { e, T } of items) for (const l of e.it.engrave) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
+  for (const { e, T } of items) for (const l of e.it.labels || []) dxfPoly(out, 'LABEL', l.map(T), false, ox, oy, H);
+  for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) p.forEach((r, i) => { if (i) dxfPoly(out, 'CUT', r.map(T), true, ox, oy, H); });
+  for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) dxfPoly(out, 'CUT', p[0].map(T), true, ox, oy, H);
+}
+
+/* ── 블록 재료(아이소핑크 등)·폼보드용 1:1 재단 도안 (종이 A4 가로) ── */
+async function massTemplates(M, MASS) {
+  const { st } = M, items = [], list = [];
+  for (const b of M.bld) {
+    if (b.model) continue;
+    if (ringArea(b.pts) < 1) continue;
+    const F = massForm(b, st, S.lod);
+    const parts = F.tiers.map((t, i) => ({ ring: t.ring, hmm: t.z1 - t.z0 + (i === 0 ? (b.sink || 0) : 0) + (i === 0 && F.roof ? (F.roof.z1 - F.roof.z0) : 0), tag: F.tiers.length > 1 ? `-${i + 1}` : '', roof: i === 0 && F.roof ? F.roof.type : '' }));
+    if (F.core) parts.push({ ring: F.core.ring, hmm: F.core.z1 - F.core.z0, tag: '-R', roof: '' });
+    for (const pt of parts) {
+      const ring = pt.ring, xs = ring.map(p => p[0]), ys = ring.map(p => p[1]), mx = Math.min(...xs), my = Math.min(...ys);
+      const pr = ring.map(([x, y]) => [x - mx, y - my]), hmm = pt.hmm;
+      const cnt = MASS.how === 'block' ? Math.max(1, Math.ceil(hmm / MASS.t - .02)) : Math.max(1, Math.round(hmm / MASS.t));
+      list.push({ n: b.n, hmm, cnt });
+      const it = { polys: [[pr.concat([pr[0]])]], engrave: [], labels: [], texts: [], bx: 0, by: 0, bw: Math.max(...xs) - mx, bh: Math.max(...ys) - my, n: b.n + pt.tag, hmm, cnt, roof: pt.roof };
+      if (!placeLabelPoly(it, `B${b.n}${pt.tag}`, 2.2)) it.noLabel = true;
+      items.push(it);
+    }
+  }
+  if (!items.length) return null;
+  const sheets = await nestPieces(items, 297, 210, 10, 4);
+  return { sheets, list, W: 297, H: 210 };
+}
+function templateSVG(t, i, MASS, st) {
+  const sh = t.sheets[i]; let lines = '', txt = '';
+  for (const e of sh.items) {
+    const T = xfItem(e), it = e.it;
+    lines += `<path d="${pathD(it.polys[0][0].map(T), true)}"/>`;
+    for (const l of it.labels) lines += `<path d="${pathD(l.map(T), false)}" stroke-width=".25"/>`;
+    const [x, y] = T([it.bw / 2, it.bh]);
+    txt += `<text x="${f2(x)}" y="${f2(y + 3.6)}" text-anchor="middle">B${it.n} 높이 ${it.hmm.toFixed(1)}mm${it.cnt > 1 ? ` (${MASS.t}mm × ${it.cnt}장)` : ''}${it.roof ? ' · ' + (it.roof === 'hip' ? '모임' : '박공') + '지붕은 깎아서' : ''}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">` +
+    `<rect width="297" height="210" fill="#fff"/><g fill="none" stroke="#111" stroke-width=".3">${lines}</g>` +
+    `<g font-family="Pretendard, Malgun Gothic, sans-serif" font-size="2.6" fill="#333">${txt}</g>` +
+    `<g font-family="Pretendard, Malgun Gothic, sans-serif" font-size="3" fill="#111"><text x="10" y="6.5">매스 재단 도안 ${i + 1}/${t.sheets.length} · 1:${st.scale} · ${MASS.name} · 100% 크기로 인쇄</text></g>` +
+    `<g stroke="#111" stroke-width=".3"><path d="M247 203h40M247 201v4M287 201v4"/></g><text x="267" y="200" font-size="2.6" text-anchor="middle" font-family="sans-serif">40mm (인쇄 확인용)</text></svg>`;
+}
+
+/* ── 재료비 견적 ── */
+function priceOf(id, def) { const ov = +fabStore.get('smm_price_' + id, 0); return ov > 0 ? { v: ov, own: true } : { v: def, own: false }; }
+function massVolume(M) { let v = 0; for (const b of M.bld) v += ringArea(b.pts) * (b.h * 1000 / M.st.scale + (b.sink || 0)); return v; } // mm³
+// 줄 = { id, what, qty, qtyTxt, base(기준 단가), baseTxt(기준 크기), unit(실제 단가), src }
+function fabCost(M) {
+  const st = M.st, L = M.laser, lines = [];
+  if (L && L.tSheets.length) {
+    const ref = FAB_SHEET_PRICE.find(p => st.matName.startsWith(p.key)) || { key: st.matName, w: 600, h: 400, won: 5000, src: '추정' };
+    const p = priceOf(ref.key, ref.won);
+    lines.push({ id: ref.key, what: '대지 · ' + st.matName, qty: L.tSheets.length, qtyTxt: L.tSheets.length + '장', base: p.v, baseTxt: ref.w + '×' + ref.h, unit: p.v * st.bedW * st.bedH / (ref.w * ref.h), src: p.own ? '직접 입력' : ref.src });
+  }
+  const MS = massMat(st.massMat), nb = M.bld.filter(b => !b.model).length;
+  if (MS.how === 'stack' && L && L.mSheets.length) {
+    const p = priceOf(MS.id, MS.price.won);
+    lines.push({ id: MS.id, what: '매스 · ' + MS.name, qty: L.mSheets.length, qtyTxt: L.mSheets.length + '장', base: p.v, baseTxt: MS.price.w + '×' + MS.price.h, unit: p.v * st.bedW * st.bedH / (MS.price.w * MS.price.h), src: p.own ? '직접 입력' : MS.price.src });
+  } else if (MS.how === 'block' && nb) {
+    const p = priceOf(MS.id, MS.price.won), n = Math.max(1, Math.ceil(massVolume(M) / (MS.price.w * MS.price.h * MS.t) / .55));
+    lines.push({ id: MS.id, what: '매스 · ' + MS.name, qty: n, qtyTxt: n + '장', base: p.v, baseTxt: MS.price.w + '×' + MS.price.h + '×' + MS.t + 'T', unit: p.v, src: p.own ? '직접 입력' : MS.price.src });
+  }
+  if ((MS.how === 'print' && M.bld.length) || M.bld.some(b => b.model)) {
+    const vol = MS.how === 'print' ? massVolume(M) : M.bld.filter(b => b.model).reduce((s, b) => s + ringArea(b.pts) * (b.hModel || b.h) * 1000 / st.scale, 0);
+    const g = Math.max(1, Math.round(vol / 1000 * 1.24 * .35)), pr = FAB_MASS.find(m => m.id === 'print'), p = priceOf('print', pr.price.perKg);
+    lines.push({ id: 'print', what: '매스 · PLA 필라멘트', qty: g, qtyTxt: g + 'g', base: p.v, baseTxt: '1kg', unit: p.v / 1000, src: p.own ? '직접 입력' : pr.price.src + ' · 채움 약 35%' });
+  }
+  const rate = +fabStore.get('smm_laser_rate', 0), mins = L ? L.cutLen / st.speed / 60 : 0;
+  if (rate > 0 && mins) lines.push({ id: 'laser', what: '레이저 이용료', qty: Math.ceil(mins), qtyTxt: Math.ceil(mins) + '분', unit: rate, src: '직접 입력', fixed: true });
+  return { lines, total: lines.reduce((s, l) => s + l.qty * l.unit, 0), mins, rate };
+}
+function costHTML(M, compact) {
+  const C = fabCost(M);
+  if (!C.lines.length) return '';
+  if (compact) return `<div class="ih"><svg class="i"><use href="#i-file"/></svg>예상 재료비<span class="tag">대략</span></div>
+    <div class="cost-total">${wonFmt(C.total)}</div>
+    <div class="cost-mini">${C.lines.map(l => `<div><span>${l.what}</span><b>${l.qtyTxt}</b></div>`).join('')}</div>
+    <div class="hint">온라인몰 시세로 낸 대략값이에요. 단가는 오른쪽 표에서 고칠 수 있어요.</div>`;
+  return `<div class="costcard"><div class="cc-head"><div><small>예상 재료비 · 대략</small><b>${wonFmt(C.total)}</b></div>
+      <label class="cc-rate">레이저 이용료<span class="unit"><input id="laserRate" type="number" min="0" step="100" value="${C.rate || ''}" placeholder="0"><span>원/분</span></span></label></div>
+    <table class="cc"><tr><th>항목</th><th>수량</th><th>기준 단가</th><th>금액</th></tr>
+    ${C.lines.map(l => `<tr><td>${l.what}<small class="src">${l.src}</small></td><td>${l.qtyTxt}</td>
+      <td>${l.fixed ? wonFmt(l.unit) + '/분' : `<span class="pinw"><input class="pin" data-pid="${l.id}" type="number" min="0" step="100" value="${Math.round(l.base)}" aria-label="${l.what} 단가"><small>/${l.baseTxt}</small></span>`}</td>
+      <td><b>${wonFmt(l.qty * l.unit)}</b></td></tr>`).join('')}</table>
+    <div class="hint">작업판이 기준 크기와 다르면 넓이 비율로 바꿔 계산해요. 배송비는 빠져 있고, 10장 이상 묶음으로 사면 보통 장당 값이 내려가요.</div></div>`;
+}
+/* ── 제작 파일 화면 ── */
+function renderSheets(M) {
+  const { st, laser, N, I } = M;
+  const box = $('sheets');
+  const mins = laser.cutLen / st.speed / 60;
+  const tS = laser.tSheets, mS = laser.mSheets, MS = laser.MASS;
+  const usedA = tS.reduce((s, x) => s + x.area, 0), useAll = tS.length ? usedA / (tS.length * st.bedW * st.bedH) : 0;
+  const last = tS.at(-1);
+  const warns = [];
+  if (N > 40) warns.push(`층이 ${N + 1}장으로 많아요. 등고 정리를 <b>단순</b>으로 하거나, 축척을 줄이거나, 두꺼운 판을 써 보세요.`);
+  if (N === 0) warns.push('대상지가 거의 평지라서 등고선 층이 없어요. 수직 과장을 높여 보세요.');
+  if (laser.bldPieces.length >= 3000) warns.push('매스 판이 너무 많아서 3000장에서 멈췄어요. 매스는 3D 프린트나 아이소핑크를 추천해요.');
+  if (laser.sheets.some(s => s.items.some(x => x.it.oversize))) warns.push('작업판보다 큰 조각이 있어요. 작업판 크기를 키우거나 범위를 줄여 주세요.');
+  const noLabel = laser.pieces.filter(p => p.noLabel).length;
+  if (noLabel) warns.push(`${noLabel}개 조각은 너무 작아서 번호를 못 새겼어요. 아래 쌓는 순서표를 보고 맞춰 주세요.`);
+  if (last && tS.length > 1 && last.use < .22) warns.push(`마지막 판은 ${(last.use * 100).toFixed(0)}%만 써요. 작업판을 한 단계 큰 것으로 바꾸거나, 등고 정리를 <b>단순</b>으로 하면 한 장 줄어들 수 있어요.`);
+
+  const fmtMin = m => m < 60 ? m.toFixed(0) + '분' : (m / 60).toFixed(1) + '시간';
+  let html = `<div class="toolbar"><h3>제작 파일</h3>
+    <button class="btn pri" id="dlDxfAll"><svg class="i"><use href="#i-down"/></svg>대지 판 DXF</button>
+    <button class="btn" id="dlAll"><svg class="i"><use href="#i-down"/></svg>판별 SVG</button>
+    <button class="btn" id="dlAsm"><svg class="i"><use href="#i-file"/></svg>쌓는 순서표</button>
+    ${mS.length ? `<button class="btn" id="dlMassDxf"><svg class="i"><use href="#i-down"/></svg>매스 판 DXF</button>` : ''}
+    ${M.templates ? `<button class="btn" id="dlMassTpl"><svg class="i"><use href="#i-down"/></svg>매스 재단 도안</button>` : ''}
+    ${M.bld.length ? `<button class="btn" id="dlBldStl"><svg class="i"><use href="#i-cube"/></svg>매스 STL</button>` : ''}</div>
+  <div class="fabtop">
+    <div class="stats">
+      <div class="stat"><div class="k">모형 크기</div><div class="v">${M.mw.toFixed(0)}×${M.mh.toFixed(0)}<small>mm</small></div></div>
+      <div class="stat"><div class="k">대지 층 수</div><div class="v">${N + 1}<small>층</small></div></div>
+      <div class="stat"><div class="k">완성 높이</div><div class="v">${((N + 1) * st.t).toFixed(0)}<small>mm</small></div></div>
+      <div class="stat"><div class="k">등고 간격</div><div class="v">${I.toFixed(1)}<small>m</small></div></div>
+      <div class="stat hl"><div class="k">대지 판</div><div class="v">${tS.length}<small>장</small></div></div>
+      <div class="stat hl"><div class="k">판 사용률</div><div class="v">${(useAll * 100).toFixed(0)}<small>%</small></div></div>
+      <div class="stat"><div class="k">자르는 길이</div><div class="v">${(laser.cutLen / 1000).toFixed(1)}<small>m</small></div></div>
+      <div class="stat"><div class="k">예상 커팅 시간</div><div class="v">${fmtMin(mins)}</div></div>
+    </div>
+    <div id="costMain">${costHTML(M)}</div>
+  </div>`;
+  html += warns.map(w => `<div class="warnbox"><svg class="i"><use href="#i-warn"/></svg><span>${w}</span></div>`).join('');
+  html += `<div class="legend">
+    <span><i style="background:var(--cut)"></i>자르기 <code>CUT</code> 안쪽 구멍 먼저, 바깥선 나중</span>
+    <span><i style="background:var(--eng)"></i>각인 <code>ENGRAVE</code> 윗층 자리·건물·도로</span>
+    <span><i style="background:var(--eng);opacity:.6"></i>번호 <code>LABEL</code> 쌓는 순서</span>
+    <span>커프 보정 <b id="kerfNote"></b></span></div>`;
+  const sheetCard = (s, i, gi, label) => {
+    const names = [...new Set(s.items.map(x => x.it.name || x.it.label))];
+    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em><span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
+      ${sheetSVG(s, st.bedW, st.bedH, true)}
+      <div class="parts">${names.slice(0, 30).join(' ')}${names.length > 30 ? ` 외 ${names.length - 30}개` : ''}</div></div>`;
+  };
+  html += `<h4 class="sub">대지 판 <small>${st.matName} · ${tS.length}장 · 숫자 = 쌓는 순서</small></h4><div class="sheetgrid">${tS.map((s, gi) => sheetCard(s, gi, gi, '대지')).join('')}</div>`;
+  if (mS.length) html += `<h4 class="sub">매스 판 <small>${MS.name} · ${mS.length}장 · B번호 = 건물</small></h4><div class="sheetgrid">${mS.map((s, gi) => sheetCard(s, tS.length + gi, gi, '매스')).join('')}</div>`;
+  if (M.templates) html += `<h4 class="sub">매스 재단 도안 <small>${MS.name} · A4 ${M.templates.sheets.length}장 · 종이에 100%로 인쇄해 붙이고 자르기</small></h4>
+    <div class="sheetgrid tpl">${M.templates.sheets.map((s, i) => `<div class="sheet"><div class="head"><b>도안 ${i + 1}</b><span><button data-tpl="${i}">SVG</button></span></div>${templateSVG(M.templates, i, MS, st)}</div>`).join('')}</div>`;
+
+  // 쌓는 순서
+  const where = new Map(); laser.sheets.forEach((s, i) => s.items.forEach(x => where.set(x.it, i + 1)));
+  html += `<div class="howto"><div class="order"><h4 class="sub">쌓는 순서 <small>판에 새긴 숫자대로 1번(바닥판)부터</small></h4><table class="asm"><tr><th>순서</th><th>조각</th><th>판</th><th>올라가는 매스</th></tr>`;
+  for (let k = 0; k <= N; k++) {
+    const ps = laser.pieces.filter(p => p.layer === k); if (!ps.length) continue;
+    const bs = M.bld.filter(b => b.k === k);
+    html += `<tr><td><span class="ord">${k + 1}</span></td><td>${ps.length}개${ps.some(p => p.tile) ? ` <small>(${[...new Set(ps.map(p => p.tile))].join(' ')})</small>` : ''}${ps.some(p => p.noLabel) ? ' <small>번호 없는 작은 조각 포함</small>' : ''}</td><td>${[...new Set(ps.map(p => where.get(p)))].map(n => n <= tS.length ? n : '').join(', ')}</td><td>${bs.length ? bs.slice(0, 8).map(b => 'B' + b.n).join(' ') + (bs.length > 8 ? ` 외 ${bs.length - 8}` : '') : ''}</td></tr>`;
+  }
+  html += `</table></div><div class="tips"><h4 class="sub">효율적으로 뽑는 순서</h4><ol>
+    <li><b>판 번호 순서대로</b> 잘라요. 파일 안에서도 각인 → 번호 → 안쪽 구멍 → 바깥선 순서라서 조각이 중간에 빠지지 않아요.</li>
+    <li>작은 조각은 큰 조각의 빈틈과 구멍 안에 들어가 있어요. <b>판에서 뗄 때 숫자별로 바로 모아</b> 두면 잃어버리지 않아요.</li>
+    <li>판이 휘면 초점이 어긋나요. 모서리를 마스킹테이프나 핀으로 고정하고, 첫 판은 시험 컷으로 출력 세기를 맞춰요.</li>
+    <li>쌓을 때는 <b>1번부터</b>, 아래 판에 새겨진 파란 위치선에 다음 번호 조각을 맞춰 목공풀을 얇게 발라요.</li>
+    <li>매스는 ${MS.how === 'none' ? '만들지 않아요.' : `<b>${MS.name}</b>로 따로 만들고, ${st.massFix === 'socket' ? `대지의 소켓 구멍(공차 ${st.tol}mm)에 끼워요. 풀 없이 빼고 끼울 수 있어서 대안 비교에 좋아요.` : '각인된 자리에 맞춰 붙여요.'}`}</li>
+  </ol></div></div>`;
+  html += siteExportHTML(M);
+  box.innerHTML = html;
+  bindSiteExport(M);
+  const kerf = () => settings().kerf;
+  const showKerf = () => { const k = kerf(); $('kerfNote').textContent = k > 0 ? `${k}mm (받는 파일에만)` : '꺼짐'; };
+  showKerf(); $('kerf').oninput = showKerf;
+  const pre = (i) => i < tS.length ? 'site' : 'mass';
+  const name = (i, ext) => `${pre(i)}_1-${st.scale}_${laser.sheets[i].t}mm_sheet${String((i < tS.length ? i : i - tS.length) + 1).padStart(2, '0')}.${ext}`;
+  const svgOf = i => sheetSVG(laser.sheets[i], st.bedW, st.bedH, false, kerf());
+  const dxfOf = i => dxfDoc(out => dxfSheet(out, laser.sheets[i], 0, 0, st.bedW, st.bedH, kerf(), false), st.bedW, st.bedH);
+  box.querySelectorAll('button[data-sheet]').forEach(b => b.onclick = () => { const i = +b.dataset.sheet; download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); });
+  box.querySelectorAll('button[data-dxf]').forEach(b => b.onclick = () => { const i = +b.dataset.dxf; download(name(i, 'dxf'), dxfOf(i), 'application/dxf'); });
+  box.querySelectorAll('button[data-tpl]').forEach(b => b.onclick = () => { const i = +b.dataset.tpl; download(`mass_template_${i + 1}.svg`, templateSVG(M.templates, i, MS, st), 'image/svg+xml'); });
+  $('dlAll').onclick = async () => { for (let i = 0; i < laser.sheets.length; i++) { download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); await sleep(350); } };
+  const allDxf = (list, fname) => {
+    const gapX = 30, n = list.length;
+    const doc = dxfDoc(out => list.forEach((s, i) => {
+      dxfSheet(out, s, i * (st.bedW + gapX), 0, st.bedW, st.bedH, kerf(), true);
+      out.push('0', 'TEXT', '8', 'SHEET', '10', String(i * (st.bedW + gapX)), '20', String(st.bedH + 8), '30', '0', '40', '10', '1', `SHEET ${i + 1}`);
+    }), n * (st.bedW + gapX), st.bedH + 20);
+    download(fname, doc, 'application/dxf');
+  };
+  $('dlDxfAll').onclick = () => allDxf(tS, `site_1-${st.scale}_${st.t}mm_all_sheets.dxf`);
+  if ($('dlMassDxf')) $('dlMassDxf').onclick = () => allDxf(mS, `mass_1-${st.scale}_${MS.t}mm_all_sheets.dxf`);
+  if ($('dlMassTpl')) $('dlMassTpl').onclick = async () => { for (let i = 0; i < M.templates.sheets.length; i++) { download(`mass_template_${i + 1}.svg`, templateSVG(M.templates, i, MS, st), 'image/svg+xml'); await sleep(300); } };
+  if ($('dlBldStl')) $('dlBldStl').onclick = () => {
+    const grp = new THREE.Group(); addBuildings3d(grp, M, () => 0, 0, true);
+    download(`mass_1-${st.scale}_${M.bld.length}.stl`, stlFrom(grp, () => true), 'model/stl');
+  };
+  $('dlAsm').onclick = () => {
+    let csv = '﻿순서,조각,구역,판번호,올라가는 매스\n';
+    for (const p of laser.pieces) csv += `${p.order},${p.name},${p.tile || '전체'},${where.get(p)},${M.bld.filter(b => b.k === p.layer).map(b => 'B' + b.n).join(' ')}\n`;
+    const seen = new Set();
+    for (const p of laser.bldPieces) { if (seen.has(p.label)) continue; seen.add(p.label); csv += `매스,${p.label},${p.count}장 쌓기,${where.get(p)},\n`; }
+    download('stacking_order.csv', csv, 'text/csv');
+  };
+  bindCost(M);
+}
+function bindCost(M) {
+  const refresh = () => { const c = $('costMain'); if (c) { c.innerHTML = costHTML(M); bindCost(M); } const sd = $('costSide'); if (sd) sd.innerHTML = costHTML(M, true); };
+  document.querySelectorAll('#costMain input.pin').forEach(inp => inp.onchange = () => { fabStore.set('smm_price_' + inp.dataset.pid, Math.max(0, +inp.value || 0)); refresh(); });
+  if ($('laserRate')) $('laserRate').onchange = () => { fabStore.set('smm_laser_rate', Math.max(0, +$('laserRate').value || 0)); refresh(); };
+  const sd = $('costSide'); if (sd) sd.innerHTML = costHTML(M, true);
+}
+// 3D 프린트 모드: 견적은 PLA 기준
+window.renderPrintPanel = (orig => function (M) { orig(M); const sd = $('costSide'); if (sd) sd.innerHTML = costHTML(M, true); })(window.renderPrintPanel);
+// 3D 프린트 모드도 대지/매스 구분 · 선택 · 시점 유지
+window.buildPrint = (orig => async function (M) {
+  const keep = R && R.keepCam && R.frame ? { p: R.camera.position.clone(), t: R.controls.target.clone() } : null;
+  await orig(M);
+  if (M.print) M.print.group.traverse(o => { if (!o.userData.bld && (o.isMesh || o.isLineSegments)) { let p = o.parent, inB = false; while (p) { if (p.userData && p.userData.bld) inB = true; p = p.parent; } if (!inB) o.userData.terrain = true; } });
+  if (keep) { R.camera.position.copy(keep.p); R.controls.target.copy(keep.t); R.dirty = true; }
+  R.keepCam = false; fabAfter3d(M);
+})(window.buildPrint);
+
+/* ── 3D 미리보기: 대지 + 매스 (따로 보기 · 띄우기 · 선택) ── */
+function render3dLaser(M) {
+  const keep = R && R.keepCam && R.frame ? { p: R.camera.position.clone(), t: R.controls.target.clone() } : null;
+  clear3d();
+  const { st, laser, mw, mh } = M;
+  const mat = new THREE.MeshStandardMaterial({ color: st.matColor, roughness: .85 });
+  const matEdge = new THREE.LineBasicMaterial({ color: 0x6b4a2b, transparent: true, opacity: .32 });
+  const g = new THREE.Group(); g.position.set(-mw / 2, 0, -mh / 2); g.userData.site = true;
+  const layers = d3.range(M.N + 1).map(k => { const lg = new THREE.Group(); lg.position.y = k * st.t; g.add(lg); return lg; });
+  for (const pc of laser.pieces) {
+    const geo = new THREE.ExtrudeGeometry(pc.polys.map(shapeFrom), { depth: st.t, bevelEnabled: false, curveSegments: 1 });
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true;
+    m.position.set(pc.ox, 0, pc.oy); m.userData.terrain = true;
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), matEdge));
+    layers[pc.layer].add(m);
+  }
+  const tmp = new THREE.Group();
+  addBuildings3d(tmp, M, () => 0);
+  [...tmp.children].forEach(m => { const k = m.userData.b.k ?? M.layerOf(m.userData.b.e); m.position.y = st.t; m.userData.baseY = m.position.y; layers[k].add(m); });
+  if (M.roads.length) {
+    const byLayer = {}, inMod = ([x, y]) => x >= 0 && y >= 0 && x <= mw && y <= mh;
+    for (const r of M.roads) for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], c = r[i]; if (!inMod(a) || !inMod(c)) continue;
+      const k = M.layerOf(M.elevAtMM((a[0] + c[0]) / 2, (a[1] + c[1]) / 2));
+      (byLayer[k] = byLayer[k] || []).push(a[0], st.t + .06, a[1], c[0], st.t + .06, c[1]);
+    }
+    const rm = new THREE.LineBasicMaterial({ color: 0x4a3a2c, transparent: true, opacity: .55 });
+    for (const k in byLayer) {
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(byLayer[k], 3));
+      const ls = new THREE.LineSegments(lg, rm); ls.userData.terrain = true; layers[k].add(ls);
+    }
+  }
+  R.root.add(g); R.siteGroup = g;
+  R.layers = layers; R.t = st.t;
+  $('stackR').max = M.N; $('stackR').value = M.N; $('expR').value = 0; applyStack();
+  ['grpStack', 'grpExp', 'sepExp'].forEach(id => $(id).style.display = '');
+  $('tool3d').style.display = '';
+  frame3d(mw, mh, (M.N + 1) * st.t);
+  if (keep) { R.camera.position.copy(keep.p); R.controls.target.copy(keep.t); R.dirty = true; }
+  R.keepCam = false;
+  $('ov3d').style.display = '';
+  const MS = massMat(st.massMat);
+  $('ov3d').innerHTML = `<b>레이저 적층</b> · ${st.matName} ${M.N + 1}층 · 높이 ${((M.N + 1) * st.t).toFixed(0)}mm<br>` +
+    `<span>매스 ${M.bld.length}동 · ${MS.short}${st.massFix === 'socket' ? ` · 소켓 공차 ${st.tol}mm` : ''}</span><br>` +
+    `<span class="sub">건물을 누르면 선택돼요 · Delete 키로 지우기</span>`;
+  fabAfter3d(M);
+}
+function addBuildings3d(g, M, zOf, sinkAdd = 0, forStl = false) {
+  const { st } = M;
+  if (!M.bld.length) return;
+  const MS = massMat(st.massMat);
+  const mat = new THREE.MeshStandardMaterial({ color: MS.how === 'none' ? 0xffffff : MS.color, roughness: .7, transparent: MS.how === 'none', opacity: MS.how === 'none' ? .35 : 1 });
+  for (const b of M.bld) {
+    const sink = (b.sink || 0) + sinkAdd;
+    let m;
+    if (b.model && S.models && S.models[b.model.id]) m = modelMesh(b, M, mat, sink);
+    else {
+      if (openRing(b.pts).length < 3 || ringArea(b.pts) < .3) continue;
+      m = formMesh(massForm(b, st, S.lod), mat, sink);
+    }
+    if (forStl) m.position.y = sink; else m.position.y = zOf(b);
+    m.userData.bld = true; m.userData.b = b; m.userData.key = b.key;
+    g.add(m);
+  }
+}
+// 올린 모델을 건물 자리에 맞춰 배치 (모델 원점: 바닥 가운데, Y 위)
+function modelMesh(b, M, mat, sink) {
+  const md = S.models[b.model.id], st = M.st, rot = b.model.rot || 0;
+  const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  let k;
+  if (b.model.fit === 'real') k = b.model.k * 1000 / st.scale;
+  else {
+    const fw = Math.max(...xs) - Math.min(...xs), fd = Math.max(...ys) - Math.min(...ys);
+    const sw = Math.abs(Math.cos(rot)) > .5 ? md.size.x : md.size.z, sd = Math.abs(Math.cos(rot)) > .5 ? md.size.z : md.size.x;
+    k = Math.min(fw / sw, fd / sd);
+  }
+  const grp = new THREE.Group();
+  const inner = md.obj.clone(true);
+  inner.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
+  inner.scale.setScalar(k); inner.rotation.y = -rot;
+  grp.add(inner);
+  // 소켓에 박히는 받침: 발자국 그대로 sink 깊이
+  if (sink > 0) {
+    let pts = b.pts.slice(); if (pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop();
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x - cx, -(y - cy)))), { depth: sink, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2); geo.translate(0, -sink, 0);
+    const plug = new THREE.Mesh(geo, mat); grp.add(plug);
+  }
+  grp.position.set(cx, 0, cy);
+  b.hModel = md.size.y * k * st.scale / 1000;
+  return grp;
+}
+
+/* ── 보기 전환 · 매스 띄우기 · 선택 ── */
+S.view = 'all'; S.sel = null; S.models = S.models || {}; S.massFix = S.massFix || 'socket'; S.simp = S.simp ?? 1;
+function massMeshes() { const out = []; if (R && R.root) R.root.traverse(o => { if (o.userData && o.userData.bld) out.push(o); }); return out; }
+function applyView() {
+  if (!R || !R.root) return;
+  const lift = (+$('liftR').value / 100) * ((R.frame ? R.frame.z : 20) * 1.4 + 20);
+  R.root.traverse(o => {
+    if (!o.userData) return;
+    if (o.userData.terrain) o.visible = S.view !== 'mass';
+    if (o.userData.bld) {
+      o.visible = S.view !== 'site';
+      if (o.userData.baseY == null) o.userData.baseY = o.position.y;
+      o.position.y = o.userData.baseY + lift;
+    }
+  });
+  highlightSel();
+  R.dirty = true;
+}
+function highlightSel() {
+  for (const m of massMeshes()) {
+    const on = S.sel && m.userData.key === S.sel;
+    m.traverse(o => {
+      if (!o.isMesh) return;
+      if (!o.userData.baseMat) o.userData.baseMat = o.material;
+      if (on) { if (!o.userData.selMat) { o.userData.selMat = o.userData.baseMat.clone(); o.userData.selMat.color = new THREE.Color('#e2603a'); o.userData.selMat.emissive = new THREE.Color('#5a1d0b'); o.userData.selMat.transparent = false; o.userData.selMat.opacity = 1; } o.material = o.userData.selMat; }
+      else o.material = o.userData.baseMat;
+    });
+  }
+  if (R) R.dirty = true;
+}
+function fabAfter3d(M) {
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  if (S.sel && !M.bld.some(b => b.key === S.sel)) S.sel = null;
+  applyView(); renderSel(); renderEditSum();
+  $('massCount').textContent = `${M.bld.length}동`;
+  initPicking();
+}
+document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => { S.view = b.dataset.view; document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('on', x === b)); applyView(); });
+$('liftR').oninput = applyView;
+// app의 조립 단계/분해 보기 후에도 띄우기 유지
+{ const sR = $('stackR'), eR = $('expR'); const re = () => setTimeout(applyView, 0); sR.addEventListener('input', re); eR.addEventListener('input', re); }
+
+let fabPickInit = false;
+function initPicking() {
+  if (fabPickInit || !R) return; fabPickInit = true;
+  const el = R.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
+  let down = null;
+  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  el.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    const r = el.getBoundingClientRect();
+    v.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(v, R.camera);
+    if (S.placing) {
+      const targets = []; R.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.bld && !(o.parent && o.parent.userData.bld)) targets.push(o); });
+      const hit = ray.intersectObjects(targets, false)[0];
+      if (hit) placeModelAt(hit.point);
+      return;
+    }
+    const ms = massMeshes().filter(m => m.visible);
+    const hit = ray.intersectObjects(ms, true)[0];
+    let o = hit && hit.object; while (o && !(o.userData && o.userData.bld)) o = o.parent;
+    S.sel = o ? o.userData.key : null;
+    highlightSel(); renderSel();
+  });
+  window.addEventListener('keydown', e => {
+    if (S.tab !== 'v3d' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); delSel(); }
+    if (e.key === 'Escape') { S.sel = null; S.placing = null; highlightSel(); renderSel(); renderPlaceHint(); }
+  });
+}
+let fabLiveT = null;
+function liveRebuild(keepCam = true) {
+  if (!S.data) return;
+  clearTimeout(fabLiveT);
+  fabLiveT = setTimeout(() => {
+    if (R) R.keepCam = keepCam;
+    document.body.classList.add('live'); // 작은 수정은 화면을 가리지 않고 아래 작은 표시만
+    rebuild().catch(e => setStatus('실패: ' + e.message, true)).finally(() => document.body.classList.remove('live'));
+  }, 250);
+}
+function selB() { return S.model && S.model.bld.find(b => b.key === S.sel); }
+function delSel() {
+  const b = selB(); if (!b) return;
+  S.edit.del.add(b.key); S.sel = null;
+  toast(`B${b.n} 건물을 지웠어요. 왼쪽 매스 카드에서 되돌릴 수 있어요.`);
+  liveRebuild();
+}
+function renderSel() {
+  const box = $('selCard'), b = selB();
+  if (!b) { box.hidden = true; return; }
+  const st = S.model.st, mdlIds = Object.keys(S.models);
+  const hNow = b.model ? (b.hModel || b.h) : b.h;
+  box.hidden = false;
+  box.innerHTML = `<div class="sc-head"><b>건물 B${b.n}</b><span class="tag">${b.placed ? '내가 놓은 모델' : b.model ? '내 모델로 바꿈' : (b.src && b.src.name) || '기존 건물'}</span><button class="x" id="scClose" aria-label="닫기">×</button></div>
+    <div class="sc-kv"><div><i>바닥</i><b>${(b.k ?? 0) + 1}번 판 위</b></div><div><i>모형 높이</i><b>${(hNow * 1000 / st.scale).toFixed(1)}mm</b></div></div>
+    ${satThumb(...bLatLon(b))}
+    <div class="sc-links"><a href="https://map.kakao.com/link/roadview/${bLatLon(b).map(v => v.toFixed(6)).join(',')}" target="_blank" rel="noopener">카카오 로드뷰</a><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${bLatLon(b).map(v => v.toFixed(6)).join(',')}" target="_blank" rel="noopener">구글 스트리트뷰</a></div>
+    ${b.model ? '' : `<label>지붕 모양 <small class="auto">${S.lod < 2 ? '단순 단계에선 평지붕' : '자동: ' + ({ flat: '평지붕', gable: '박공', hip: '모임' }[b.roofAuto] || '평지붕')}</small></label><div class="chips roofc">${[['auto', '자동'], ['flat', '평지붕'], ['gable', '박공'], ['hip', '모임']].map(([v, t]) => `<button data-roof="${v}" class="${((S.edit.roof || {})[b.key] || 'auto') === v ? 'on' : ''}">${t}</button>`).join('')}</div>`}
+    ${b.model ? '' : `<label>실제 높이</label><div class="row"><div class="unit"><input id="scH" type="number" min="1" max="600" step="0.5" value="${(+b.h).toFixed(1)}"><span>m</span></div><div class="sc-floors">약 ${Math.max(1, Math.round(b.h / 3))}층</div></div>`}
+    <label>내 모델</label>
+    ${mdlIds.length ? `<div class="row"><select id="scMdl">${mdlIds.map(id => `<option value="${id}" ${b.model && b.model.id === id ? 'selected' : ''}>${S.models[id].name}</option>`).join('')}</select>
+      <button class="btn" id="scRepl">${b.model ? '다시 맞춤' : '이걸로 바꾸기'}</button></div>
+      ${b.model ? `<div class="row" style="margin-top:6px"><button class="btn" id="scRot">90° 돌리기</button>${b.placed ? '' : '<button class="btn" id="scOrig">원래 매스로</button>'}</div>` : ''}`
+      : `<button class="btn" id="scUp" style="width:100%;justify-content:center"><svg class="i"><use href="#i-up"/></svg>모델 파일 올리기</button>`}
+    <button class="btn danger" id="scDel" style="width:100%;justify-content:center;margin-top:10px"><svg class="i"><use href="#i-trash"/></svg>이 건물 지우기 <kbd>Del</kbd></button>`;
+  $('scClose').onclick = () => { S.sel = null; highlightSel(); renderSel(); };
+  $('scDel').onclick = delSel;
+  box.querySelectorAll('[data-roof]').forEach(x => x.onclick = () => { S.edit.roof = S.edit.roof || {}; if (x.dataset.roof === 'auto') delete S.edit.roof[b.key]; else S.edit.roof[b.key] = x.dataset.roof; if (S.lod < 2 && x.dataset.roof !== 'auto' && x.dataset.roof !== 'flat') { document.querySelector('#lodSeg button[data-v="2"]').click(); return; } liveRebuild(); });
+  if ($('scH')) $('scH').onchange = () => { const v = +$('scH').value; if (v > 0) { S.edit.h[b.key] = v; liveRebuild(); } };
+  if ($('scUp')) $('scUp').onclick = () => $('mdlFile').click();
+  if ($('scRepl')) $('scRepl').onclick = () => {
+    const id = $('scMdl').value;
+    if (b.placed) { const a = S.edit.add[+b.key.slice(1)]; a.id = id; }
+    else S.edit.repl[b.key] = { id, rot: (S.edit.repl[b.key] || {}).rot || 0, fit: 'fit' };
+    liveRebuild();
+  };
+  if ($('scRot')) $('scRot').onclick = () => {
+    if (b.placed) { const a = S.edit.add[+b.key.slice(1)]; a.rot = (a.rot + Math.PI / 2) % (2 * Math.PI); }
+    else { const r = S.edit.repl[b.key]; r.rot = ((r.rot || 0) + Math.PI / 2) % (2 * Math.PI); }
+    liveRebuild();
+  };
+  if ($('scOrig')) $('scOrig').onclick = () => { delete S.edit.repl[b.key]; liveRebuild(); };
+}
+function renderEditSum() {
+  const ed = S.edit; if (!ed) { $('editSum').innerHTML = ''; return; }
+  const nd = ed.del.size, nr = Object.keys(ed.repl).length, nh = Object.keys(ed.h).length + Object.keys(ed.roof || {}).length, na = ed.add.length;
+  if (!nd && !nr && !nh && !na) { $('editSum').innerHTML = `<div class="hint">3D 화면에서 건물을 누르면 지우거나 높이를 고치거나 내 모델로 바꿀 수 있어요.</div>`; return; }
+  $('editSum').innerHTML = `<div class="edits">${nd ? `<span>지운 건물 <b>${nd}</b></span>` : ''}${nr ? `<span>바꾼 건물 <b>${nr}</b></span>` : ''}${nh ? `<span>높이 고침 <b>${nh}</b></span>` : ''}${na ? `<span>놓은 모델 <b>${na}</b></span>` : ''}
+    <button class="btn" id="edUndo">모두 되돌리기</button></div>`;
+  $('edUndo').onclick = () => { S.edit = { del: new Set(), h: {}, repl: {}, add: [], roof: {} }; S.sel = null; liveRebuild(); };
+}
+
+/* ── 내 모델 올리기 ── */
+$('mdlBtn').onclick = () => $('mdlFile').click();
+$('mdlFile').onchange = async () => {
+  const f = $('mdlFile').files[0]; $('mdlFile').value = '';
+  if (!f) return;
+  try {
+    const ext = f.name.split('.').pop().toLowerCase();
+    let obj, zUp = false;
+    if (ext === 'glb' || ext === 'gltf') {
+      const buf = await f.arrayBuffer();
+      obj = await new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', g => res(g.scene), rej));
+    } else if (ext === 'obj') {
+      obj = new THREE.OBJLoader().parse(await f.text());
+    } else if (ext === 'stl') {
+      const geo = new THREE.STLLoader().parse(await f.arrayBuffer());
+      obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial()); zUp = true;
+    } else throw new Error('GLB · OBJ · STL 파일만 돼요.');
+    const id = 'm' + Date.now().toString(36);
+    S.models[id] = normModel(obj, zUp, f.name.replace(/\.[^.]+$/, ''));
+    renderMdlList();
+    toast(`${S.models[id].name} 모델을 올렸어요. 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
+    if (S.sel) renderSel();
+  } catch (e) { console.error(e); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
+};
+function normModel(obj, zUp, name) {
+  const holder = new THREE.Group(), inner = new THREE.Group();
+  inner.add(obj); if (zUp) inner.rotation.x = -Math.PI / 2;
+  holder.add(inner); holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  inner.position.set(-c.x, -box.min.y, -c.z);
+  const maxD = Math.max(size.x, size.y, size.z);
+  const unit = maxD > 400 ? 'mm' : maxD > 40 ? 'cm' : 'm'; // 크기로 단위 추측 (목록에서 바꿀 수 있어요)
+  return { name, obj: holder, size, zUp, unit, raw: obj };
+}
+const UNIT_K = { m: 1, cm: .01, mm: .001 };
+function renderMdlList() {
+  const ids = Object.keys(S.models);
+  $('mdlList').innerHTML = ids.map(id => {
+    const m = S.models[id], k = UNIT_K[m.unit];
+    return `<div class="mdl"><div class="mdl-t"><b>${m.name}</b><small>${(m.size.x * k).toFixed(1)} × ${(m.size.z * k).toFixed(1)} × 높이 ${(m.size.y * k).toFixed(1)}m</small></div>
+      <div class="mdl-a"><select data-unit="${id}" aria-label="모델 단위">${['m', 'cm', 'mm'].map(u => `<option ${u === m.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
+      <button class="btn" data-axis="${id}" title="위쪽 축 바꾸기">${m.zUp ? 'Z 위' : 'Y 위'}</button>
+      <button class="btn pri" data-place="${id}">빈 곳에 놓기</button></div></div>`;
+  }).join('');
+  $('mdlList').querySelectorAll('[data-unit]').forEach(s => s.onchange = () => { S.models[s.dataset.unit].unit = s.value; renderMdlList(); liveRebuild(); });
+  $('mdlList').querySelectorAll('[data-axis]').forEach(b => b.onclick = () => { const m = S.models[b.dataset.axis]; Object.assign(m, normModel(m.raw, !m.zUp, m.name)); renderMdlList(); liveRebuild(); });
+  $('mdlList').querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
+    if (!S.model) { toast('먼저 모형을 만들어 주세요.', 'warn'); return; }
+    S.placing = b.dataset.place; showTab('v3d'); renderPlaceHint();
+  });
+}
+function renderPlaceHint() {
+  const h = $('placeHint');
+  if (!S.placing) { h.hidden = true; return; }
+  h.hidden = false; h.innerHTML = `<b>${S.models[S.placing].name}</b> 놓을 자리를 대지 위에서 누르세요 <button class="btn" id="phCancel">취소 (Esc)</button>`;
+  $('phCancel').onclick = () => { S.placing = null; renderPlaceHint(); };
+}
+function placeModelAt(pt) {
+  const M = S.model, st = M.st, d = M.d, id = S.placing;
+  const g = R.siteGroup || R.root.children[0];
+  const lp = g.worldToLocal(pt.clone());
+  const xm = lp.x * st.scale / 1000 - d.W / 2, ym = d.H / 2 - lp.z * st.scale / 1000;
+  S.edit.add.push({ id, x: xm, y: ym, rot: 0, k: UNIT_K[S.models[id].unit] });
+  S.sel = 'a' + (S.edit.add.length - 1); S.placing = null; renderPlaceHint();
+  toast('모델을 놓았어요. 그 자리 등고가 평평하게 다시 계산돼요.', 'ok');
+  liveRebuild();
+}
+
+/* ── STEP 2 카드: 등고 정리 · 매스 재료 · 고정 방법 ── */
+{
+  const simpHints = ['데이터 높이 그대로 등고를 따요. 작은 굴곡과 조각까지 다 나와요.', '자잘한 굴곡과 작은 섬 조각을 정리해서, 대지의 큰 흐름(능선·골짜기·경사)이 분명하게 읽히게 해요.', '큰 지형만 남겨요. 조각 수와 커팅 시간이 크게 줄어서 빠른 매스 스터디 모형에 좋아요.'];
+  const setSimp = v => { S.simp = v; document.querySelectorAll('#simpSeg button').forEach(b => { const on = +b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); $('simpHint').textContent = simpHints[v]; };
+  document.querySelectorAll('#simpSeg button').forEach(b => b.onclick = () => { setSimp(+b.dataset.v); fabStore.set('smm_simp', b.dataset.v); if (S.tab === 'v3d') liveRebuild(); });
+  setSimp(+fabStore.get('smm_simp', 1));
+
+  const sel = $('massMat');
+  FAB_MASS.forEach(m => sel.add(new Option(m.name, m.id)));
+  sel.value = fabStore.get('smm_mass', 'foam5');
+  const how = { stack: '판 적층', block: '열선 커팅', print: '3D 프린트', none: '각인만' };
+  $('massMats').innerHTML = FAB_MASS.map(m => `<button data-id="${m.id}" role="radio"><i style="background:${m.color}"></i><b>${m.short}</b><small>${how[m.how]}</small></button>`).join('');
+  const syncMass = () => {
+    const m = massMat(sel.value);
+    $('massMats').querySelectorAll('button').forEach(b => { const on = b.dataset.id === m.id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    $('massHint').textContent = m.hint;
+  };
+  $('massMats').querySelectorAll('button').forEach(b => b.onclick = () => { sel.value = b.dataset.id; fabStore.set('smm_mass', b.dataset.id); syncMass(); sel.dispatchEvent(new Event('change')); });
+  syncMass();
+
+  const fixHints = { socket: '대지 판에 발자국보다 공차만큼 큰 구멍을 뚫어요. 매스가 판 한 장 두께만큼 박혀서 풀 없이 고정되고, 빼서 다른 안과 바꿔 끼울 수 있어요.', engrave: '대지에는 자리 선만 새기고, 매스는 그 위에 붙여요. 공차는 쓰지 않아요.' };
+  const setFix = v => { S.massFix = v; document.querySelectorAll('#fixSeg button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); $('fixHint').textContent = fixHints[v]; $('tol').disabled = v !== 'socket'; };
+  document.querySelectorAll('#fixSeg button').forEach(b => b.onclick = () => { setFix(b.dataset.v); fabStore.set('smm_fix', b.dataset.v); if (S.tab === 'v3d') liveRebuild(); });
+  setFix(fabStore.get('smm_fix', 'socket'));
+}
+
+// 새 범위로 다시 받으면 건물 편집 초기화
+{ const og = $('go').onclick; $('go').onclick = async (...a) => { S.edit = null; S.sel = null; S.placing = null; renderPlaceHint(); return og.apply(this, a); }; }
+// 처음 탭 상태 다시 맞춤
+if (typeof syncProxies === 'function') syncProxies();
+
+/* =====================================================================
+   매스 디테일 3단계 (CityGML LOD 개념을 모형 크기에 맞게 단순화)
+   1 단순: 발자국을 높이만큼 올린 블록 (LOD1)
+   2 표준: 지붕 형태(낮은 집 = 박공, 나머지 = 평지붕+난간) · 고층 저층부(포디움)+후퇴 타워 · 옥탑 (LOD2)
+   3 정밀: 표준 + 층마다 슬래브 띠 · 모임지붕/처마 · 초고층 2단 후퇴 (LOD3 느낌)
+   지붕 모양은 데이터에 거의 없어서 높이·면적·모양으로 추정하고, 건물마다 직접 바꿀 수 있어요.
+   ===================================================================== */
+S.lod = +fabStore.get('smm_lod', 2);
+function openRing(r) { const p = r.slice(); if (p.length > 1 && p[0][0] === p.at(-1)[0] && p[0][1] === p.at(-1)[1]) p.pop(); return p; }
+function hullOf(pts) { return d3.polygonHull(pts) || pts; }
+// 최소 넓이 회전 사각형 (볼록 껍질 변 방향 중에서)
+function obbOf(pts) {
+  const h = hullOf(pts); let best = null;
+  for (let i = 0; i < h.length; i++) {
+    const a = h[i], b = h[(i + 1) % h.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p of h) { const u = p[0] * ux + p[1] * uy, v = -p[0] * uy + p[1] * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const A = (u1 - u0) * (v1 - v0);
+    if (!best || A < best.A) best = { A, ux, uy, u0, u1, v0, v1 };
+  }
+  if (!best) return null;
+  // u = 긴 방향이 되게
+  if (best.u1 - best.u0 < best.v1 - best.v0) best = { A: best.A, ux: -best.uy, uy: best.ux, u0: best.v0, u1: best.v1, v0: -best.u1, v1: -best.u0 };
+  best.P = (u, v) => [u * best.ux - v * best.uy, u * best.uy + v * best.ux];
+  best.long = best.u1 - best.u0; best.short = best.v1 - best.v0;
+  return best;
+}
+function ringInside(inner, outer) { return inner.every(p => d3.polygonContains(outer, p)); }
+function massForm(b, st, lod) {
+  const s = 1000 / st.scale, hm = b.h * s, pts = openRing(b.pts), A = ringArea(pts), Areal = A / (s * s);
+  const F = { tiers: [{ ring: pts, z0: 0, z1: hm }], roof: null, parapet: null, core: null, bands: false, hm };
+  if (lod < 2 || pts.length < 3 || hm < .6) return F;
+  const ob = obbOf(pts), rect = ob ? A / ob.A : 0, floors = Math.max(1, Math.round(b.h / 3.2));
+  let roof = (S.edit && S.edit.roof && S.edit.roof[b.key]) || 'auto';
+  if (roof === 'auto') roof = (b.h <= 13 && floors <= 4 && Areal < 600 && rect > .72) ? (lod >= 3 ? 'hip' : 'gable') : 'flat';
+  b.roofAuto = roof;
+  if ((roof === 'gable' || roof === 'hip') && ob) {
+    const rh = Math.min(ob.short * .36, hm * .5), eave = hm - rh, ov = lod >= 3 ? Math.min(.6 * s, ob.short * .06) : 0;
+    F.tiers = [{ ring: pts, z0: 0, z1: eave }];
+    F.roof = { type: roof, ob, z0: eave, z1: hm, ov };
+    return F;
+  }
+  // 평지붕: 고층이면 포디움 + 후퇴 타워
+  let top = pts;
+  if (b.h >= 24 && Areal > 250) {
+    const ph = Math.min(7.5 * s, hm * .3), inset = clamp(Math.min(3 * s, (ob ? ob.short : Math.sqrt(A)) * .12), .5, 20);
+    const tw = openRing(offsetRing(pts, -inset));
+    if (ringArea(tw) > A * .3 && ringInside(tw, pts)) {
+      F.tiers = [{ ring: pts, z0: 0, z1: ph }, { ring: tw, z0: ph, z1: hm }]; top = tw;
+      if (lod >= 3 && b.h >= 60) {
+        const t2 = openRing(offsetRing(pts, -inset * 2.2));
+        if (ringArea(t2) > A * .2 && ringInside(t2, tw)) { F.tiers[1].z1 = hm * .72; F.tiers.push({ ring: t2, z0: hm * .72, z1: hm }); top = t2; }
+      }
+    }
+  }
+  const pt = Math.max(.35, .3 * s), ph2 = Math.max(.45, 1 * s), inner = openRing(offsetRing(top, -pt));
+  if (ringArea(inner) > ringArea(top) * .25 && ringInside(inner, top)) F.parapet = { ring: top, hole: inner, z0: hm, z1: hm + ph2 };
+  if (b.h >= 15) {
+    const ta = ringArea(top), side = clamp(Math.sqrt(ta) * .26, 1, 30), c = d3.polygonCentroid(top);
+    const box = [[c[0] - side / 2, c[1] - side / 2], [c[0] + side / 2, c[1] - side / 2], [c[0] + side / 2, c[1] + side / 2], [c[0] - side / 2, c[1] + side / 2]];
+    if (ta > (8 * s) ** 2 && ringInside(box, top)) F.core = { ring: box, z0: hm, z1: hm + Math.max(.8, 3.5 * s) };
+  }
+  if (lod >= 3 && 3.2 * s >= .8) F.bands = { fh: 3.2 * s, th: Math.max(.25, .3 * s), inset: Math.max(.2, .3 * s) };
+  return F;
+}
+function extrudeRing(ring, z0, z1, hole) {
+  const sh = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, -y)));
+  if (hole) sh.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, -y))));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: Math.max(.01, z1 - z0), bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2); geo.translate(0, z0, 0);
+  return geo;
+}
+// 박공/모임지붕 솔리드 (바깥쪽으로 면 방향 자동 정렬)
+function roofGeo(R0) {
+  const { ob, z0, z1, ov, type } = R0;
+  const u0 = ob.u0 - ov, u1 = ob.u1 + ov, v0 = ob.v0 - ov, v1 = ob.v1 + ov, vm = (v0 + v1) / 2;
+  const hip = type === 'hip' ? Math.min((v1 - v0) / 2, (u1 - u0) * .45) : 0;
+  const P3 = (u, v, z) => { const [x, y] = ob.P(u, v); return [x, z, y]; };
+  const a = P3(u0, v0, z0), b = P3(u1, v0, z0), c = P3(u1, v1, z0), d = P3(u0, v1, z0), r0 = P3(u0 + hip, vm, z1), r1 = P3(u1 - hip, vm, z1);
+  const T = [[a, b, r1], [a, r1, r0], [c, d, r0], [c, r0, r1], [a, d, r0], [b, r1, c], [a, c, b], [a, d, c]];
+  const cen = [0, 1, 2].map(i => (a[i] + b[i] + c[i] + d[i] + r0[i] + r1[i]) / 6), pos = [];
+  for (let [p, q, r] of T) {
+    const n = [(q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]), (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]), (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])];
+    const m = [(p[0] + q[0] + r[0]) / 3 - cen[0], (p[1] + q[1] + r[1]) / 3 - cen[1], (p[2] + q[2] + r[2]) / 3 - cen[2]];
+    if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) [q, r] = [r, q];
+    pos.push(...p, ...q, ...r);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+function formMesh(F, mat, sink) {
+  const grp = new THREE.Group(), add = geo => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; grp.add(m); };
+  F.tiers.forEach((t, i) => {
+    const z0 = i === 0 ? t.z0 - sink : t.z0;
+    if (F.bands) {
+      const core = openRing(offsetRing(t.ring, -F.bands.inset));
+      const ok = ringArea(core) > ringArea(t.ring) * .3 && ringInside(core, t.ring);
+      add(extrudeRing(ok ? core : t.ring, z0, t.z1));
+      if (ok) { // 층마다 바깥으로 살짝 나온 슬래브 띠
+        const n = Math.max(1, Math.round((t.z1 - t.z0) / F.bands.fh)), th = F.bands.th;
+        if (i === 0) add(extrudeRing(t.ring, z0, t.z0 + th));
+        for (let f = 1; f <= n; f++) { const z = t.z0 + (t.z1 - t.z0) * f / n; add(extrudeRing(t.ring, z - th, z)); }
+      }
+    } else add(extrudeRing(t.ring, z0, t.z1));
+  });
+  if (F.roof) add(roofGeo(F.roof));
+  if (F.parapet) add(extrudeRing(F.parapet.ring, F.parapet.z0 - .01, F.parapet.z1, F.parapet.hole));
+  if (F.core) add(extrudeRing(F.core.ring, F.core.z0 - .01, F.core.z1));
+  return grp;
+}
+// 판으로 쌓는 매스: 층(단)마다 발자국이 바뀌는 대로 판을 나눔 (지붕 경사는 판으로 안 돼서 3D 프린트 안내)
+function massStackPieces(M, MASS) {
+  const { st } = M, out = [];
+  for (const b of M.bld) {
+    if (b.model || ringArea(b.pts) < 1) continue;
+    const F = massForm(b, st, S.lod), parts = F.tiers.map((t, i) => ({ ring: t.ring, h: t.z1 - t.z0 + (i === 0 ? (b.sink || 0) : 0), tag: F.tiers.length > 1 ? `-${i + 1}` : '' }));
+    if (F.roof) parts[0].h += (F.roof.z1 - F.roof.z0) * .5; // 경사 지붕은 평균 높이만큼 판으로
+    if (F.core) parts.push({ ring: F.core.ring, h: F.core.z1 - F.core.z0, tag: '-R' });
+    for (const pt of parts) {
+      const ring = pt.ring, nL = Math.max(1, Math.round(pt.h / MASS.t));
+      const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]), mx = Math.min(...xs), my = Math.min(...ys);
+      const pr = ring.map(([x, y]) => [x - mx, y - my]), name = `B${b.n}${pt.tag}`;
+      let lab = null;
+      for (let c = 0; c < nL && out.length < 3000; c++) {
+        const pc = { kind: 'bld', layer: -1, label: name, name, polys: [[pr.concat([pr[0]])]], engrave: [], labels: [], texts: [], tw: Math.max(...xs) - mx, th: Math.max(...ys) - my, ox: mx, oy: my, count: nL, b, shapeKey: name };
+        if (c === 0) { placeLabelPoly(pc, name, 1.8); lab = pc.labels; } else pc.labels = lab;
+        out.push(pc);
+      }
+    }
+  }
+  return out;
+}
+
+/* 디테일 단계 버튼 */
+{
+  const hints = ['발자국을 높이만큼 올린 블록이에요. 넓은 범위 · 작은 축척에서 가장 깔끔해요.', '낮은 집은 박공지붕, 나머지는 평지붕+난간, 고층은 저층부와 뒤로 물러난 타워, 옥탑까지 넣어요.', '표준에 더해 층마다 슬래브 띠, 모임지붕과 처마, 초고층 2단 후퇴까지 넣어요. 3D 프린트(1:500~1:1000)에 잘 맞아요.'];
+  const setLod = v => { S.lod = v; document.querySelectorAll('#lodSeg button').forEach(b => { const on = +b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); $('lodHint').textContent = hints[v - 1]; };
+  document.querySelectorAll('#lodSeg button').forEach(b => b.onclick = () => { setLod(+b.dataset.v); fabStore.set('smm_lod', b.dataset.v); if (S.tab === 'v3d') liveRebuild(); });
+  setLod(S.lod);
+}
+/* 선택한 건물의 위경도 · 위성 썸네일 */
+function bLatLon(b) {
+  const M = S.model, st = M.st, d = M.d, c = d3.polygonCentroid(openRing(b.pts));
+  const xm = c[0] * st.scale / 1000 - d.W / 2, ym = d.H / 2 - c[1] * st.scale / 1000;
+  return [d.b.lat + ym / 110540, d.b.lon + xm / (111320 * Math.cos(d.b.lat * Math.PI / 180))];
+}
+function satThumb(lat, lon) {
+  const z = 18, X = lon2tx(lon, z), Y = lat2ty(lat, z), tx = Math.floor(X), ty = Math.floor(Y);
+  const W = 248, H = 132, px = (X - tx) * 256, py = (Y - ty) * 256;
+  let img = '';
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
+    img += `<img alt="" loading="lazy" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty + j}/${tx + i}" style="left:${W / 2 - px + i * 256}px;top:${H / 2 - py + j * 256}px">`;
+  return `<div class="sat" style="width:${W}px;height:${H}px">${img}<i class="pin"></i><small>위성사진 Esri</small></div>`;
+}
