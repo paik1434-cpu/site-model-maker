@@ -775,11 +775,11 @@ function buzz(ms = 6) { try { navigator.vibrate && navigator.vibrate(ms); } catc
 function popMesh(m) { const t0 = performance.now(), sy = m.userData.sy || (m.userData.sy = m.scale.y); fxAdd(now => { const t = Math.min(1, (now - t0) / 380); m.scale.y = sy * (1 + .09 * Math.exp(-5 * t) * Math.sin(t * Math.PI * 2.6)); if (t >= 1) { m.scale.y = sy; return false; } }); }
 function dropMesh(m, y0) { const t0 = performance.now(), y1 = m.position.y, sy = m.userData.sy || m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 240); m.position.y = y0 + (y1 - y0) * (1 - t) * (1 - t); m.scale.y = sy * (t > .65 ? 1 - .06 * Math.sin((t - .65) / .35 * Math.PI) : 1); if (t >= 1) { m.position.y = y0; m.scale.y = sy; return false; } }); }
 function meshOf(key) { return massMeshes().find(m => m.userData.key === key); }
-function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {} }); }
+function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {}, mv: e.mv || {} }); }
 function pushHist() { if (!S.edit) return; FX.hist.push(snapEdit()); if (FX.hist.length > 60) FX.hist.shift(); }
 function undoEdit() {
   const j = FX.hist.pop(); if (!j) { toast('되돌릴 게 없어요.'); return; }
-  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof };
+  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof, mv: o.mv || {} };
   toast('한 단계 되돌렸어요.', 'ok'); liveRebuild();
 }
 function initPicking() {
@@ -803,7 +803,7 @@ function initPicking() {
     }
     if (S.placing) return;
     setRay(e);
-    const m = pickMass(); if (!m || !m.userData.b.placed || e.shiftKey) return;
+    const m = pickMass(); if (!m || e.shiftKey || !(m.userData.b.placed || (S.sel === m.userData.key && !(S.multi && S.multi.size)))) return;
     e.stopPropagation(); // 궤도 돌리기 대신 집어서 옮기기
     const wp = m.getWorldPosition(new THREE.Vector3()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -wp.y), p = new THREE.Vector3();
     if (!ray.ray.intersectPlane(plane, p)) return;
@@ -838,7 +838,7 @@ function initPicking() {
       if (e.buttons) { hideTip(); return; }
       const m = pickMass(), k = m ? m.userData.key : null;
       showTip(e, m, m ? null : groundHit());
-      el.style.cursor = m ? (m.userData.b.placed ? 'grab' : 'pointer') : (e.ctrlKey || e.metaKey ? 'crosshair' : '');
+      el.style.cursor = m ? (m.userData.b.placed || S.sel === m.userData.key ? 'grab' : 'pointer') : (e.ctrlKey || e.metaKey ? 'crosshair' : '');
       if (k !== FX.hover) { FX.hover = k; highlightSel(); }
     });
   });
@@ -863,9 +863,10 @@ function initPicking() {
       const dx = d.target.x - d.base.x, dz = d.target.z - d.base.z;
       d.m.position.x = d.target.x; d.m.position.z = d.target.z; dropMesh(d.m, d.base.y);
       if (d.moved && Math.hypot(dx, dz) > .05) {
-        const M = S.model, sc = M.st.scale / 1000, a = S.edit.add[+d.b.key.slice(1)];
+        const M = S.model, sc = M.st.scale / 1000;
         pushHist();
-        a.x = clamp(a.x + dx * sc, -M.d.W / 2, M.d.W / 2); a.y = clamp(a.y - dz * sc, -M.d.H / 2, M.d.H / 2);
+        if (d.b.placed) { const a = S.edit.add[+d.b.key.slice(1)]; a.x = clamp(a.x + dx * sc, -M.d.W / 2, M.d.W / 2); a.y = clamp(a.y - dz * sc, -M.d.H / 2, M.d.H / 2); }
+        else { const mv = mvOf(d.b.key); mv.dx += dx * sc; mv.dy -= dz * sc; }
         buzz(10); liveRebuild();
       } else popMesh(d.m);
       return;
@@ -1003,7 +1004,7 @@ function renderEditSum() {
   if (!nd && !nr && !nh && !na) { $('editSum').innerHTML = `<div class="hint">3D 화면에서 건물을 누르면 지우거나 높이를 고치거나 내 모델로 바꿀 수 있어요.</div>`; return; }
   $('editSum').innerHTML = `<div class="edits">${nd ? `<span>지운 건물 <b>${nd}</b></span>` : ''}${nr ? `<span>바꾼 건물 <b>${nr}</b></span>` : ''}${nh ? `<span>높이 고침 <b>${nh}</b></span>` : ''}${na ? `<span>놓은 모델 <b>${na}</b></span>` : ''}
     <button class="btn" id="edUndo">모두 되돌리기</button></div>`;
-  $('edUndo').onclick = () => { pushHist(); S.edit = { del: new Set(), h: {}, repl: {}, add: [], roof: {} }; S.sel = null; liveRebuild(); };
+  $('edUndo').onclick = () => { pushHist(); S.edit = { del: new Set(), h: {}, repl: {}, add: [], roof: {}, mv: {} }; S.sel = null; liveRebuild(); };
 }
 
 /* ── 내 모델 올리기 ── */
@@ -1373,11 +1374,16 @@ function offsetLine(pts, d) {
   }
   return out;
 }
+const ROAD_FILL_STEP = .35; // 채움 각인 간격(mm) — 보통 레이저 빔 폭 0.1~0.2mm라 이 간격이면 면이 고르게 파여요
+S.roadFill = fabStore.get('smm_roadfill', '1') !== '0';
 function roadEngraveLines(M) {
   const out = [];
   for (const r of M.roads) {
     if (r.w < ROAD_MIN_MM) continue;
-    if (r.w >= ROAD_EDGE_MM) { out.push(offsetLine(r, r.w / 2), offsetLine(r, -r.w / 2)); }
+    if (r.w >= ROAD_EDGE_MM) {
+      out.push(offsetLine(r, r.w / 2), offsetLine(r, -r.w / 2));
+      if (S.roadFill !== false) { const n = Math.min(24, Math.floor(r.w / ROAD_FILL_STEP)); for (let i = 1; i < n; i++) { const o = -r.w / 2 + r.w * i / n; out.push(i % 2 ? offsetLine(r, o) : offsetLine(r, o).reverse()); } }
+    }
     else out.push(r);
   }
   return out;
@@ -1607,37 +1613,60 @@ function splitForNest(pieces, st) {
   const SAFE = 12; // 판 여백(양쪽 5mm) + 여유
   let fit = null; try { fit = JSON.parse(fabStore.get('smm_fit', 'null')); } catch (e) { }
   let self = false;
-  const sync = () => {
+  let sync = () => {
     $('fitChips').querySelectorAll('button').forEach(b => { const on = !!fit && b.dataset.fit === fit.bed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $('fitOri').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.o === (fit ? fit.o : 'land')));
     $('fitN').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === (fit ? fit.n : 1)));
     document.querySelector('.fitbox').classList.toggle('active', !!fit);
   };
+  // 맞추는 방법: 'scale' = 내가 고른 범위는 그대로, 축척을 바꿔 판에 맞춤(기본) · 'area' = 축척은 그대로, 범위를 판 크기로
+  const NICE = [50, 100, 150, 200, 250, 300, 400, 500, 600, 750, 800, 1000, 1200, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 10000, 12500, 15000, 20000, 25000];
+  const sheetGeom = (W, H) => {
+    let [bw, bh] = fit.bed.split('x').map(Number);
+    const o = fit.o || (W >= H ? 'land' : 'port');
+    if ((o === 'port') !== (bh > bw)) [bw, bh] = [bh, bw];
+    const n = fit.n || 1, cols = n === 4 ? 2 : (n === 2 && bw >= bh ? 2 : 1), rows = n === 4 ? 2 : (n === 2 && bw < bh ? 2 : 1);
+    return { uw: (bw - SAFE) * cols, uh: (bh - SAFE) * rows, n, o };
+  };
   const apply = (quiet) => {
     if (!fit) return sync();
-    let [bw, bh] = fit.bed.split('x').map(Number);
-    if ((fit.o === 'port') !== (bh > bw)) [bw, bh] = [bh, bw];
-    const n = fit.n || 1, cols = n === 4 ? 2 : (n === 2 && bw >= bh ? 2 : 1), rows = n === 4 ? 2 : (n === 2 && bw < bh ? 2 : 1);
-    const sc = +$('scale').value / 1000;
-    let W = Math.floor((bw - SAFE) * cols * sc), H = Math.floor((bh - SAFE) * rows * sc);
-    const k = Math.min(1, 3000 / Math.max(W, H)); W = Math.max(10, Math.floor(W * k)); H = Math.max(10, Math.floor(H * k));
+    const mode = fit.mode || 'scale';
     self = true;
-    $('siteW').value = W; $('siteH').value = H;
-    $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input'));
-    self = false;
     const bedSel = $('bed'); if ([...bedSel.options].some(o => o.value === fit.bed) && bedSel.value !== fit.bed) { bedSel.value = fit.bed; bedSel.dispatchEvent(new Event('input')); bedSel.dispatchEvent(new Event('change')); }
-    $('fitNote').innerHTML = `<b>${W}×${H}m</b> · 판 ${fit.bed.replace('x', '×')} ${n}장${k < 1 ? ' (3km로 줄임)' : ''}`;
+    if (mode === 'scale') {
+      const W = +$('siteW').value, H = +$('siteH').value, g = sheetGeom(W, H);
+      const need = Math.max(W * 1000 / g.uw, H * 1000 / g.uh), nice = NICE.find(v => v >= need) || Math.ceil(need / 1000) * 1000;
+      if (+$('scale').value !== nice) {
+        if ([...$('scale').options].some(o => +o.value === nice)) { $('scale').value = String(nice); $('scale').dispatchEvent(new Event('input')); if (typeof syncChips === 'function') syncChips(); }
+        else { $('scaleCustom').value = nice; $('scaleCustom').dispatchEvent(new Event('change')); }
+      }
+      const mw = W * 1000 / nice, mh = H * 1000 / nice;
+      $('fitNote').innerHTML = `<b>1:${nice}</b> · 모형 ${mw.toFixed(0)}×${mh.toFixed(0)}mm · 판 ${fit.bed.replace('x', '×')} ${g.n}장`;
+    } else {
+      const g = sheetGeom(+$('siteW').value, +$('siteH').value), sc = +$('scale').value / 1000;
+      let W = Math.floor(g.uw * sc), H = Math.floor(g.uh * sc);
+      const k = Math.min(1, 3000 / Math.max(W, H)); W = Math.max(10, Math.floor(W * k)); H = Math.max(10, Math.floor(H * k));
+      $('siteW').value = W; $('siteH').value = H;
+      $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input'));
+      $('fitNote').innerHTML = `<b>${W}×${H}m</b> · 판 ${fit.bed.replace('x', '×')} ${g.n}장${k < 1 ? ' (3km로 줄임)' : ''}`;
+    }
+    self = false;
     sync(); if (!quiet) { haptic && haptic(); fitView(); }
   };
   const save = () => fabStore.set('smm_fit', JSON.stringify(fit));
+  const cur = () => fit || { bed: '600x400', o: null, n: 1, mode: 'scale' };
   $('fitChips').querySelectorAll('button').forEach(b => b.onclick = () => {
-    if (fit && fit.bed === b.dataset.fit) { fit = null; save(); $('fitNote').textContent = '고른 축척으로 판 한 장에 꼭 맞는 범위'; sync(); return; }
-    fit = { bed: b.dataset.fit, o: fit ? fit.o : 'land', n: fit ? fit.n : 1 }; save(); apply();
+    if (fit && fit.bed === b.dataset.fit) { fit = null; save(); $('fitNote').textContent = '판을 고르면 지금 범위에 맞는 축척을 찾아요'; sync(); return; }
+    fit = Object.assign(cur(), { bed: b.dataset.fit }); save(); apply();
   });
-  $('fitOri').querySelectorAll('button').forEach(b => b.onclick = () => { fit = { bed: fit ? fit.bed : '600x400', o: b.dataset.o, n: fit ? fit.n : 1 }; save(); apply(); });
-  $('fitN').querySelectorAll('button').forEach(b => b.onclick = () => { fit = { bed: fit ? fit.bed : '600x400', o: fit ? fit.o : 'land', n: +b.dataset.n }; save(); apply(); });
-  $('scale').addEventListener('input', () => { if (fit) apply(true); });
-  ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', () => { if (!self && fit) { fit = null; save(); $('fitNote').textContent = '크기를 직접 바꿔서 판 맞추기를 껐어요'; sync(); } }));
+  $('fitOri').querySelectorAll('button').forEach(b => b.onclick = () => { fit = Object.assign(cur(), { o: b.dataset.o }); save(); apply(); });
+  $('fitN').querySelectorAll('button').forEach(b => b.onclick = () => { fit = Object.assign(cur(), { n: +b.dataset.n }); save(); apply(); });
+  $('fitMode').querySelectorAll('button').forEach(b => b.onclick = () => { fit = Object.assign(cur(), { mode: b.dataset.m }); save(); apply(); });
+  { const os = sync; sync = () => { os(); $('fitMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === (fit ? fit.mode || 'scale' : 'scale'))); $('fitOri').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!fit && fit.o === b.dataset.o)); }; }
+  $('scale').addEventListener('input', () => { if (!self && fit && (fit.mode || 'scale') === 'area') apply(true); });
+  // 범위를 바꾸면(그리기·손잡이·직접 입력): 축척 맞추기면 축척을 다시 계산, 범위 맞추기면 맞추기를 끔
+  let rt = null;
+  ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', () => { if (self || !fit) return; if ((fit.mode || 'scale') === 'scale') { clearTimeout(rt); rt = setTimeout(() => apply(true), 120); } else { fit = null; save(); $('fitNote').textContent = '크기를 직접 바꿔서 판 맞추기를 껐어요'; sync(); } }));
 
   // 판 한 장 칸 (점선) — 레이저 모드에서만
   const grid = L.layerGroup().addTo(map);
@@ -1763,3 +1792,387 @@ function splitForNest(pieces, st) {
   setInterval(() => { if ((map.getContainer().style.cursor === 'crosshair') === !!grp._hiddenDraw) return; grp._hiddenDraw = map.getContainer().style.cursor === 'crosshair'; place(); }, 300);
   updateRect();
 })();
+
+/* =====================================================================
+   v1.6 목업 다듬기
+   좁은 대상지는 지형 데이터(SRTM 약 30m 간격)가 거칠어 등고가 울퉁불퉁한 덩어리로 나와요.
+   건축 대지 모형은 보통 ① 지형을 읽히는 큰 경사로 정리하고 ② 나무를 추상적인 구로 심고
+   ③ 매스는 한 가지 색으로 통일해서 "대지 위의 건물"이 잘 보이게 만들어요. 그걸 자동으로 해 줘요.
+   - 지형 부드럽게: 대상지 크기에 맞춘 다항식 경사면 + 넓은 흐림을 원래 지형과 섞음
+   - 나무 심기: Esri 위성사진에서 초록(ExG 지수) 부분을 찾아 모형 나무 배치 (건물·도로는 피함)
+   - 위성사진 입히기: 판 윗면에 위성사진을 입혀 실제와 비교
+   - 원하는 느낌(글) · 참고 이미지 → 설정으로 해석 (키워드 해석, 또는 내 API 키로 Claude)
+   ===================================================================== */
+const LOOK_DEF = { smooth: 0, trees: 0, density: 1, treeColor: '#a9b89a', treeStyle: 'ball', sat: 0, massColor: null, bg: null, road: 'burnt' };
+S.look = Object.assign({}, LOOK_DEF, (() => { try { return JSON.parse(fabStore.get('smm_look', '{}')); } catch (e) { return {}; } })());
+const saveLook = () => fabStore.set('smm_look', JSON.stringify(S.look));
+
+// ① 지형 부드럽게 (rebuild 안에서 불림)
+function refineTerrain(E, nx, ny, cell, d, st) {
+  const lv = S.look.smooth | 0; if (!lv) return null;
+  const site = Math.max(d.W, d.H);
+  // 대상지가 좁을수록 데이터가 거칠게 보이니 더 많이 정리
+  const deg = site < 300 ? 2 : site < 900 ? 3 : 4;
+  const w = clamp((1400 - site) / 1000, .25, .9) * (lv === 2 ? 1 : .75);
+  // 표본 격자에서 최소제곱 다항식 맞추기 (좌표 -1~1)
+  const terms = []; for (let a = 0; a <= deg; a++) for (let b = 0; a + b <= deg; b++) terms.push([a, b]);
+  const T = terms.length, A = new Float64Array(T * T), B = new Float64Array(T), sx = Math.max(1, Math.floor(nx / 48)), sy = Math.max(1, Math.floor(ny / 48));
+  const basis = (u, v, out) => { for (let t = 0; t < T; t++) out[t] = u ** terms[t][0] * v ** terms[t][1]; };
+  const f = new Float64Array(T);
+  for (let j = 0; j < ny; j += sy) for (let i = 0; i < nx; i += sx) {
+    basis(i / (nx - 1) * 2 - 1, j / (ny - 1) * 2 - 1, f); const z = E[j * nx + i];
+    for (let p = 0; p < T; p++) { B[p] += f[p] * z; for (let q = 0; q < T; q++) A[p * T + q] += f[p] * f[q]; }
+  }
+  for (let p = 0; p < T; p++) A[p * T + p] += 1e-9;
+  const c = solveLin(A, B, T); if (!c) return null;
+  // 넓은 흐림(약 대상지의 8%)도 함께 → 경사면만으로는 사라질 골짜기·능선의 흔적을 살짝 남김
+  const blur = Float64Array.from(E), r = Math.max(1, Math.round(site * .08 * 1000 / st.scale / cell));
+  boxBlur(blur, nx, ny, r); boxBlur(blur, nx, ny, r); boxBlur(blur, nx, ny, r);
+  let mn = Infinity, mx = -Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    basis(i / (nx - 1) * 2 - 1, j / (ny - 1) * 2 - 1, f); let z = 0; for (let t = 0; t < T; t++) z += c[t] * f[t];
+    const q = j * nx + i, v = (1 - w) * E[q] + w * (.65 * z + .35 * blur[q]);
+    E[q] = v; if (v < mn) mn = v; if (v > mx) mx = v;
+  }
+  return [mn, mx];
+}
+function solveLin(A, B, n) { // 가우스 소거
+  const M = []; for (let i = 0; i < n; i++) { M.push([...A.slice(i * n, i * n + n), B[i]]); }
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null; [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let k2 = c; k2 <= n; k2++) M[r][k2] -= k * M[c][k2]; }
+  }
+  return M.map((row, i) => row[n] / row[i]);
+}
+
+// ② 위성사진: 모형 좌표(mm) 그대로 펼친 캔버스 (돌린 상자도 맞게)
+async function satImage(M) {
+  const d = M.d, st = M.st;
+  const key = [d.b.lat, d.b.lon, d.W, d.H, d.rot || 0].join('|');
+  if (d._sat && d._sat.key === key) return d._sat;
+  const PX = 1024, pw = Math.round(M.mw >= M.mh ? PX : PX * M.mw / M.mh), ph = Math.round(M.mw >= M.mh ? PX * M.mh / M.mw : PX);
+  const t = (d.rot || 0) * Math.PI / 180, co = Math.cos(t), si = Math.sin(t), kx = 111320 * Math.cos(d.b.lat * Math.PI / 180);
+  const llAt = (x, y) => { const u = x * st.scale / 1000 - d.W / 2, v = d.H / 2 - y * st.scale / 1000, X = u * co - v * si, Y = u * si + v * co; return [d.b.lat + Y / 110540, d.b.lon + X / kx]; };
+  const corners = [[0, 0], [M.mw, 0], [M.mw, M.mh], [0, M.mh]].map(([x, y]) => llAt(x, y));
+  const s = Math.min(...corners.map(c => c[0])), n = Math.max(...corners.map(c => c[0])), w = Math.min(...corners.map(c => c[1])), e = Math.max(...corners.map(c => c[1]));
+  const mpp = Math.max(d.W, d.H) / PX;
+  let z = clamp(Math.round(Math.log2(156543.03 * Math.cos(d.b.lat * Math.PI / 180) / mpp)), 12, 19), x0, x1, y0, y1;
+  for (; ; z--) { x0 = Math.floor(lon2tx(w, z)); x1 = Math.floor(lon2tx(e, z)); y0 = Math.floor(lat2ty(n, z)); y1 = Math.floor(lat2ty(s, z)); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 36 || z <= 12) break; }
+  const mos = document.createElement('canvas'); mos.width = (x1 - x0 + 1) * 256; mos.height = (y1 - y0 + 1) * 256;
+  const mc = mos.getContext('2d');
+  const jobs = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { mc.drawImage(im, (x - x0) * 256, (y - y0) * 256); res(); }; im.onerror = () => res(); im.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`; }));
+  await Promise.all(jobs);
+  const src = mc.getImageData(0, 0, mos.width, mos.height).data, cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
+  const ctx = cv.getContext('2d'), out = ctx.createImageData(pw, ph), veg = new Uint8Array(pw * ph);
+  for (let py = 0; py < ph; py++) for (let px = 0; px < pw; px++) {
+    const [la, lo] = llAt((px + .5) / pw * M.mw, (py + .5) / ph * M.mh);
+    const sx = clamp(Math.floor((lon2tx(lo, z) - x0) * 256), 0, mos.width - 1), sy = clamp(Math.floor((lat2ty(la, z) - y0) * 256), 0, mos.height - 1);
+    const i = (sy * mos.width + sx) * 4, o = (py * pw + px) * 4, r = src[i], g = src[i + 1], b = src[i + 2];
+    out.data[o] = r; out.data[o + 1] = g; out.data[o + 2] = b; out.data[o + 3] = 255;
+    // 초록 지수 ExG = 2G-R-B (어두운 그림자·회색 지붕 제외)
+    const exg = 2 * g - r - b; veg[py * pw + px] = exg > 18 && g > 45 && g > r ? 1 : 0;
+  }
+  ctx.putImageData(out, 0, 0);
+  d._sat = { key, canvas: cv, veg, pw, ph };
+  return d._sat;
+}
+
+// 나무 자리: 초록인 곳에 실제 수관 크기(약 6~8m) 간격으로, 건물·도로는 피해서
+function treeSpots(M, sat) {
+  const st = M.st, k = 1000 / st.scale, crown = clamp(7 * k, 1.4, 40), sp = crown * 1.15 / Math.sqrt(S.look.density || 1);
+  const out = [], rnd = mulberry(7), bboxes = M.bld.map(b => { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); return [Math.min(...xs) - crown * .4, Math.min(...ys) - crown * .4, Math.max(...xs) + crown * .4, Math.max(...ys) + crown * .4, b]; });
+  const vegAt = (x, y) => { const px = clamp(Math.floor(x / M.mw * sat.pw), 0, sat.pw - 1), py = clamp(Math.floor(y / M.mh * sat.ph), 0, sat.ph - 1); let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qx = px + dx, qy = py + dy; if (qx < 0 || qy < 0 || qx >= sat.pw || qy >= sat.ph) continue; s += sat.veg[qy * sat.pw + qx]; n++; } return s / n; };
+  for (let y = sp / 2; y < M.mh; y += sp) for (let x = sp / 2 + ((Math.round(y / sp) % 2) * sp / 2); x < M.mw; x += sp) {
+    const jx = x + (rnd() - .5) * sp * .6, jy = y + (rnd() - .5) * sp * .6;
+    if (!M.insideMM(jx, jy) || vegAt(jx, jy) < .5) continue;
+    if (bboxes.some(([a, b, c, d2, bb]) => jx > a && jx < c && jy > b && jy < d2 && d3.polygonContains(offsetRing(bb.pts, crown * .4), [jx, jy]))) continue;
+    if (nearRoad(M, jx, jy)) continue;
+    const s = crown * (.75 + rnd() * .5);
+    out.push({ x: jx, y: jy, r: s / 2, k: M.layerOf(M.elevAtMM(jx, jy)) });
+    if (out.length > 6000) return out;
+  }
+  return out;
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// 3D에 적용: 나무 · 위성사진 · 매스 색 · 배경
+async function applyLook3d(M) {
+  if (!R || !R.layers || !M || S.model !== M) return;
+  const L = S.look, layers = R.layers, t = M.st.t;
+  // 지난번 것 지우기
+  for (const lg of layers) [...lg.children].forEach(c => { if (c.userData.lookTree) lg.remove(c); });
+  const needSat = L.trees || L.sat;
+  let sat = null;
+  if (needSat) { try { sat = await satImage(M); } catch (e) { toast('위성사진을 못 받았어요. 인터넷 연결을 확인해 주세요.', 'warn'); } }
+  if (S.model !== M) return;
+  // 위성사진 입히기: 조각 윗면(그룹 0)만
+  let tex = null; if (L.sat && sat) { tex = new THREE.CanvasTexture(sat.canvas); tex.anisotropy = 4; if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding; }
+  const top = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: .95 }) : null;
+  for (const lg of layers) for (const m of lg.children) {
+    if (!m.isMesh || !m.userData.terrain || m.userData.road || !(m.geometry && m.geometry.groups && m.geometry.groups.length)) continue;
+    if (!m.userData.mat0) m.userData.mat0 = m.material;
+    if (top) {
+      const g = m.geometry, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) + m.position.x) / M.mw; uv[i * 2 + 1] = 1 - (p.getZ(i) + m.position.z) / M.mh; }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      m.material = [top, m.userData.mat0];
+    } else m.material = m.userData.mat0;
+  }
+  // 나무
+  if (L.trees && sat) {
+    const spots = treeSpots(M, sat), byK = {};
+    spots.forEach(s => (byK[s.k] = byK[s.k] || []).push(s));
+    const col = new THREE.Color(L.treeColor || '#a9b89a');
+    const geo = L.treeStyle === 'cone' ? new THREE.ConeGeometry(1, 2.2, 7) : new THREE.IcosahedronGeometry(1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .9, flatShading: true });
+    const trunkG = new THREE.CylinderGeometry(.09, .09, 1, 5), trunkM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(.55), roughness: 1 });
+    const dummy = new THREE.Object3D();
+    for (const k in byK) {
+      if (!layers[k]) continue; const arr = byK[k];
+      const im = new THREE.InstancedMesh(geo, mat, arr.length), tm = new THREE.InstancedMesh(trunkG, trunkM, arr.length);
+      arr.forEach((s, i) => {
+        const stem = s.r * .7;
+        dummy.position.set(s.x, t + stem + s.r * (L.treeStyle === 'cone' ? 1.1 : .95), s.y); dummy.scale.set(s.r, s.r, s.r); dummy.rotation.set(0, s.x * 13 % 6.28, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(s.x, t + stem / 2 + .2, s.y); dummy.scale.set(s.r, stem + .4, s.r); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); tm.setMatrixAt(i, dummy.matrix);
+      });
+      im.castShadow = true; im.userData.lookTree = true; tm.userData.lookTree = true;
+      layers[k].add(im); layers[k].add(tm);
+    }
+    M.treeN = spots.length;
+  } else M.treeN = 0;
+  // 매스 색
+  if (L.massColor) for (const lg of layers) for (const m of lg.children) if (m.userData.b && m.material && !m.userData.b.model) { if (!m.userData.massMat0) m.userData.massMat0 = m.material; m.material = m.userData.massMat0.clone(); m.material.color.set(L.massColor); }
+  else if (!L.massColor) for (const lg of layers) for (const m of lg.children) if (m.userData.massMat0) m.material = m.userData.massMat0;
+  // 배경
+  if (R.scene) { if (L.bg) { R.scene.background = new THREE.Color(L.bg); } else if (R.scene.userData.bg0 !== undefined) R.scene.background = R.scene.userData.bg0; }
+  R.dirty = true;
+  lookSummary();
+}
+{ const og = render3dLaser; render3dLaser = function (M) { og(M); if (R && R.scene && R.scene.userData.bg0 === undefined) R.scene.userData.bg0 = R.scene.background; applyLook3d(M); }; }
+
+// 키워드 해석 (한국어) → 설정 바꾸기
+const COLORS_KO = [[/흰|하얀|화이트|white/i, '#f3f1ec'], [/검정|검은|블랙|black/i, '#2b2b2b'], [/회색|그레이|콘크리트|gray|grey/i, '#b9b8b3'], [/나무색|우드|원목|wood/i, '#c9a46f'], [/베이지/i, '#e3d6bd'], [/파랑|파란|블루/i, '#7fa3c4'], [/빨강|빨간|레드|테라코타/i, '#c2552c'], [/초록|녹색|그린/i, '#8fae86'], [/투명|아크릴/i, '#dfe9ee']];
+function colorIn(s) { for (const [re, c] of COLORS_KO) if (re.test(s)) return c; return null; }
+function parseLook(txt) {
+  const p = {}, notes = [], T = txt.replace(/\s+/g, ' ');
+  const seg = re => { const m = T.match(re); return m ? m[0] : ''; };
+  const more = s => /많|빽빽|울창|가득|풍성|더/.test(s), less = s => /적|조금|없|빼|덜|지워/.test(s);
+  // 나무
+  const tr = seg(/[^,.]*(나무|숲|녹지|조경|가로수)[^,.]*/);
+  if (tr) {
+    if (/없|빼|지워|끄/.test(tr)) { p.trees = 0; notes.push('나무 빼기'); }
+    else { p.trees = 1; p.density = more(tr) ? 1.6 : less(tr) ? .6 : 1; notes.push('나무 ' + (p.density > 1 ? '많이' : p.density < 1 ? '조금' : '심기')); const c = colorIn(tr.replace(/나무색/, '')); if (c) { p.treeColor = c; notes.push('나무 색'); } if (/뾰족|침엽|원뿔|소나무/.test(tr)) { p.treeStyle = 'cone'; notes.push('뾰족한 나무'); } if (/동그|구|공|활엽/.test(tr)) p.treeStyle = 'ball'; }
+  }
+  // 지형
+  const te = seg(/[^,.]*(지형|등고|땅|대지|경사)[^,.]*/);
+  if (te) {
+    if (/부드|자연|매끈|깔끔|정리|단순/.test(te)) { p.smooth = /더|아주|많이|확/.test(te) ? 2 : 1; notes.push('지형 부드럽게' + (p.smooth === 2 ? ' (강하게)' : '')); }
+    if (/원본|그대로|사실/.test(te)) { p.smooth = 0; notes.push('지형 원본'); }
+    if (/과장|강조|높게|드라마|입체/.test(te)) { p.exag = 2; notes.push('높이 2배 과장'); }
+    if (/평평|낮게|납작/.test(te)) { p.exag = 1; }
+  }
+  // 매스
+  const ma = seg(/[^,.]*(매스|건물|빌딩|볼륨)[^,.]*/);
+  if (ma) { const c = colorIn(ma); if (c) { p.massColor = c; notes.push('매스 색'); } if (/디테일|자세|섬세/.test(ma)) { p.lod = 3; notes.push('매스 디테일 높게'); } if (/단순|박스|덩어리/.test(ma)) { p.lod = 1; notes.push('매스 단순하게'); } }
+  // 위성사진
+  if (/위성|사진|실제처럼|현실/.test(T)) { p.sat = /빼|끄|없/.test(seg(/[^,.]*(위성|사진)[^,.]*/)) ? 0 : 1; notes.push(p.sat ? '위성사진 입히기' : '위성사진 끄기'); }
+  // 도로
+  const ro = seg(/[^,.]*(도로|길)[^,.]*/);
+  if (ro) { if (/진하|강조|뚜렷|선명/.test(ro)) { p.road = 'deep'; notes.push('도로 진하게'); } else if (/연하|약하|흐리/.test(ro)) { p.road = 'light'; notes.push('도로 연하게'); } }
+  // 배경
+  const bg = seg(/[^,.]*(배경|바탕)[^,.]*/);
+  if (bg) { if (/어둡|검|다크|밤/.test(bg)) { p.bg = '#1e2326'; notes.push('어두운 배경'); } else if (/밝|흰|하얀/.test(bg)) { p.bg = '#f4f3ef'; notes.push('밝은 배경'); } else { const c = colorIn(bg); if (c) { p.bg = c; notes.push('배경 색'); } } }
+  // 분위기 단어
+  if (/미니멀|깔끔한 목업|화이트 모형|올화이트/.test(T)) { p.massColor = p.massColor || '#f3f1ec'; p.treeColor = p.treeColor || '#f1efe9'; p.trees = p.trees ?? 1; notes.push('올화이트 분위기'); }
+  if (/따뜻|우드톤|원목 모형/.test(T)) { p.massColor = p.massColor || '#e9dcc4'; p.treeColor = p.treeColor || '#b9a27d'; notes.push('우드톤 분위기'); }
+  return { patch: p, notes };
+}
+// 참고 이미지 → 주요 색 4개 (k-평균) → 밝은 무채색 = 매스, 초록 = 나무, 갈색 = 대지 분위기, 평균 밝기 = 배경
+function paletteOf(img) {
+  const cv = document.createElement('canvas'), W = 64, H = Math.max(8, Math.round(64 * img.height / img.width)); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'); c.drawImage(img, 0, 0, W, H); const d = c.getImageData(0, 0, W, H).data, px = [];
+  for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
+  let cs = [px[0], px[px.length >> 2], px[px.length >> 1], px[px.length - 1]].map(p => p.slice());
+  for (let it = 0; it < 8; it++) { const acc = cs.map(() => [0, 0, 0, 0]); for (const p of px) { let bi = 0, bd = Infinity; cs.forEach((q, i) => { const dd = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (dd < bd) { bd = dd; bi = i; } }); const a = acc[bi]; a[0] += p[0]; a[1] += p[1]; a[2] += p[2]; a[3]++; } cs = acc.map((a, i) => a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3], a[3]] : cs[i]); }
+  return cs.map(([r, g, b, n]) => ({ r, g, b, n: n || 0, hex: '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('') }));
+}
+function lookFromImage(img) {
+  const pal = paletteOf(img), p = {}, notes = [];
+  const sat = q => Math.max(q.r, q.g, q.b) - Math.min(q.r, q.g, q.b), lum = q => .3 * q.r + .59 * q.g + .11 * q.b;
+  const neutral = pal.filter(q => sat(q) < 28 && lum(q) > 170).sort((a, b) => b.n - a.n)[0];
+  if (neutral) { p.massColor = neutral.hex; notes.push('매스 색을 이미지의 밝은 색으로'); }
+  const green = pal.filter(q => q.g > q.r + 8 && q.g > q.b).sort((a, b) => b.n - a.n)[0];
+  if (green) { p.trees = 1; p.treeColor = green.hex; notes.push('나무 색을 이미지의 초록으로'); }
+  else if (neutral) { p.treeColor = neutral.hex; notes.push('나무도 같은 톤으로'); }
+  const avg = pal.reduce((s, q) => s + lum(q) * q.n, 0) / pal.reduce((s, q) => s + q.n, 0);
+  if (avg < 90) { p.bg = '#1e2326'; notes.push('어두운 배경'); }
+  return { patch: p, notes, pal };
+}
+// Claude로 해석 (사용자 키, 브라우저에서 바로 호출)
+async function lookFromClaude(txt, imgB64, imgType) {
+  const key = ($('lookKey').value || '').trim(); if (!key) return null;
+  const { default: Anthropic } = await import('https://esm.sh/@anthropic-ai/sdk');
+  const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
+  const schema = { type: 'object', additionalProperties: false, required: ['notes'], properties: {
+    smooth: { type: 'integer', enum: [0, 1, 2] }, trees: { type: 'integer', enum: [0, 1] }, density: { type: 'number' }, treeColor: { type: 'string' }, treeStyle: { type: 'string', enum: ['ball', 'cone'] },
+    sat: { type: 'integer', enum: [0, 1] }, massColor: { type: 'string' }, bg: { type: 'string' }, road: { type: 'string', enum: ['burnt', 'deep', 'light'] }, exag: { type: 'number' }, lod: { type: 'integer', enum: [1, 2, 3] },
+    notes: { type: 'array', items: { type: 'string' } } } };
+  const st = S.model ? S.model.st : settings();
+  const sys = `You tune a 3D preview of an architectural site model (laser-cut contour layers + building masses). Translate the user's wish (Korean) and optional reference image into settings that make the model read well as a presentation mockup: site legible, buildings clear, restrained palette. Current: scale 1:${st.scale}, site ${S.model ? S.model.d.W + 'x' + S.model.d.H + 'm' : '?'}, look ${JSON.stringify(S.look)}. Fields: smooth 0 raw/1 smooth/2 strong; trees 0/1, density 0.4-2; colors as #rrggbb; road burnt|deep|light; exag 1-3; lod 1-3. Only include fields that should change. notes: short Korean phrases describing each change.`;
+  const content = []; if (imgB64) content.push({ type: 'image', source: { type: 'base64', media_type: imgType, data: imgB64 } });
+  content.push({ type: 'text', text: txt || '참고 이미지 느낌으로 맞춰 줘' });
+  const r = await client.beta.messages.create({ model: 'claude-opus-5-5', max_tokens: 4000, system: sys, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] });
+  if (r.stop_reason === 'refusal') throw new Error('Claude가 이 요청은 처리하지 않았어요');
+  const tb = r.content.find(b => b.type === 'text'); if (!tb) throw new Error('응답이 비었어요');
+  const o = JSON.parse(tb.text), notes = o.notes || []; delete o.notes;
+  return { patch: o, notes };
+}
+// 설정 적용: 3D만 바뀌는 것(나무·색·위성)은 바로, 지형·높이·디테일은 다시 계산
+function applyLookPatch(patch) {
+  const before = JSON.stringify(S.look);
+  let rebuildNeeded = false;
+  for (const k of ['smooth', 'trees', 'density', 'treeColor', 'treeStyle', 'sat', 'massColor', 'bg', 'road']) if (patch[k] !== undefined) { if (k === 'smooth' && patch[k] !== S.look.smooth) rebuildNeeded = true; S.look[k] = patch[k]; }
+  if (patch.exag && $('exag') && +$('exag').value !== patch.exag) { $('exag').value = patch.exag; rebuildNeeded = true; }
+  if (patch.lod && typeof S.lod !== 'undefined' && S.lod !== patch.lod) { const b = document.querySelector(`#lodSeg button[data-v="${patch.lod}"]`); if (b) b.click(); }
+  saveLook(); syncLookUI();
+  if (!S.model) return;
+  if (rebuildNeeded) liveRebuild(true, 50); else if (JSON.stringify(S.look) !== before) applyLook3d(S.model);
+}
+function syncLookUI() {
+  const tg = $('lookTg'); if (!tg) return;
+  tg.querySelectorAll('button').forEach(b => { const on = !!S.look[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const site = S.model ? Math.max(S.model.d.W, S.model.d.H) : +$('siteW').value;
+  $('lookGoSub').textContent = site < 500 ? '좁은 대상지 · 지형을 크게 정리해요' : '지형 · 나무 · 위성사진';
+}
+function lookSummary() {
+  const el = $('lookChips'); if (!el) return; const L = S.look, M = S.model, ch = [];
+  if (L.smooth) ch.push('지형 ' + (L.smooth === 2 ? '많이 ' : '') + '부드럽게');
+  if (L.trees) ch.push(`나무 ${M && M.treeN ? M.treeN + '그루' : '심기'}`);
+  if (L.sat) ch.push('위성사진');
+  if (L.massColor) ch.push(`<i style="background:${L.massColor}"></i>매스`);
+  if (L.trees && L.treeColor !== LOOK_DEF.treeColor) ch.push(`<i style="background:${L.treeColor}"></i>나무 색`);
+  if (L.bg) ch.push(`<i style="background:${L.bg}"></i>배경`);
+  el.innerHTML = ch.map(c => `<span>${c}</span>`).join('') + (ch.length ? '<button id="lookReset" title="처음 모습으로">되돌리기</button>' : '');
+  const rs = $('lookReset'); if (rs) rs.onclick = () => { const sm = S.look.smooth; S.look = Object.assign({}, LOOK_DEF); saveLook(); syncLookUI(); if (sm) liveRebuild(true, 50); else applyLook3d(S.model); };
+}
+(function lookUI() {
+  if (!$('lookCard')) return;
+  try { $('lookKey').value = fabStore.get('smm_ckey', ''); } catch (e) { }
+  const aiState = () => { $('lookAiState').textContent = $('lookKey').value.trim() ? '켜짐 · Claude가 해석해요' : '꺼짐 · 키워드로 해석 중'; };
+  $('lookKey').oninput = () => { fabStore.set('smm_ckey', $('lookKey').value.trim()); aiState(); }; aiState();
+  $('lookTg').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.k; applyLookPatch({ [k]: S.look[k] ? 0 : 1 }); buzz && buzz(); });
+  $('lookGo').onclick = () => {
+    if (!S.model) return toast('먼저 1단계에서 모형을 만들어 주세요.', 'warn');
+    const site = Math.max(S.model.d.W, S.model.d.H);
+    applyLookPatch({ smooth: site < 500 ? 2 : 1, trees: 1, sat: 0, massColor: S.look.massColor || '#f3f1ec' });
+    $('lookGo').classList.add('done'); setTimeout(() => $('lookGo').classList.remove('done'), 900);
+    toast(site < 500 ? '좁은 대상지라 지형을 크게 정리하고 나무를 심었어요.' : '지형을 정리하고 나무를 심었어요.', 'ok');
+  };
+  let ref = null;
+  $('lookImgBtn').onclick = () => $('lookImg').click();
+  $('lookImg').onchange = () => {
+    const f = $('lookImg').files[0]; if (!f) return;
+    const rd = new FileReader(); rd.onload = () => { const im = new Image(); im.onload = () => { ref = { img: im, b64: String(rd.result).split(',')[1], type: f.type || 'image/jpeg' }; const th = $('lookThumb'); th.hidden = false; th.style.backgroundImage = `url(${rd.result})`; th.title = f.name; th.onclick = () => { ref = null; th.hidden = true; }; }; im.src = rd.result; }; rd.readAsDataURL(f);
+  };
+  $('lookApply').onclick = async () => {
+    const txt = $('lookTxt').value.trim(); if (!txt && !ref) return toast('원하는 느낌을 적거나 참고 이미지를 올려 주세요.', 'warn');
+    const btn = $('lookApply'); btn.disabled = true; btn.textContent = '해석 중…';
+    let res = null, via = '키워드';
+    try { if ($('lookKey').value.trim()) { res = await lookFromClaude(txt, ref && ref.b64, ref && ref.type); via = 'Claude'; } }
+    catch (e) { toast('Claude 연결 실패: ' + e.message + ' → 키워드로 해석했어요.', 'warn'); }
+    if (!res) { const a = txt ? parseLook(txt) : { patch: {}, notes: [] }, b = ref ? lookFromImage(ref.img) : { patch: {}, notes: [] }; res = { patch: Object.assign({}, b.patch, a.patch), notes: [...a.notes, ...b.notes] }; }
+    btn.disabled = false; btn.textContent = '적용';
+    const dn = $('lookDone'); dn.hidden = false;
+    if (!res.notes.length && !Object.keys(res.patch).length) { dn.innerHTML = '알아듣지 못했어요. 예: <b>나무 많이</b>, <b>흰 매스</b>, <b>지형 부드럽게</b>, <b>위성사진</b>, <b>배경 어둡게</b>'; return; }
+    dn.innerHTML = `<b>${via}로 해석</b> · ${res.notes.join(' · ')}`;
+    applyLookPatch(res.patch);
+  };
+  $('lookTxt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('lookApply').click(); });
+  syncLookUI(); lookSummary();
+})();
+// 도로 색 (진하게/연하게) — 3D 각인 홈 색
+{ const og = addRoads3d; addRoads3d = function (M, layers, t) { og(M, layers, t); const f = S.look.road === 'deep' ? .45 : S.look.road === 'light' ? .82 : null; if (!f) return; const base = new THREE.Color(M.st.matColor || '#c79a6b'); for (const k in layers) for (const m of layers[k].children) if (m.userData.road && m.material) { m.material = m.material.clone(); m.material.color.copy(base).multiplyScalar(f); } }; }
+
+// 놓은 모델: 위아래 높이 · 각도 · 가리는 등고 자동 파기
+{
+  const og = placedHTML;
+  placedHTML = function (b) {
+    const a = S.edit.add[+b.key.slice(1)]; if (!a) return og(b);
+    const dz = a.dz || 0, deg = Math.round(((a.rot || 0) * 180 / Math.PI % 360 + 360) % 360);
+    return og(b) + `<div class="sc-more">
+      <label>높이 <small id="scZv">${dz === 0 ? '땅 위' : dz > 0 ? '+' + dz.toFixed(1) + 'm 띄움' : dz.toFixed(1) + 'm 묻음'}</small></label>
+      <div class="row"><button class="btn" id="scZd" title="F">▼ 1m</button><input type="range" id="scZ" min="-30" max="30" step="0.5" value="${dz}" aria-label="높이"><button class="btn" id="scZu" title="R">▲ 1m</button></div>
+      <label>각도 <small id="scAv">${deg}°</small></label>
+      <input type="range" id="scA" min="0" max="359" step="1" value="${deg}" aria-label="각도">
+      <label class="sw" style="margin-top:8px"><input type="checkbox" id="scDig" ${a.dig !== false ? 'checked' : ''}><span>가리는 등고 자동으로 파기<small>모델 바닥보다 높은 땅을 둘레까지 깎아서 모델이 묻히지 않게</small></span></label>
+      <button class="btn pri" id="scApply" style="width:100%;justify-content:center;margin-top:8px">적용하고 땅 다시 맞추기</button></div>`;
+  };
+  const ob = bindPlaced;
+  bindPlaced = function (b) {
+    ob(b); if (!b.placed) return;
+    const a = S.edit.add[+b.key.slice(1)], m = meshOf(b.key), k = 1000 / S.model.st.scale; if (!a || !$('scZ')) return;
+    const y0 = m ? m.position.y : 0, dz0 = a.dz || 0;
+    const zTxt = v => v === 0 ? '땅 위' : v > 0 ? '+' + v.toFixed(1) + 'm 띄움' : v.toFixed(1) + 'm 묻음';
+    $('scZ').oninput = () => { const v = +$('scZ').value; $('scZv').textContent = zTxt(v); if (m) { m.position.y = y0 + (v - dz0) * k * S.model.st.exag; R.dirty = true; } };
+    $('scZ').onchange = () => { pushHist(); a.dz = +$('scZ').value; liveRebuild(); };
+    const step = d => { $('scZ').value = clamp((+$('scZ').value) + d, -30, 30); $('scZ').oninput(); $('scZ').onchange(); };
+    $('scZu').onclick = () => step(1); $('scZd').onclick = () => step(-1);
+    const r0 = m ? m.rotation.y : 0, a0 = a.rot || 0;
+    $('scA').oninput = () => { const v = +$('scA').value; $('scAv').textContent = v + '°'; if (m) { m.rotation.y = r0 + (v * Math.PI / 180 - a0); R.dirty = true; } };
+    $('scA').onchange = () => { pushHist(); a.rot = +$('scA').value * Math.PI / 180; liveRebuild(); };
+    $('scDig').onchange = () => { pushHist(); a.dig = $('scDig').checked; liveRebuild(); };
+    $('scApply').onclick = () => { liveRebuild(true, 0); toast('모델 높이에 맞춰 땅을 다시 깎았어요.', 'ok'); };
+  };
+  document.addEventListener('keydown', e => {
+    if (S.tab !== 'v3d' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const b = selB && selB(); if (!b || !b.placed) return;
+    if (e.key === 'r' || e.key === 'R' || e.key === 'f' || e.key === 'F') { const a = S.edit.add[+b.key.slice(1)]; pushHist(); a.dz = clamp((a.dz || 0) + ((e.key.toLowerCase() === 'r') ? 1 : -1) * (e.shiftKey ? 5 : 1), -30, 30); liveRebuild(); if ($('scZ')) { $('scZ').value = a.dz; $('scZv').textContent = a.dz === 0 ? '땅 위' : (a.dz > 0 ? '+' : '') + a.dz.toFixed(1) + 'm'; } }
+  });
+}
+
+/* 기존 건물 옮기기 · 크기 · 방향 (S.edit.mv[key] = {dx, dy(m), s, rot(rad), dz(m)})
+   옮긴 자리는 다시 계산할 때 땅을 평평하게 하고, 모델 바닥보다 높은 등고는 둘레까지 파내서 겹치지 않게 */
+function mvOf(key) { const e = S.edit; e.mv = e.mv || {}; return e.mv[key] || (e.mv[key] = { dx: 0, dy: 0, s: 1, rot: 0, dz: 0 }); }
+{
+  const og = placedHTML;
+  const movedHTML = b => { const mv = (S.edit.mv || {})[b.key] || { s: 1, rot: 0, dz: 0, dx: 0, dy: 0 };
+    return `<div class="sc-more sc-move"><label>옮기기 <small>선택한 채로 끌거나 방향키 1m (Shift 5m)</small></label>
+      <div class="pad4"><button class="btn" data-mv="0,1" aria-label="위로">▲</button><button class="btn" data-mv="-1,0" aria-label="왼쪽">◀</button><button class="btn" data-mv="0,-1" aria-label="아래로">▼</button><button class="btn" data-mv="1,0" aria-label="오른쪽">▶</button></div>
+      <label>크기 <small id="mvSv">${Math.round(mv.s * 100)}%</small></label><input type="range" id="mvS" min="40" max="250" step="5" value="${Math.round(mv.s * 100)}" aria-label="발자국 크기">
+      <label>방향 <small id="mvRv">${Math.round(mv.rot * 180 / Math.PI)}°</small></label><input type="range" id="mvR" min="-180" max="180" step="1" value="${Math.round(mv.rot * 180 / Math.PI)}" aria-label="방향">
+      <label>높이 <small id="mvZv">${mv.dz ? (mv.dz > 0 ? '+' : '') + mv.dz.toFixed(1) + 'm' : '땅 위'}</small></label><input type="range" id="mvZ" min="-30" max="30" step="0.5" value="${mv.dz || 0}" aria-label="높이">
+      ${(mv.dx || mv.dy || mv.s !== 1 || mv.rot || mv.dz) ? '<button class="btn" id="mvBack" style="width:100%;justify-content:center;margin-top:8px">원래 자리로</button>' : ''}
+      <div class="hint">놓은 자리의 등고는 자동으로 평평하게 파여서 매스가 판에 묻히거나 뜨지 않아요.</div></div>`; };
+  window.movedHTML = movedHTML;
+  const orr = renderSel;
+  renderSel = function () {
+    orr.apply(this, arguments);
+    const b = selB(); if (!b || b.placed || !b.key || b.key[0] !== 'o') return;
+    const box = $('selCard'); if (!box || box.hidden || box.querySelector('.sc-move')) return;
+    box.insertAdjacentHTML('beforeend', movedHTML(b));
+    const mv = () => mvOf(b.key), m = meshOf(b.key);
+    box.querySelectorAll('[data-mv]').forEach(x => x.onclick = () => { const [ax, ay] = x.dataset.mv.split(',').map(Number); moveOsm(b, ax, ay); });
+    const live = (id, fmt, set) => { const el = $(id); el.oninput = () => { $(id + 'v').textContent = fmt(+el.value); }; el.onchange = () => { pushHist(); set(+el.value); liveRebuild(); }; };
+    live('mvS', v => v + '%', v => { mv().s = v / 100; });
+    live('mvR', v => v + '°', v => { mv().rot = v * Math.PI / 180; });
+    live('mvZ', v => v ? (v > 0 ? '+' : '') + v.toFixed(1) + 'm' : '땅 위', v => { mv().dz = v; });
+    const bk = $('mvBack'); if (bk) bk.onclick = () => { pushHist(); delete S.edit.mv[b.key]; liveRebuild(); };
+  };
+}
+function moveOsm(b, ax, ay, big) {
+  const st = big ? 5 : 1, M = S.model, m = meshOf(b.key), k = 1000 / M.st.scale;
+  pushHist(); const mv = mvOf(b.key); mv.dx += ax * st; mv.dy += ay * st;
+  if (m) { const p0 = m.position.clone(), t0 = performance.now(); fxAdd(now => { const t = Math.min(1, (now - t0) / 160); m.position.x = p0.x + ax * st * k * ease(t); m.position.z = p0.z - ay * st * k * ease(t); if (t >= 1) return false; }); }
+  liveRebuild();
+}
+document.addEventListener('keydown', e => {
+  if (S.tab !== 'v3d' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const b = selB(); if (!b || b.placed || !b.key || b.key[0] !== 'o') return;
+  const map = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; if (!map) return;
+  e.preventDefault(); e.stopImmediatePropagation(); moveOsm(b, map[0], map[1], e.shiftKey);
+}, true);
+{ const rf = $('roadFill'); if (rf) { rf.checked = S.roadFill; rf.onchange = () => { S.roadFill = rf.checked; fabStore.set('smm_roadfill', rf.checked ? '1' : '0'); if (S.data) liveRebuild(true, 50); }; } }
+// 3D: 도로 면을 파면 홈이 더 진하게 보이게
+{ const og = addRoads3d; addRoads3d = function (M, layers, t) { og(M, layers, t); if (!S.roadFill || (S.look.road && S.look.road !== 'burnt')) return; const base = new THREE.Color(M.st.matColor || '#c79a6b'); for (const k in layers) for (const m of layers[k].children) if (m.userData.road && m.material) { m.material = m.material.clone(); m.material.color.copy(base).multiplyScalar(.5); } }; }
