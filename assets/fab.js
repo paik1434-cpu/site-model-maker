@@ -2359,3 +2359,71 @@ function matPickUI() {
 })();
 // 배경지도 고르기는 오른쪽 아래(확대 버튼 위)로 → 위쪽 검색창과 안 겹치게
 try { if (typeof layerCtl !== 'undefined') layerCtl.setPosition('bottomright'); } catch (e) { }
+
+/* =====================================================================
+   v1.9 패널 버튼을 아이콘 중심으로: 아이콘 + 짧은 이름, 긴 설명은 마우스 올리면(title) 보여요
+   ===================================================================== */
+const ICON = {
+  raw: '<path d="M3 16l3-5 2 3 3-7 2 5 2-2 3 4 3-3"/>',
+  smooth: '<path d="M3 16c3-6 5-6 7-3s4 3 6-1 3-3 5-1"/>',
+  simple: '<path d="M3 17c5-9 13-9 18 0"/>',
+  box: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  house: '<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/>',
+  floors: '<rect x="6" y="3" width="12" height="18" rx="1"/><path d="M6 8h12M6 12.5h12M6 17h12"/>',
+  socket: '<path d="M3 15h6v-4h6v4h6v5H3z"/><path d="M10 3h4v9h-4z"/>',
+  engrave: '<path d="M3 18h18" stroke-dasharray="2 2"/><rect x="7" y="6" width="10" height="10" rx="1"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  gov: '<path d="M3 9 12 4l9 5M5 9v9M9 9v9M15 9v9M19 9v9M3 20h18"/>',
+  all: '<path d="M2 18c4-6 8-6 12-2l8 2"/><rect x="9" y="5" width="5" height="9"/>',
+  site: '<path d="M2 18c4-7 9-7 13-3s5 3 7 3"/><path d="M2 21h20"/>',
+  mass: '<rect x="5" y="9" width="6" height="12"/><rect x="13" y="4" width="6" height="17"/>',
+  land: '<rect x="3" y="6" width="18" height="12" rx="1.5"/>',
+  port: '<rect x="6" y="3" width="12" height="18" rx="1.5"/>',
+  n1: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+  n2: '<rect x="3" y="6" width="8" height="12" rx="1"/><rect x="13" y="6" width="8" height="12" rx="1"/>',
+  n4: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  lockA: '<rect x="4" y="4" width="16" height="16" rx="1.5" stroke-dasharray="3 2"/><path d="M9 12h6M12 9v6"/>',
+  lockS: '<path d="M4 16h16M4 16v-3M9 16v-2M14 16v-2M20 16v-3"/>',
+  tree: '<circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V21"/>',
+  sat: '<path d="M5 13l6 6M8 10l6 6"/><rect x="9" y="5" width="6" height="6" transform="rotate(45 12 8)"/><path d="M17 3a4 4 0 0 1 4 4M17 6a1 1 0 0 1 1 1"/>',
+  lift: '<path d="M12 3v10M8 7l4-4 4 4"/><rect x="6" y="16" width="12" height="5" rx="1"/>',
+  stack: '<path d="M12 3 3 8l9 5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  auto: '<path d="M12 3 3 8l9 5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M19 17l2 2 3-4" transform="translate(-3 0)"/>',
+  laser: '<path d="M12 2v7"/><path d="M9 9h6l-3 4z"/><path d="M3 17c4-3 7-3 9 0s5 3 9 0M3 21h18"/>',
+  printer: '<path d="M7 3h10v4H7zM4 7h16v8H4z"/><path d="M8 13h8v8H8z"/>',
+};
+const icSvg = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+function iconize() {
+  const put = (sel, map, opt = {}) => document.querySelectorAll(sel).forEach(b => {
+    const k = map[b.dataset.v ?? b.dataset.m ?? b.dataset.s ?? b.dataset.view ?? b.dataset.o ?? b.dataset.n ?? b.dataset.k]; if (!k || b.querySelector('svg.ic')) return;
+    const sm = b.querySelector('small'); if (sm && opt.tip !== false) { b.title = b.title || sm.textContent; b.classList.add('icz'); }
+    if (opt.label) { const t = b.querySelector('b') || b; if (t === b) { [...b.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) n.textContent = opt.label[b.dataset.m || b.dataset.v] || n.textContent; }); } }
+    b.insertAdjacentHTML('afterbegin', icSvg(k)); b.classList.add('icb');
+  });
+  put('#simpSeg button', { 0: 'raw', 1: 'smooth', 2: 'simple' });
+  put('#lodSeg button', { 1: 'box', 2: 'house', 3: 'floors' });
+  put('#fixSeg button', { socket: 'socket', engrave: 'engrave' });
+  put('#srcChips button', { osm: 'globe', vworld: 'gov' });
+  put('#viewSeg button', { all: 'all', site: 'site', mass: 'mass' });
+  put('#fitOri button', { land: 'land', port: 'port' });
+  put('#fitN button', { 1: 'n1', 2: 'n2', 4: 'n4' });
+  put('#fitMode button', { scale: 'lockA', area: 'lockS' }, { label: { scale: '범위 고정', area: '축척 고정' } });
+  put('#lookTg button', { smooth: 'smooth', trees: 'tree', sat: 'sat' });
+  put('#capChips button', { 0: 'auto' });
+  put('#modeSeg2 button', { laser: 'laser', print: 'printer' });
+  // 3D 도구의 글자 라벨 → 아이콘
+  [['grpLift', 'lift', '매스 띄우기'], ['grpStack', 'stack', '조립 단계']].forEach(([id, k, t]) => {
+    const g = $(id); if (!g || g.querySelector('svg.ic')) return;
+    [...g.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) n.remove(); });
+    g.insertAdjacentHTML('afterbegin', `<span class="icl" title="${t}">${icSvg(k)}</span>`); g.title = t;
+  });
+  // 받기 버튼: 파일 종류 배지
+  document.querySelectorAll('.xbtn').forEach(b => {
+    if (b.querySelector('.ftype')) return;
+    const m = (b.textContent.match(/\b(DXF|SVG|STL|CSV|GeoJSON)\b/i) || [])[1]; if (!m) return;
+    b.insertAdjacentHTML('afterbegin', `<span class="ftype ft-${m.toLowerCase()}">${m.toUpperCase() === 'GEOJSON' ? 'GEO' : m.toUpperCase()}</span>`);
+  });
+}
+iconize();
+{ const og = render3dLaser; render3dLaser = function (M) { og(M); iconize(); }; }
+document.querySelectorAll('#fitN button').forEach(b => { b.title = b.title || `판 ${b.dataset.n}장에 나눠 담기`; b.setAttribute('aria-label', b.title); });
