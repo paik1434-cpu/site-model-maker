@@ -1718,14 +1718,20 @@ function splitForNest(pieces, st) {
   };
   window.fitView = fitView;
   // 맞춤 = 지금 화면에 보이는 곳을 대상지로. 모형(판) 크기는 그대로, 축척만 바뀜 → 강서구 전체든 야구장 하나든 같은 크기 목업
-  const fitToScreen = () => {
-    const sz = map.getSize(), cs = getComputedStyle(document.documentElement);
-    const px = v => parseFloat(cs.getPropertyValue(v)) || 0, gap = px('--gap') || 16;
-    const L0 = px('--side') + gap * 2 + 84, R0 = sz.x - (document.querySelector('aside.side-r') && innerWidth > 900 ? px('--side-r') + gap * 2 : gap);
-    const T0 = (px('--topbar') || 72) + 70, B0 = sz.y - 70;
-    let vw = Math.max(80, R0 - L0) * .86, vh = Math.max(80, B0 - T0) * .86;
+  // 지도에서 판(목업)을 보여 줄 고정 틀: 패널·도구·검색창을 피한 빈 곳 가운데
+  const vfArea = () => {
+    const sz = map.getSize(), mr = map.getContainer().getBoundingClientRect(), gap = 20;
+    const vis = el => el && el.offsetParent !== null && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
+    let L0 = gap; for (const el of [document.querySelector('aside'), $('drawbar')]) { const r = vis(el); if (r && r.width && r.left < mr.left + sz.x / 2) L0 = Math.max(L0, r.right - mr.left + gap); }
+    const sb = vis($('searchbar')), T0 = Math.max(90, sb ? sb.bottom - mr.top + gap + 26 : 150), B0 = sz.y - 96, R0 = sz.x - gap - 30;
+    return { L0, R0, T0, B0 };
+  };
+  window.vfArea = vfArea;
+  const vfGeom = () => {
+    const { L0, R0, T0, B0 } = vfArea();
+    let vw = Math.max(80, R0 - L0) * .9, vh = Math.max(80, B0 - T0) * .9;
     // 판 비율 (판 맞추기 설정이 없으면 지금 작업판)
-    if (!fit) fit = cur(); fit.mode = 'scale';
+    const fit = fitGet();
     let [bw, bh] = fit.bed.split('x').map(Number); const n = fit.n || 1;
     const landView = vw >= vh, o = fit.o || (landView ? 'land' : 'port');
     if ((o === 'port') !== (bh > bw)) [bw, bh] = [bh, bw];
@@ -1737,10 +1743,18 @@ function splitForNest(pieces, st) {
     let W = map.distance(map.containerPointToLatLng([cx - vw / 2, cy]), map.containerPointToLatLng([cx + vw / 2, cy]));
     let H = map.distance(map.containerPointToLatLng([cx, cy - vh / 2]), map.containerPointToLatLng([cx, cy + vh / 2]));
     const k = Math.min(1, 3000 / Math.max(W, H)); W = Math.max(10, Math.round(W * k)); H = Math.max(10, Math.round(H * k));
+    return { cx, cy, vw, vh, W, H, c, k, bw, bh, cols, rows, n };
+  };
+  window.vfGeom = vfGeom;
+  const fitGet = () => { if (!fit) fit = cur(); fit.mode = 'scale'; return fit; };
+  const fitToScreen = (quiet) => {
+    const { cx, cy, vw, vh, W, H, c, k, bw, bh, cols, rows } = vfGeom();
     if (S.shape && typeof setShape === 'function') setShape(null);
     S.box.c = [c.lat, c.lng]; S.box.rot = 0;
     self = true; $('siteW').value = W; $('siteH').value = H; $('siteW').dispatchEvent(new Event('input')); $('siteH').dispatchEvent(new Event('input')); self = false;
     save(); apply(true); updateRect();
+    window.__vfLast = { cx, cy, vw, vh, W, H, capped: k < 1, bw, bh, cols, rows };
+    if (quiet) return;
     toast(`보이는 곳 ${W}×${H}m → ${$('fitNote').textContent}${k < 1 ? ' (최대 3km로 줄였어요)' : ''}`, 'ok');
   };
   window.fitToScreen = fitToScreen;
@@ -2643,7 +2657,7 @@ addRoads3d = function (M, layers, t) {
   const f = S.look && S.look.road === 'deep' ? .45 : S.look && S.look.road === 'light' ? .82 : S.roadFill ? .5 : .62;
   const mk = (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const fm = mk(base.clone().multiplyScalar(f)), dm = mk(base.clone().multiplyScalar(f * .55)), lm = mk(base.clone().multiplyScalar(Math.min(1, f * 1.25)));
-  const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.receiveShadow = true; layers[k].add(m); } };
+  const add = (o, mat) => { for (const k in o) { if (!layers[k]) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o[k], 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.userData.terrain = true; m.userData.road = true; m.userData.kind = mat === fm ? 'floor' : 'wall'; m.receiveShadow = true; layers[k].add(m); } };
   add(floor, fm); add(wallD, dm); add(wallL, lm);
 };
 
@@ -2822,4 +2836,238 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   }, true);
   document.addEventListener('keydown', e => { if (tc) tc.setTranslationSnap(e.shiftKey ? k() : null), tc.setRotationSnap(e.shiftKey ? Math.PI / 12 : null); }, true);
   document.addEventListener('keyup', e => { if (tc && e.key === 'Shift') { tc.setTranslationSnap(null); tc.setRotationSnap(null); } }, true);
+})();
+
+/* =====================================================================
+   v2.4 최적화: 화면 지지직(깊이 싸움) 없애기 · 돌릴 때 렉 줄이기
+   ① 카메라 near/far를 보는 거리에 맞춰 매 프레임 조절 → 깊이 정밀도 수십 배
+   ② 도로 같은 얇은 면은 깊이를 안 쓰고 순서대로 덧그림 → 겹친 면끼리 깜빡임 없음
+   ③ 그림자는 물체가 바뀔 때만 다시 계산 (카메라만 돌릴 땐 재사용)
+   ④ 돌리는 동안은 해상도를 살짝 낮추고, 멈추면 바로 선명하게
+   ===================================================================== */
+(function perf() {
+  const tryInit = () => {
+    if (!R || !R.renderer || R.__perf) return !!(R && R.__perf);
+    R.__perf = true;
+    const { renderer, camera, controls } = R;
+    // ③ 그림자: 카메라 움직임에서 온 다시 그리기는 그림자 재계산 안 함
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+    let inCam = false, d = true;
+    Object.defineProperty(R, 'dirty', { configurable: true, get: () => d, set: v => { d = v; if (v && !inCam) renderer.shadowMap.needsUpdate = true; } });
+    const ou = controls.update.bind(controls);
+    controls.update = function () { inCam = true; try { return ou(); } finally { inCam = false; } };
+    // ① near/far 맞춤 + ④ 돌리는 중 해상도
+    const full = Math.min(2, devicePixelRatio), low = Math.min(1.25, full);
+    let moving = false, idleT = 0;
+    const setPR = pr => { if (Math.abs(renderer.getPixelRatio() - pr) > .01) { renderer.setPixelRatio(pr); resize3d(); renderer.shadowMap.needsUpdate = false; d = true; } };
+    controls.addEventListener('start', () => { moving = true; clearTimeout(idleT); setPR(low); });
+    controls.addEventListener('end', () => { clearTimeout(idleT); idleT = setTimeout(() => { moving = false; setPR(full); }, 260); });
+    const fit = () => {
+      const dist = camera.position.distanceTo(controls.target);
+      const n = Math.max(.2, dist / 60), f = dist * 6 + 2000;
+      if (Math.abs(camera.near - n) / n > .05 || Math.abs(camera.far - f) / f > .05) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
+    };
+    controls.addEventListener('change', fit); fit();
+    return true;
+  };
+  // 3D가 처음 만들어질 때 붙이기
+  { const og = render3dLaser; render3dLaser = function (M) { og(M); tryInit(); if (R) { R.renderer.shadowMap.needsUpdate = true; R.dirty = true; } }; }
+  tryInit();
+  // ② 도로 면: 깊이 쓰기 끄고 덧그리기 순서 지정 (바닥 → 벽)
+  { const og = addRoads3d; addRoads3d = function (M, layers, t) {
+      og(M, layers, t);
+      for (const k in layers) for (const m of layers[k].children) if (m.userData.road && m.material) {
+        m.material.depthWrite = false; m.material.polygonOffsetFactor = -4; m.material.polygonOffsetUnits = -8;
+        const c = m.material.color; m.renderOrder = c ? 2 + Math.round(c.r * 10) / 100 : 2;
+      }
+    }; }
+})();
+// 등고선 계단(톱니) 없애기: 격자에서 뽑은 선을 두 번 부드럽게(Chaikin) 다듬은 뒤 단순화.
+// 곧은 선은 그대로 곧고, 모서리는 1칸의 1/4 정도만 둥글어져요. 레이저 파일·3D 둘 다 적용.
+{
+  const chaikin = ring => { const n = ring.length - 1; if (n < 4) return ring; const out = [];
+    for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; out.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
+    out.push(out[0].slice()); return out; };
+  const og = convPolys;
+  convPolys = function (mp, cell, minA, tol = .08) {
+    if (!mp || S.noSmoothEdge) return og(mp, cell, minA, tol);
+    return og({ coordinates: mp.coordinates.map(poly => poly.map(r => chaikin(chaikin(r)))) }, cell, minA, Math.max(tol, cell * .06));
+  };
+}
+
+/* =====================================================================
+   v2.5 판 고정 뷰파인더: 지도 가운데 고정된 틀 = 내 판(목업). 스크롤로 확대·축소하거나 지도를 끌면
+   틀 안에 보이는 곳이 그대로 대상지가 되고 축척만 바뀌어요. 도시 전체든 건물 하나든 같은 판 크기.
+   ===================================================================== */
+(function viewfinder() {
+  if (typeof map === 'undefined' || !window.vfGeom) return;
+  const KEY = 'smm_vf';
+  S.vf = fabStore.get(KEY, '1') !== '0';
+  const host = map.getContainer();
+  const vf = document.createElement('div'); vf.className = 'vf'; vf.setAttribute('aria-hidden', 'true');
+  vf.innerHTML = `<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><div class="vf-grid"></div>
+    <div class="vf-top"><b id="vfScale">1:—</b><span id="vfBoard">판 —</span></div>
+    <div class="vf-bot"><span id="vfReal">—</span></div><div class="vf-w" id="vfW"></div><div class="vf-h" id="vfH"></div>`;
+  host.appendChild(vf);
+  // 켜고 끄기 (지도 오른쪽 위, 지도/위성 옆)
+  const tg = document.createElement('button'); tg.className = 'vftoggle'; tg.type = 'button';
+  tg.innerHTML = `<svg class="ic" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/></svg><span>판 고정</span><em></em>`;
+  tg.title = '켜면: 스크롤로 확대·축소하면 틀 안이 대상지가 되고 판 크기는 그대로, 축척만 바뀌어요';
+  (host.parentElement || document.body).appendChild(tg);
+  const nice = n => n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + 'k' : n.toLocaleString();
+  const fmtM = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 2).replace(/\.?0+$/, '') + 'km' : Math.round(m) + 'm';
+  // 판 크기로 쓸 모형 크기(mm)
+  const boardMM = g => [(g.bw - 12) * g.cols, (g.bh - 12) * g.rows];
+  const draw = () => {
+    const on = S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape;
+    vf.hidden = !on; document.body.classList.toggle('vfOn', on);
+    tg.classList.toggle('on', S.vf); tg.setAttribute('aria-pressed', S.vf); tg.hidden = (S.tab || 'vMap') !== 'vMap';
+    tg.querySelector('em').textContent = S.vf ? '켬' : '끔';
+    if (!on) return;
+    const g = vfGeom(), [mw, mh] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10);
+    Object.assign(vf.style, { left: g.cx - g.vw / 2 + 'px', top: g.cy - g.vh / 2 + 'px', width: g.vw + 'px', height: g.vh + 'px' });
+    $('vfScale').textContent = '1:' + nice(sc);
+    $('vfBoard').textContent = `판 ${g.bw}×${g.bh}${g.n > 1 ? ` ×${g.n}장` : ''} · 모형 ${Math.round(mw)}×${Math.round(mh)}mm`;
+    $('vfReal').innerHTML = g.k < 1 ? '<span class="warn">너무 넓어요 · 실제 범위는 3km까지</span>' : `실제 ${fmtM(g.W)} × ${fmtM(g.H)} · 스크롤로 넓히고 좁혀요`;
+    $('vfW').textContent = fmtM(g.W); $('vfH').textContent = fmtM(g.H);
+    vf.classList.toggle('cap', g.k < 1);
+    // 틀 안 건물 크기 감: 축척에 따라 무엇이 보일지
+    vf.dataset.lod = sc > 5000 ? '도시' : sc > 1500 ? '동네' : sc > 400 ? '블록' : '건물';
+  };
+  let t = 0, raf = 0;
+  const commit = () => { if (!(S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape)) return; fitToScreen(true);
+    // 판 크기 그대로 = 축척을 딱 맞게 (10 단위로 올림)
+    const g = vfGeom(), [mw] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10); if (settings().scale !== sc) setScaleTo(sc);
+    const [, mh] = boardMM(g), fn = $('fitNote'); if (fn) fn.innerHTML = `<b>1:${sc.toLocaleString()}</b> · 모형 ${Math.round(g.W * 1000 / sc)}×${Math.round(g.H * 1000 / sc)}mm · 판 ${g.bw}×${g.bh} ${g.n || 1}장`; draw(); };
+  const live = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+  map.on('move zoom', () => { if (S.vf && (S.tab || 'vMap') === 'vMap') { live(); clearTimeout(t); t = setTimeout(commit, 220); } });
+  map.on('moveend zoomend', () => { clearTimeout(t); t = setTimeout(commit, 60); });
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(commit, 200); });
+  tg.onclick = () => { S.vf = !S.vf; fabStore.set(KEY, S.vf ? '1' : '0'); draw(); if (S.vf) { commit(); toast('판 고정: 스크롤로 확대·축소하면 판 크기는 그대로, 축척만 바뀌어요', 'ok'); } };
+  // 직접 범위를 그리거나 크기를 손으로 바꾸면 판 고정을 잠시 끔
+  ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', e => { if (e.isTrusted && S.vf) { S.vf = false; fabStore.set(KEY, '0'); draw(); toast('크기를 직접 정해서 판 고정을 껐어요. 오른쪽 위에서 다시 켤 수 있어요.'); } }));
+  document.querySelectorAll('#drawbar [data-draw]').forEach(b => b.addEventListener('click', () => { if (b.dataset.draw !== 'center' && S.vf) { S.vf = false; fabStore.set(KEY, '0'); } setTimeout(draw, 50); }));
+  // 판 크기 칩·방향·장수를 바꾸면 틀도 바로
+  document.querySelectorAll('#fitChips button,#fitN button,#fitOri button,#fitMode button').forEach(b => b.addEventListener('click', () => setTimeout(commit, 80)));
+  ['bed', 'mat'].forEach(id => $(id) && $(id).addEventListener('change', () => setTimeout(commit, 80)));
+  { const og = showTab; showTab = function (v) { og(v); setTimeout(() => { draw(); if (v === 'vMap') commit(); }, 30); }; }
+  // 패널을 접거나 옮기면 빈 곳이 바뀌니 다시 맞춤
+  new ResizeObserver(() => { clearTimeout(t); t = setTimeout(commit, 150); }).observe(document.querySelector('aside'));
+  setTimeout(() => { draw(); commit(); }, 400);
+  window.vfDraw = draw;
+})();
+
+/* v2.5 도로 = 진짜 파인 홈 (0.5~0.8mm). 판 윗면에 도로 모양으로 '창'을 내고(스텐실) 그 안에만
+   홈 바닥과 안쪽 벽을 그려요. 그래서 위에 얹힌 면이 아니라 판을 깎은 것처럼 보여요. */
+addRoads3d = (function () {
+  const prev = addRoads3d;
+  return function (M, layers, t) {
+    // 기존 함수로 조각(바닥 사각형) 위치를 계산하고, 그 결과를 홈으로 다시 만듦
+    prev(M, layers, t);
+    const depth = Math.min(.8, Math.max(.4, t * .27));
+    const base = new THREE.Color(M.st.matColor || '#c79a6b');
+    const f = S.look && S.look.road === 'deep' ? .5 : S.look && S.look.road === 'light' ? .85 : S.roadFill ? .55 : .68;
+    let li = 0;
+    for (const k in layers) {
+      const grp = layers[k]; li++;
+      const decals = grp.children.filter(m => m.userData.road);
+      if (!decals.length) continue;
+      // 바닥 데칼(가장 밝은 재질) = 도로 발자국
+      const floorM = decals.find(m => m.userData.kind === 'floor'); if (!floorM) continue;
+      const P = floorM.geometry.attributes.position.array;
+      decals.forEach(m => { grp.remove(m); m.geometry.dispose(); });
+      const ref = (li % 250) + 1;
+      const top = new Float32Array(P.length), bot = new Float32Array(P.length);
+      for (let i = 0; i < P.length; i += 3) { top[i] = P[i]; top[i + 1] = t + .001; top[i + 2] = P[i + 2]; bot[i] = P[i]; bot[i + 1] = t - depth; bot[i + 2] = P[i + 2]; }
+      // 벽: 삼각형 가장자리 중 한 번만 나오는 선 = 발자국 테두리
+      const key = (x, z) => Math.round(x * 200) + ',' + Math.round(z * 200), edges = new Map();
+      for (let i = 0; i < P.length; i += 9) for (let e = 0; e < 3; e++) {
+        const a = i + e * 3, b = i + ((e + 1) % 3) * 3, ka = key(P[a], P[a + 2]), kb = key(P[b], P[b + 2]);
+        const id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        const c = i + ((e + 2) % 3) * 3; // 안쪽을 가리키는 세 번째 점
+        if (edges.has(id)) edges.get(id).n++; else edges.set(id, { n: 1, a: [P[a], P[a + 2]], b: [P[b], P[b + 2]], c: [P[c], P[c + 2]] });
+      }
+      const wl = [], wd = [];
+      const sun = [-.6, -.45]; // 해 방향(x,z)
+      for (const E of edges.values()) {
+        if (E.n !== 1) continue;
+        const [ax, az] = E.a, [bx, bz] = E.b, dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz); if (len < 1e-4) continue;
+        let nx = -dz / len, nz = dx / len; // 안쪽 법선
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2; if ((E.c[0] - mx) * nx + (E.c[1] - mz) * nz < 0) { nx = -nx; nz = -nz; }
+        const y1 = t + .001, y0 = t - depth;
+        // 앞면이 안쪽(n)을 보도록 감기
+        let v = [ax, y1, az, bx, y1, bz, bx, y0, bz, ax, y1, az, bx, y0, bz, ax, y0, az];
+        const h = y1 - y0, fx = dz * h, fz = -dx * h; // 첫 삼각형 앞면 법선 (x,z)
+        if (fx * nx + fz * nz < 0) v = [ax, y1, az, bx, y0, bz, bx, y1, bz, ax, y1, az, ax, y0, az, bx, y0, bz];
+        ((nx * sun[0] + nz * sun[1]) < 0 ? wl : wd).push(...v);
+      }
+      const stencil = (m, write) => Object.assign(m, write
+        ? { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp }
+        : { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, depthFunc: THREE.AlwaysDepth, depthWrite: false });
+      const mesh = (arr, mat, order) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); mat.transparent = true; mat.opacity = 1; const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.terrain = true; m.userData.road = true; m.userData.groove = true; grp.add(m); return m; };
+      const mask = stencil(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), true);
+      mesh(top, mask, 10);
+      mesh(bot, stencil(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: base.clone().multiplyScalar(f) }), false), 11);
+      if (wd.length) mesh(wd, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.5) }), false), 12);
+      if (wl.length) mesh(wl, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.86) }), false), 12);
+    }
+  };
+})();
+
+/* v2.5 내 모델 바로 불러오기: 건물을 안 눌러도 3D 아래 도구줄의 [모델 불러오기] 또는 파일을 3D 화면에 끌어다 놓기.
+   올리면 바로 '놓기' 상태가 되어 원하는 곳을 클릭하면 실제 축척으로 놓여요. */
+(function quickModel() {
+  const inp = $('mdlFile'); if (!inp) return;
+  const ogChange = inp.onchange;
+  const after = (before) => {
+    const ids = Object.keys(S.models).filter(k => !before.includes(k)); if (!ids.length) return;
+    const id = ids[ids.length - 1];
+    if (S.sel && selB()) return; // 건물을 골라 둔 상태면 '바꾸기'를 쓰게 둠
+    if (!S.model) { toast('모델을 올렸어요. 먼저 [모형 만들기]를 하면 3D에서 원하는 곳에 놓을 수 있어요.', 'ok'); return; }
+    S.placing = id; showTab('v3d'); renderPlaceHint();
+    window.SFX && SFX.play('pop');
+  };
+  inp.onchange = async function () { const before = Object.keys(S.models); await ogChange.call(this); after(before); };
+  // 3D 도구줄 버튼
+  const seg = $('viewSeg');
+  if (seg) {
+    const b = document.createElement('button'); b.className = 'btn qmodel'; b.type = 'button'; b.title = '내 모델(GLB·OBJ·STL) 불러와서 원하는 곳에 놓기 · 3D 화면에 파일을 끌어다 놓아도 돼요';
+    b.innerHTML = '<svg class="i"><use href="#i-up"/></svg><span>모델 불러오기</span>';
+    b.onclick = () => inp.click();
+    seg.insertAdjacentElement('afterend', b);
+  }
+  // 끌어다 놓기
+  const el = $('three'); if (!el) return;
+  const host = el.parentElement;
+  const hint = document.createElement('div'); hint.className = 'dropzone'; hint.innerHTML = '<div><svg class="i"><use href="#i-up"/></svg><b>여기에 놓으면 모델을 불러와요</b><small>GLB · OBJ · STL</small></div>'; hint.hidden = true; host.appendChild(hint);
+  let dc = 0;
+  const isFile = e => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
+  host.addEventListener('dragenter', e => { if (!isFile(e)) return; e.preventDefault(); dc++; hint.hidden = false; });
+  host.addEventListener('dragover', e => { if (isFile(e)) e.preventDefault(); });
+  host.addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; hint.hidden = true; } });
+  host.addEventListener('drop', e => {
+    if (!isFile(e)) return; e.preventDefault(); dc = 0; hint.hidden = true;
+    const f = e.dataTransfer.files[0]; if (!f) return;
+    if (!/\.(glb|gltf|obj|stl)$/i.test(f.name)) return toast('GLB · OBJ · STL 파일만 불러올 수 있어요.', 'warn');
+    const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; S.sel = null; S.multi = new Set(); inp.onchange();
+  });
+})();
+
+/* v2.5 3D 도구줄이 화면보다 길면 글자를 숨기고 아이콘·짧게 (잘리지 않게) */
+(function fitToolbar() {
+  const bar = $('tool3d'); if (!bar) return;
+  bar.querySelectorAll('.grp').forEach(g => [...g.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) { const s = document.createElement('span'); s.className = 'glab'; s.textContent = n.textContent.trim(); n.replaceWith(s); } }));
+  const IC = { iso: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>', top: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/>', front: '<rect x="5" y="7" width="14" height="12" rx="1.5"/><path d="M5 11h14"/>' };
+  bar.querySelectorAll('[data-cam]').forEach(b => { const ic = IC[b.dataset.cam]; if (ic && !b.querySelector('svg')) { b.title = b.textContent + ' 보기'; b.innerHTML = `<svg class="ic" viewBox="0 0 24 24">${ic}</svg><span class="glab">${b.textContent}</span>`; } });
+  const fit = () => {
+    if (bar.style.display === 'none' || !bar.offsetParent) return;
+    bar.classList.remove('compact', 'tiny');
+    const room = () => innerWidth - bar.getBoundingClientRect().left - 24;
+    if (bar.scrollWidth > room()) bar.classList.add('compact');
+    if (bar.scrollWidth > room()) bar.classList.add('tiny');
+  };
+  new ResizeObserver(fit).observe(document.body);
+  new MutationObserver(fit).observe(bar, { attributes: true, attributeFilter: ['style'] });
+  { const og = showTab; showTab = function (v) { og(v); setTimeout(fit, 40); }; }
+  setTimeout(fit, 300);
 })();
