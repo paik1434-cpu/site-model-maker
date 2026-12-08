@@ -2939,7 +2939,8 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
     vf.dataset.lod = sc > 5000 ? '도시' : sc > 1500 ? '동네' : sc > 400 ? '블록' : '건물';
   };
   let t = 0, raf = 0;
-  const commit = () => { if (!(S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape)) return; fitToScreen(true);
+  const commit = () => { if (!(S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape)) return; S.vfQuiet = true; try { commit0(); } finally { S.vfQuiet = false; } };
+  const commit0 = () => { fitToScreen(true);
     // 판 크기 그대로 = 축척을 딱 맞게 (10 단위로 올림)
     const g = vfGeom(), [mw] = boardMM(g), sc = Math.max(10, Math.ceil(g.W * 1000 / mw / 10) * 10); if (settings().scale !== sc) { S.vfQuiet = true; try { setScaleTo(sc); } finally { S.vfQuiet = false; } }
     const [, mh] = boardMM(g), fn = $('fitNote'); if (fn) fn.innerHTML = `<b>1:${sc.toLocaleString()}</b> · 모형 ${Math.round(g.W * 1000 / sc)}×${Math.round(g.H * 1000 / sc)}mm · 판 ${g.bw}×${g.bh} ${g.n || 1}장`; draw(); };
@@ -2959,6 +2960,9 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   new ResizeObserver(() => { clearTimeout(t); t = setTimeout(commit, 150); }).observe(document.querySelector('aside'));
   setTimeout(() => { draw(); commit(); }, 400);
   window.vfDraw = draw;
+  // 판 고정 중에 축척 칩을 누르면: 그 축척이 되도록 지도를 확대·축소 (판 크기는 그대로)
+  const zoomToScale = () => { if (!S.vf || S.vfQuiet || S.shape || (S.tab || 'vMap') !== 'vMap') return; const want = settings().scale, g = vfGeom(), [mw] = boardMM(g), cur = g.W * 1000 / mw; if (!cur || Math.abs(Math.log2(cur / want)) < .02) return; const z = map.getZoom() + Math.log2(cur / want), snap = map.options.zoomSnap; map.options.zoomSnap = 0; map.flyTo(map.containerPointToLatLng([g.cx, g.cy]), z, { duration: .5 }); map.once('zoomend', () => { map.options.zoomSnap = snap; }); };
+  $('scale').addEventListener('input', () => setTimeout(zoomToScale, 0)); $('scaleCustom') && $('scaleCustom').addEventListener('change', () => setTimeout(zoomToScale, 0));
   // 판 방향 돌리기: 위쪽 손잡이를 끌기
   const knob = vf.querySelector('.vf-rot');
   knob.addEventListener('pointerdown', e => {
@@ -2981,7 +2985,7 @@ addRoads3d = (function () {
     prev(M, layers, t);
     const depth = Math.min(.8, Math.max(.4, t * .27));
     const base = new THREE.Color(M.st.matColor || '#c79a6b');
-    const f = S.look && S.look.road === 'deep' ? .5 : S.look && S.look.road === 'light' ? .8 : S.roadFill ? .52 : .6;
+    const f = S.look && S.look.road === 'deep' ? .5 : S.look && S.look.road === 'light' ? .9 : S.roadFill ? .74 : .82;
     let li = 0;
     for (const k in layers) {
       const grp = layers[k]; li++;
@@ -2995,7 +2999,7 @@ addRoads3d = (function () {
       const top = new Float32Array(P.length), bot = new Float32Array(P.length);
       for (let i = 0; i < P.length; i += 3) { top[i] = P[i]; top[i + 1] = t + .001; top[i + 2] = P[i + 2]; bot[i] = P[i]; bot[i + 1] = t - depth; bot[i + 2] = P[i + 2]; }
       // 벽: 도로 양옆 선만 (층 경계·다른 도로와 겹친 곳은 빼기)
-      const wl = [], wd = [], sun = [-.6, -.45], sides = floorM.userData.sides || [];
+      const wl = [], wd = [], ln = [], sun = [-.6, -.45], sides = floorM.userData.sides || [], lw = Math.min(.6, Math.max(.4, (M.roads[0] && M.roads[0].w || 6) * .06));
       const segs = []; for (const r of M.roads) for (let i = 1; i < r.length; i++) segs.push([r[i - 1], r[i], Math.max(.6, r.w) / 2]);
       const HC = 15, hash = new Map(); segs.forEach((sg, n) => { const [a, b] = sg; for (let i = Math.floor(Math.min(a[0], b[0]) / HC) - 1; i <= Math.floor(Math.max(a[0], b[0]) / HC) + 1; i++) for (let j = Math.floor(Math.min(a[1], b[1]) / HC) - 1; j <= Math.floor(Math.max(a[1], b[1]) / HC) + 1; j++) { const kk = i + ',' + j; (hash.get(kk) || hash.set(kk, []).get(kk)).push(n); } });
       const inRoad = (x, y) => { for (const n of hash.get(Math.floor(x / HC) + ',' + Math.floor(y / HC)) || []) { const [a, b, h] = segs[n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); if (Math.hypot(x - a[0] - tt * dx, y - a[1] - tt * dy) < h - .02) return true; } return false; };
@@ -3006,6 +3010,9 @@ addRoads3d = (function () {
         let v = [ax, y1, az, bx, y1, bz, bx, y0, bz, ax, y1, az, bx, y0, bz, ax, y0, az];
         if (fx * nx + fz * nz < 0) v = [ax, y1, az, bx, y0, bz, bx, y1, bz, ax, y1, az, ax, y0, az, bx, y0, bz];
         ((nx * sun[0] + nz * sun[1]) < 0 ? wl : wd).push(...v);
+        // 도로 가장자리 선 (레이저 각인처럼 진한 선, 판 윗면에)
+        const yl = t + .002, ox = -nx * lw, oz = -nz * lw;
+        ln.push(ax, yl, az, bx, yl, bz, bx + ox, yl, bz + oz, ax, yl, az, bx + ox, yl, bz + oz, ax + ox, yl, az + oz);
       }
       const stencil = (m, write) => Object.assign(m, write
         ? { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp }
@@ -3016,6 +3023,7 @@ addRoads3d = (function () {
       mesh(bot, stencil(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: base.clone().multiplyScalar(f) }), false), 11);
       if (wd.length) mesh(wd, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.5) }), false), 12);
       if (wl.length) mesh(wl, stencil(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.86) }), false), 12);
+      if (ln.length) { const lm = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(S.look && S.look.road === 'light' ? .45 : .26), side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); mesh(ln, lm, 13); }
     }
   };
 })();
@@ -3244,3 +3252,5 @@ async function fillContext(M) {
   pushHist(); E.push(...out); liveRebuild();
   return out.length;
 }
+// 판 배치가 끝나면 정보 카드의 '필요한 판'도 새로
+{ const og = fabEnsure; fabEnsure = async function (M, v) { const r = await og.apply(this, arguments); try { if (S.model === M && !M.laser.pending) renderInfo(M); } catch (e) { } return r; }; }

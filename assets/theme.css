@@ -205,7 +205,7 @@ aside,.selcard{contain:layout paint}
 .vf-bot{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);white-space:nowrap;font-size:12px;color:#e6e7ea;padding:5px 12px;border-radius:999px;background:rgb(14 15 18/.82);font-feature-settings:"tnum" 1}
 .vf-bot .warn{color:#ff9a8a;font-weight:700}
 .vf-w,.vf-h{position:absolute;font:700 11px Inter,sans-serif;color:var(--lav);text-shadow:0 1px 3px #000;font-feature-settings:"tnum" 1}
-.vf-w{left:50%;top:8px;transform:translateX(-50%)}.vf-h{right:8px;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:center}
+.vf-w{left:50%;bottom:8px;transform:translateX(-50%)}.vf-h{right:8px;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:center}
 body.vfOn .leaflet-marker-icon.bh{display:none!important}
 body.vfOn .leaflet-overlay-pane path{opacity:0!important}
 body.vfOn .tilelab{display:none}
@@ -254,3 +254,12 @@ aside .ih .tag,aside summary .tag,aside .gtitle .tag{background:rgb(255 255 255/
 .refine2 .mchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .refine2 .mchips button{padding:6px 10px;border-radius:999px;border:0;font-size:12px;font-weight:700}
 .selcard{max-height:calc(100% - var(--topbar,72px) - 110px)!important;overflow:auto!important;overscroll-behavior:contain}
+/* v2.7 UI 다듬기: 읽기 어려운 곳 */
+.ms-q button{background:rgb(255 255 255/.07)!important;color:#e6e7ea!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+.ms-q button:hover{background:rgb(255 255 255/.12)!important}
+.seg2 button{color:var(--sub)!important;background:transparent!important}
+.seg2 button.on{background:var(--lav)!important;color:#0e0f11!important;box-shadow:none!important}
+.seg2 .lg-lens{display:none!important}
+.stat.hl{background:rgb(201 184 245/.16)!important;box-shadow:inset 0 0 0 1px rgb(201 184 245/.45)!important}
+.stat.hl .k{color:var(--lav)!important}.stat.hl .v{color:#fff!important}
+.kindseg button{justify-content:center}

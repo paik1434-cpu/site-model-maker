@@ -530,7 +530,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 <link rel="stylesheet" href="assets/fab.css?v=21">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=34">
+<link rel="stylesheet" href="assets/theme.css?v=36">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -1210,7 +1210,7 @@ $('toPrint').onclick = e => { e.preventDefault(); document.querySelector('#modeS
 function renderInfo(M) {
   const st = M.st, o = M.d.osm, kv = (k, v, cls = '') => `<div class="${cls}"><i>${k}</i><b>${v}</b></div>`;
   let h = kv('데이터 출처', o.src, 'wide') + kv('건물', `${M.bld.length}동`) + kv('도로', `${M.roads.length}개`) + kv('지형 해발', `${M.emin.toFixed(0)}~${M.emax.toFixed(0)}m`) + kv('모형 크기', `${M.mw.toFixed(0)}×${M.mh.toFixed(0)}mm`);
-  if (S.mode === 'laser' && M.laser) h += kv('층 수', `${M.N + 1}장 · ${((M.N + 1) * st.t).toFixed(0)}mm`) + kv('필요한 판', `${M.laser.sheets.length}장`) + kv('예상 커팅 시간', (m => m < 60 ? m.toFixed(0) + '분' : (m / 60).toFixed(1) + '시간')(M.laser.cutLen / st.speed / 60), 'wide');
+  if (S.mode === 'laser' && M.laser) h += kv('층 수', `${M.N + 1}장 · ${((M.N + 1) * st.t).toFixed(0)}mm`) + kv('필요한 판', M.laser.pending ? '배치 계산 전' : `${M.laser.sheets.length}장`) + kv('예상 커팅 시간', (m => m < 60 ? m.toFixed(0) + '분' : (m / 60).toFixed(1) + '시간')(M.laser.cutLen / st.speed / 60), 'wide');
   if (S.mode === 'print' && M.print) h += kv('출력 크기', `${(M.mw * M.print.fit).toFixed(0)}×${(M.mh * M.print.fit).toFixed(0)}×${M.print.zmax.toFixed(0)}mm`, 'wide');
   $('info').innerHTML = `<div class="kv">${h}</div>` + (M.d.osmErr ? `<div class="hint" style="color:var(--warn)">${M.d.osmErr}</div>` : '');
 }
@@ -2526,7 +2526,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=35"></script>
+<script src="assets/fab.js?v=38"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>
