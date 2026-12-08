@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 64">
+  <defs><linearGradient id="pg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f7b98f"/><stop offset="1" stop-color="#c9b8f5"/></linearGradient></defs>
+  <g transform="translate(4 4) scale(1.4)"><rect width="40" height="40" rx="11" fill="#111216"/><rect x="6" y="26" width="28" height="5.2" rx="1.6" fill="url(#pg)"/><rect x="10" y="19.6" width="21" height="5.2" rx="1.6" fill="url(#pg)" opacity=".88"/><rect x="16" y="13.2" width="12" height="5.2" rx="1.6" fill="url(#pg)" opacity=".76"/><rect x="20.2" y="8" width="3.6" height="4.2" rx=".7" fill="#fff"/></g>
+  <text x="74" y="44" font-family="Inter,Pretendard,sans-serif" font-weight="800" font-size="34" letter-spacing="2" fill="#f4f4f6">PAN</text>
+  <text x="160" y="44" font-family="Pretendard,sans-serif" font-weight="700" font-size="20" fill="#c9b8f5">판</text>
+</svg>
