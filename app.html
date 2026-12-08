@@ -527,7 +527,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=16">
+<link rel="stylesheet" href="assets/fab.css?v=17">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -558,7 +558,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
   <div class="hdr-right">
     <a class="hbtn" href="./">홈</a>
     <a class="hbtn" href="https://github.com/paik1434-cpu/site-model-maker" target="_blank" rel="noopener">GitHub</a>
-    <span class="ver">v1.6</span>
+    <span class="ver">v1.7</span>
   </div>
 </header>
 
@@ -743,6 +743,12 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <button data-v="2" role="radio">단순<small>큰 지형만</small></button>
       </div>
       <div class="hint" id="simpHint">자잘한 굴곡과 작은 섬 조각을 정리해서, 대지의 큰 흐름(능선·골짜기·경사)이 분명하게 읽히게 해요.</div>
+      <label>판 층 수 <small id="capNote" style="font-weight:500;color:var(--sub)">자동 = 실제 높이 그대로</small></label>
+      <div class="capchips" id="capChips" role="radiogroup" aria-label="판 층 수">
+        <button data-n="0" class="on">자동</button><button data-n="6">6층</button><button data-n="8">8층</button><button data-n="12">12층</button><button data-n="16">16층</button>
+        <span class="capin"><input id="capIn" type="number" min="3" max="80" placeholder="직접" aria-label="층 수 직접 입력"></span>
+      </div>
+      <div class="hint" id="capHint">층이 많으면 판·시간·돈이 많이 들어요. 층 수를 정하면 높이를 그만큼 눌러서 그 안에 담아요.</div>
       <label class="sw" style="margin-top:6px"><input type="checkbox" id="pad" checked><span>건물 자리 평평하게<small>건물 밑 등고를 한 층으로 맞춰서 매스가 수평으로 앉아요</small></span></label>
       <div class="row" style="padding:0 0 2px 44px"><div><label style="margin-top:0">자리 여유</label><div class="unit"><input id="padM" type="number" value="1" min="0" max="10" step="0.5"><span>mm</span></div></div></div>
     </section>
@@ -1742,7 +1748,10 @@ async function rebuild() {
     for (let q = 0; q < E.length; q++) { const e = E[q]; if (e < emin) emin = e; if (e > emax) emax = e; }
   }
   if (typeof refineTerrain === 'function') { const r = refineTerrain(E, nx, ny, cell, d, st); if (r) { emin = r[0]; emax = r[1]; } }
-  const I = st.t * st.scale / 1000 / st.exag;
+  // 층 수 정하기: 판을 N장 안에서 끝내고 싶으면 층 간격을 넓혀서(높이를 눌러서) 담음
+  let I = st.t * st.scale / 1000 / st.exag; S.capInfo = null;
+  const capN = S.mode === 'laser' ? (+S.layerCap || 0) : 0;
+  if (capN >= 2 && emax > emin) { let need = (emax - emin) / Math.max(1, capN - 1); for (let it = 0; it < 40 && Math.floor((emax - Math.floor(emin / need) * need) / need) + 1 > capN; it++) need *= 1.02; if (need > I) { S.capInfo = { k: I / need, I0: I, cap: capN }; I = need; } }
   const base = Math.floor(emin / I) * I;
   let N = Math.max(0, Math.floor((emax - base) / I));
   const layerOf = e => clamp(Math.floor((e - base) / I), 0, N);
@@ -1810,7 +1819,7 @@ async function rebuild() {
   ed.add.forEach((a, i) => {
     const key = 'a' + i; if (ed.del.has(key)) return;
     const mdl = S.models && S.models[a.id]; if (!mdl) return;
-    const k = (UNIT_K[mdl.unit] || 1) * (a.s || 1), fw = mdl.size.x * k / 2, fd = mdl.size.z * k / 2, cs = Math.cos(a.rot), sn = Math.sin(a.rot);
+    const k = mdlK(mdl) * (a.s || 1), fw = mdl.size.x * k / 2, fd = mdl.size.z * k / 2, cs = Math.cos(a.rot), sn = Math.sin(a.rot);
     const ring = [[-fw, -fd], [fw, -fd], [fw, fd], [-fw, fd]].map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
     addB(ring, { h: mdl.size.y * k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
   });
@@ -2479,6 +2488,6 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=16"></script>
+<script src="assets/fab.js?v=17"></script>
 </body>
 </html>

@@ -340,3 +340,50 @@ input[type=number],.unit input{font-variant-numeric:tabular-nums}
 .fitmode{display:flex;margin-bottom:8px}
 .fitmode button{flex:1;white-space:nowrap;font-size:11px}
 .lookcard .look-go{height:auto;min-height:52px}
+
+/* ===== v1.7 제작 가이드 ===== */
+.guide{margin:14px 0 6px;background:#fff;border:1px solid var(--hair);border-radius:var(--r-card);padding:16px 18px}
+.g-head h4{margin:0;font-size:15px;color:var(--ink)}
+.g-head p{margin:2px 0 0;font-size:12px;color:var(--sub)}
+.g-pick{margin-top:12px;display:grid;gap:8px}
+.g-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px}
+.g-row>span{font-size:11.5px;font-weight:700;color:var(--sub)}
+.g-chips{display:flex;flex-wrap:wrap;gap:5px}
+.g-chips button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hair);background:rgba(255,255,255,.8);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;color:var(--ink);transition:transform .16s var(--ease-out),background .18s,border-color .18s}
+.g-chips button i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.g-chips button.on{background:var(--deep,#1c2d36);color:#fff;border-color:var(--deep,#1c2d36)}
+.g-chips button:active{transform:scale(.97)}
+.g-body{display:grid;grid-template-columns:1.1fr 1fr 1.3fr;gap:10px;margin-top:14px}
+@media (max-width:1100px){.g-body{grid-template-columns:1fr}}
+.g-card{border:1px solid var(--hair);border-radius:12px;padding:12px 14px;background:rgba(246,247,245,.7)}
+.g-card h5{margin:0 0 8px;font-size:12.5px;color:var(--ink)}
+.g-card h5 small{font-weight:500;color:var(--sub);font-size:10.5px;margin-left:4px}
+.g-big{font-size:14px;color:var(--ink)}
+.g-big em{font-style:normal;font-weight:800;color:var(--deep,#1c2d36);font-size:18px;margin-left:4px}
+.g-small{font-size:11.5px;color:var(--sub);line-height:1.55;margin-top:6px}
+.g-buy{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.g-buy a{font-size:11.5px;font-weight:700;color:var(--deep,#1c2d36);text-decoration:none;background:#fff;border:1px solid var(--hair);border-radius:999px;padding:5px 10px;transition:transform .16s var(--ease-out),border-color .18s}
+.g-buy a:hover{border-color:rgba(28,45,54,.4)}
+.g-buy a:active{transform:scale(.97)}
+.g-svc a{background:transparent}
+.g-dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0;font-size:12px}
+.g-dl dt{color:var(--sub);display:flex;align-items:center;gap:5px}
+.g-dl dd{margin:0;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.g-dl i{width:14px;height:2px;border-radius:2px;display:inline-block}
+.g-dl .sw-cut{background:var(--cut,#e2312d)}.g-dl .sw-eng{background:var(--eng,#2f5bd3)}
+.g-steps ol{margin:0;padding-left:18px;display:grid;gap:5px;font-size:12px;color:var(--sub);line-height:1.5}
+.g-steps b{color:var(--ink);margin-right:4px}
+.g-steps em{font-style:normal;color:var(--deep,#1c2d36);font-weight:600}
+.mdl-o{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;margin:8px 0 6px}
+.mdl-o label{margin:0;font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:3px}
+.mdl-o select,.mdl-o input{font-size:12px;padding:5px 7px}
+.osc{display:flex;align-items:center;gap:4px;font-weight:700;color:var(--ink)}
+.osc input{width:100%}
+.osc-chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+.osc-chips button{border:1px solid var(--hair);background:#fff;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:600;color:var(--sub)}
+.osc-chips button.on{background:var(--deep,#1c2d36);color:#fff;border-color:var(--deep,#1c2d36)}
+.capchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.capchips button{border:1px solid var(--hair);background:rgba(255,255,255,.8);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--ink);transition:transform .16s var(--ease-out),background .18s}
+.capchips button.on{background:var(--deep,#1c2d36);color:#fff;border-color:var(--deep,#1c2d36)}
+.capchips button:active{transform:scale(.97)}
+.capin input{width:64px;padding:5px 8px;font-size:12px;border-radius:999px}

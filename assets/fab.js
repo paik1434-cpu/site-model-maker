@@ -915,7 +915,7 @@ function ghostAt(hit) {
   if (!id || !hit || !par || par.parent !== R.root) { if (FX.ghost) { FX.ghost.visible = false; R.dirty = true; } return; }
   if (!FX.ghost || FX.ghost.userData.id !== id || FX.ghost.parent !== par) {
     clearGhost();
-    const md = S.models[id], k = (UNIT_K[md.unit] || 1) * 1000 / S.model.st.scale;
+    const md = S.models[id], k = mdlK(md) * 1000 / S.model.st.scale;
     const gm = new THREE.MeshStandardMaterial({ color: '#e2603a', transparent: true, opacity: .5, depthWrite: false });
     const o = md.obj.clone(true); o.traverse(x => { if (x.isMesh) { x.material = gm; x.userData.ghost = true; } });
     o.scale.setScalar(k); o.userData.id = id; o.userData.ghost = true; par.add(o); FX.ghost = o;
@@ -1043,17 +1043,24 @@ function normModel(obj, zUp, name) {
   const unit = maxD > 400 ? 'mm' : maxD > 40 ? 'cm' : 'm'; // 크기로 단위 추측 (목록에서 바꿀 수 있어요)
   return { name, obj: holder, size, zUp, unit, raw: obj };
 }
-const UNIT_K = { m: 1, cm: .01, mm: .001 };
+const UNIT_K = { m: 1, cm: .01, mm: .001, in: .0254, ft: .3048 };
+// 모델 한 단위 → 실제 m. 원본 축척(1:N)으로 만든 모형이면 N배 (예: 1:200 mm 모형 → mm × 200)
+function mdlK(m) { return (UNIT_K[m.unit] || 1) * (m.oscale || 1); }
 function renderMdlList() {
   const ids = Object.keys(S.models);
   $('mdlList').innerHTML = ids.map(id => {
-    const m = S.models[id], k = UNIT_K[m.unit];
+    const m = S.models[id], k = mdlK(m);
     return `<div class="mdl"><div class="mdl-t"><b>${m.name}</b><small>실제 ${(m.size.x * k).toFixed(1)} × ${(m.size.z * k).toFixed(1)} × 높이 ${(m.size.y * k).toFixed(1)}m${S.model ? ` → 모형 ${(m.size.x * k * 1000 / S.model.st.scale).toFixed(1)} × ${(m.size.z * k * 1000 / S.model.st.scale).toFixed(1)} × ${(m.size.y * k * 1000 / S.model.st.scale).toFixed(1)}mm` : ''}</small></div>
-      <div class="mdl-a"><select data-unit="${id}" aria-label="모델 단위">${['m', 'cm', 'mm'].map(u => `<option ${u === m.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
+      <div class="mdl-o"><label>파일 단위<select data-unit="${id}" aria-label="모델 단위">${['m', 'cm', 'mm', 'in', 'ft'].map(u => `<option ${u === m.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+        <label title="이미 축척을 줄여 만든 모델이면 그 축척을 넣어요. 실제 크기로 만들었으면 1">원본 축척 <span class="osc">1 : <input type="number" data-osc="${id}" min="1" max="100000" step="1" value="${m.oscale || 1}"></span></label>
+        <div class="osc-chips">${[1, 100, 200, 500, 1000].map(v => `<button data-oscv="${id}" data-v="${v}" class="${(m.oscale || 1) === v ? 'on' : ''}">${v === 1 ? '실제 크기' : '1:' + v}</button>`).join('')}</div></div>
+      <div class="mdl-a">
       <button class="btn" data-axis="${id}" title="위쪽 축 바꾸기">${m.zUp ? 'Z 위' : 'Y 위'}</button>
       <button class="btn pri" data-place="${id}">빈 곳에 놓기</button></div></div>`;
   }).join('');
   $('mdlList').querySelectorAll('[data-unit]').forEach(s => s.onchange = () => { S.models[s.dataset.unit].unit = s.value; renderMdlList(); liveRebuild(); });
+  $('mdlList').querySelectorAll('[data-osc]').forEach(i => i.onchange = () => { S.models[i.dataset.osc].oscale = Math.max(1, Math.round(+i.value) || 1); renderMdlList(); if (S.model) liveRebuild(); });
+  $('mdlList').querySelectorAll('[data-oscv]').forEach(b => b.onclick = () => { S.models[b.dataset.oscv].oscale = +b.dataset.v; renderMdlList(); if (S.model) liveRebuild(); });
   $('mdlList').querySelectorAll('[data-axis]').forEach(b => b.onclick = () => { const m = S.models[b.dataset.axis]; Object.assign(m, normModel(m.raw, !m.zUp, m.name)); renderMdlList(); liveRebuild(); });
   $('mdlList').querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
     if (!S.model) { toast('먼저 모형을 만들어 주세요.', 'warn'); return; }
@@ -1323,7 +1330,7 @@ function replaceReal(b, id) {
   liveRebuild();
 }
 function mdlScaleTxt(md, s) {
-  const k = (UNIT_K[md.unit] || 1) * s, f = 1000 / S.model.st.scale;
+  const k = mdlK(md) * s, f = 1000 / S.model.st.scale;
   return `실제 ${(md.size.x * k).toFixed(1)}×${(md.size.z * k).toFixed(1)}×${(md.size.y * k).toFixed(1)}m → 모형 ${(md.size.x * k * f).toFixed(1)}×${(md.size.z * k * f).toFixed(1)}×${(md.size.y * k * f).toFixed(1)}mm`;
 }
 function placedHTML(b) {
@@ -2176,3 +2183,88 @@ document.addEventListener('keydown', e => {
 { const rf = $('roadFill'); if (rf) { rf.checked = S.roadFill; rf.onchange = () => { S.roadFill = rf.checked; fabStore.set('smm_roadfill', rf.checked ? '1' : '0'); if (S.data) liveRebuild(true, 50); }; } }
 // 3D: 도로 면을 파면 홈이 더 진하게 보이게
 { const og = addRoads3d; addRoads3d = function (M, layers, t) { og(M, layers, t); if (!S.roadFill || (S.look.road && S.look.road !== 'burnt')) return; const base = new THREE.Color(M.st.matColor || '#c79a6b'); for (const k in layers) for (const m of layers[k].children) if (m.userData.road && m.material) { m.material = m.material.clone(); m.material.color.copy(base).multiplyScalar(.5); } }; }
+
+/* =====================================================================
+   v1.7 제작 파일: 재료·판 크기를 누르면 그에 맞는 파일 · 초보자 가이드 · 사는 곳
+   레이저 값은 흔히 쓰는 CO2 레이저(40~60W) 시작값이에요. 기계·렌즈·판마다 달라서 꼭 시험 컷으로 맞춰요.
+   ===================================================================== */
+const MAT_GUIDE = [
+  { name: 'MDF 3mm', q: 'MDF 3T', cut: '15~20mm/s · 60~70%', eng: '250~300mm/s · 15~20%', pass: '1번', tip: '가장 무난해요. 자른 면이 갈색으로 타는데, 쌓으면 등고선이 또렷하게 보여서 오히려 좋아요.', glue: '목공풀(얇게)', smell: '연기가 많아요. 환기 필수' },
+  { name: 'MDF 2.5mm', q: 'MDF 2.5T', cut: '18~22mm/s · 55~65%', eng: '250~300mm/s · 15%', pass: '1번', tip: '층이 촘촘해져서 경사가 부드럽게 보여요. 휘기 쉬우니 판을 핀으로 눌러 주세요.', glue: '목공풀', smell: '환기 필수' },
+  { name: 'MDF 5mm', q: 'MDF 5T', cut: '8~12mm/s · 75~85%', eng: '250mm/s · 18~22%', pass: '1~2번', tip: '층 수가 줄어 빨리 만들 수 있어요. 한 번에 안 잘리면 같은 자리를 두 번 자르세요.', glue: '목공풀', smell: '연기가 많아요' },
+  { name: '하드보드지 2mm', q: '하드보드지 2mm', cut: '25~35mm/s · 40~50%', eng: '300mm/s · 10~12%', pass: '1번', tip: '싸고 가벼워요. 불이 붙기 쉬우니 출력을 낮게 시작하고 자리를 비우지 마세요.', glue: '목공풀 · 양면테이프', smell: '종이 타는 냄새' },
+  { name: '우드락 5mm', q: '우드락 5mm', cut: '레이저보다 칼·열선 추천', eng: '—', pass: '—', tip: '레이저로 자르면 녹아서 가장자리가 지저분해요. 재단 도안(SVG)을 1:1로 인쇄해 칼로 자르는 걸 추천해요.', glue: '우드락 본드 · 핀', smell: '레이저 사용 비추천' },
+  { name: '아크릴 3mm', q: '아크릴판 3T 투명', cut: '6~10mm/s · 80~90%', eng: '300mm/s · 15~20%', pass: '1번', tip: '투명 아크릴은 보호필름을 붙인 채 자르면 그을음이 안 남아요. 각인은 필름을 떼고.', glue: '아크릴 본드(소량)', smell: '냄새가 강해요. 환기 필수' },
+  { name: '골판지 3mm', q: '골판지 3mm 판', cut: '30~40mm/s · 35~45%', eng: '300mm/s · 10%', pass: '1번', tip: '연습용으로 좋아요. 결 방향을 판마다 엇갈리게 쌓으면 덜 휘어요.', glue: '목공풀 · 글루건', smell: '불 조심' },
+];
+const BUY = q => [
+  ['네이버쇼핑', `https://search.shopping.naver.com/search/all?query=${encodeURIComponent(q)}`],
+  ['쿠팡', `https://www.coupang.com/np/search?q=${encodeURIComponent(q)}`],
+  ['11번가', `https://search.11st.co.kr/Search.tmall?kwd=${encodeURIComponent(q)}`],
+];
+function guideHTML(M) {
+  const st = M.st, mi = $('mat').selectedIndex, g = MAT_GUIDE[mi] || MAT_GUIDE[0], L = M.laser, n = L.tSheets.length, bed = $('bed').value;
+  const bedTxt = bed.replace('x', '×'), q = `${g.q} ${bedTxt}`;
+  return `<section class="guide" id="guide">
+    <div class="g-head"><div><h4>무엇으로 자를까요</h4><p>누르면 판 배치·파일·가이드가 바로 바뀌어요</p></div></div>
+    <div class="g-pick">
+      <div class="g-row"><span>재료</span><div class="g-chips" id="gMat">${MAT_GUIDE.map((m, i) => `<button data-i="${i}" class="${i === mi ? 'on' : ''}"><i style="background:${$('mat').options[i].dataset.c}"></i>${m.name}</button>`).join('')}</div></div>
+      <div class="g-row"><span>판 크기</span><div class="g-chips" id="gBed">${[...$('bed').options].map(o => `<button data-v="${o.value}" class="${o.value === bed ? 'on' : ''}">${o.textContent.replace(' mm', '')}</button>`).join('')}</div></div>
+    </div>
+    <div class="g-body">
+      <div class="g-card g-need">
+        <h5>준비물</h5>
+        <div class="g-big"><b>${g.name}</b> ${bedTxt}mm <em>× ${n}장</em></div>
+        <div class="g-small">여유분 1장 더 사면 시험 컷·실수에 대비할 수 있어요${L.mSheets.length ? ` · 매스 판 ${L.mSheets.length}장 따로` : ''}</div>
+        <div class="g-buy">${BUY(q).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}에서 찾기 ↗</a>`).join('')}</div>
+        <div class="g-buy g-svc"><a href="https://search.naver.com/search.naver?query=${encodeURIComponent('레이저 커팅 대행 ' + g.q)}" target="_blank" rel="noopener">레이저 커팅 대행 찾기 ↗</a><a href="https://search.naver.com/search.naver?query=${encodeURIComponent('메이커스페이스 레이저커터')}" target="_blank" rel="noopener">가까운 메이커스페이스 ↗</a></div>
+      </div>
+      <div class="g-card">
+        <h5>레이저 시작값 <small>CO2 40~60W 기준 · 기계마다 달라요</small></h5>
+        <dl class="g-dl"><dt>자르기 <i class="sw-cut"></i></dt><dd>${g.cut}</dd><dt>각인 <i class="sw-eng"></i></dt><dd>${g.eng}</dd><dt>자르는 횟수</dt><dd>${g.pass}</dd><dt>붙이기</dt><dd>${g.glue}</dd></dl>
+        <div class="g-small">${g.tip}</div>
+      </div>
+      <div class="g-card g-steps">
+        <h5>처음이라면 이 순서로</h5>
+        <ol>
+          <li><b>파일 받기</b> 위의 <em>판별 SVG</em>(레이저 프로그램용) 또는 <em>대지 판 DXF</em>(캐드용)</li>
+          <li><b>색 맞추기</b> 빨강 = 자르기, 파랑 = 각인. 프로그램에서 색별로 위 시작값을 넣어요</li>
+          <li><b>시험 컷</b> 판 구석에 작은 네모를 잘라 한 번에 빠지는지 확인 (${g.smell})</li>
+          <li><b>판 번호 순서대로</b> 대지 1부터. 각인 → 안쪽 → 바깥 순서는 파일에 이미 들어 있어요</li>
+          <li><b>숫자대로 쌓기</b> 아래 판의 파란 위치선에 다음 번호를 맞춰 ${g.glue.split(' ')[0]}로 붙여요</li>
+        </ol>
+      </div>
+    </div>
+  </section>`;
+}
+{
+  const og = renderSheets;
+  renderSheets = function (M) {
+    og(M);
+    const top = document.querySelector('#sheets .fabtop'); if (!top || !M.laser) return;
+    top.insertAdjacentHTML('afterend', guideHTML(M));
+    const busy = () => { const b = $('busy'); b && b.classList.add('on'); };
+    $('gMat').querySelectorAll('button').forEach(b => b.onclick = () => { if ($('mat').selectedIndex === +b.dataset.i) return; $('mat').selectedIndex = +b.dataset.i; busy(); $('mat').dispatchEvent(new Event('input')); $('mat').dispatchEvent(new Event('change')); if (S.data) liveRebuild(true, 0); });
+    $('gBed').querySelectorAll('button').forEach(b => b.onclick = () => { if ($('bed').value === b.dataset.v) return; $('bed').value = b.dataset.v; $('bed').dispatchEvent(new Event('input')); $('bed').dispatchEvent(new Event('change')); if (S.data) liveRebuild(true, 0); });
+  };
+}
+
+/* 판 층 수 정하기 (S.layerCap): 0 = 자동(실제 높이) */
+S.layerCap = +fabStore.get('smm_cap', 0) || 0;
+function capSync() {
+  const c = $('capChips'); if (!c) return;
+  c.querySelectorAll('button').forEach(b => { const on = +b.dataset.n === S.layerCap || (!S.layerCap && b.dataset.n === '0'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  if (S.layerCap && ![6, 8, 12, 16].includes(S.layerCap)) $('capIn').value = S.layerCap; else $('capIn').value = '';
+  const M = S.model, ci = S.capInfo;
+  $('capNote').textContent = !S.layerCap ? '자동 = 실제 높이 그대로' : ci ? `높이를 ${ci.k.toFixed(2)}배로 눌러 ${M ? M.N + 1 : S.layerCap}층에 담았어요` : M ? `원래 ${M.N + 1}층이라 그대로예요` : `${S.layerCap}층 안에서`;
+  if (M && M.laser) { const L = M.laser; $('capHint').innerHTML = `지금 <b>${M.N + 1}층</b> · 층 간격 실제 ${M.I.toFixed(1)}m${L.tSheets.length ? ` · 대지 판 ${L.tSheets.length}장` : ''}. 층을 줄이면 판·커팅 시간이 줄어요.`; }
+}
+(function capUI() {
+  const c = $('capChips'); if (!c) return;
+  const set = n => { S.layerCap = n; fabStore.set('smm_cap', n); capSync(); if (S.data) liveRebuild(true, 0); buzz && buzz(); };
+  c.querySelectorAll('button').forEach(b => b.onclick = () => set(+b.dataset.n));
+  $('capIn').onchange = () => { const n = Math.round(+$('capIn').value); if (n >= 3) set(Math.min(80, n)); };
+  capSync();
+})();
+{ const og = render3dLaser; render3dLaser = function (M) { og(M); capSync(); }; }
+{ const og = renderSheets; renderSheets = function (M) { og(M); capSync(); }; }
