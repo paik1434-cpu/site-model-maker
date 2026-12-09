@@ -529,3 +529,26 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 .cp-link:hover{text-decoration:underline}
 .cp-btn{display:block;text-align:center;margin-top:8px;padding:9px 0;border-radius:999px;background:#cdbcff;color:#1b1233;font-weight:800;font-size:12.5px;text-decoration:none}
 .cp-btn:hover{background:#e3d9ff}
+
+/* 결합 방법 · 선 읽는 법 */
+.asm-guide{margin:18px 0}
+.asm-guide details{border:1px solid var(--hair,rgba(255,255,255,.14));border-radius:16px;background:rgba(255,255,255,.04);padding:4px 16px 16px}
+.asm-guide summary{cursor:pointer;display:flex;align-items:baseline;gap:10px;padding:12px 0;list-style:none}
+.asm-guide summary::-webkit-details-marker{display:none}
+.asm-guide summary b{font-size:15px}.asm-guide summary span{font-size:12px;color:var(--sub,#999)}
+.asm-guide summary::before{content:"▾";color:#cdbcff}
+.asm-guide details:not([open]) summary::before{content:"▸"}
+.as-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.as-card{background:rgba(255,255,255,.05);border-radius:14px;padding:14px}
+.as-card h5{margin:0 0 8px;font-size:13.5px}
+.as-svg{width:100%;height:auto;max-height:230px;background:rgba(255,255,255,.92);border-radius:10px;display:block}
+.as-ol{margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55}
+.as-ol li{margin:4px 0}
+.as-tb{width:100%;border-collapse:collapse;font-size:12.5px}
+.as-tb td{padding:7px 4px;vertical-align:top;border-top:1px solid rgba(255,255,255,.08)}
+.as-tb tr:first-child td{border-top:0}
+.as-tb td:first-child{width:62px}
+.as-tb td>b{display:block;margin-bottom:2px}.as-tb td span{color:var(--sub,#bbb);line-height:1.5;display:block}
+.as-tb .ln{width:50px;height:16px;display:block}
+.as-tb .ln.tx{font-weight:800;color:#8fb0ff;font-size:12px;white-space:nowrap;height:auto}
+.as-note{margin:10px 0 0;font-size:12px;color:var(--sub,#bbb)}
