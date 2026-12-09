@@ -316,3 +316,13 @@ html{scroll-behavior:auto}
 .vidbig .ytcard{box-shadow:0 24px 70px rgba(0,0,0,.45),inset 0 0 0 1px var(--line)}
 .vidbig .ytcard .ytp{width:96px;height:68px;border-radius:20px}
 .vidbig .ytcard .ytl{font-size:17px;text-align:left}
+
+.hx-vidbtn{display:flex;justify-content:center;margin-top:30px}
+.vbig{display:flex;align-items:center;gap:18px;padding:18px 34px 18px 20px;border:0;border-radius:999px;cursor:pointer;color:#1a1208;font:inherit;background:linear-gradient(120deg,#f7b98f,#c9b8f5);box-shadow:0 14px 44px rgba(247,185,143,.32);transition:transform .2s,filter .2s}
+.vbig:hover{transform:translateY(-2px) scale(1.02);filter:brightness(1.05)}
+.vbig .vp{width:58px;height:58px;border-radius:50%;background:#1a1208;display:grid;place-items:center;flex:none}
+.vbig .vp:after{content:"";border-left:17px solid #fff;border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:5px}
+.vbig .vt{display:flex;flex-direction:column;text-align:left;gap:2px}
+.vbig .vt b{font-size:clamp(20px,2.4vw,26px);letter-spacing:-.03em}
+.vbig .vt small{font-size:13px;opacity:.75}
+@media(max-width:520px){.vbig{padding:14px 22px 14px 14px;gap:12px}.vbig .vp{width:46px;height:46px}}
