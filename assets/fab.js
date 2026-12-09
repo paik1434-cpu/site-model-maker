@@ -927,6 +927,23 @@ function initPicking() {
     if (S.tab !== 'v3d' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoEdit(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && S.model) { e.preventDefault(); S.multi = new Set(S.model.bld.map(b => b.key)); S.sel = null; highlightSel(); renderSel(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && S.model && S.edit) {
+      e.preventDefault();
+      if (e.key.toLowerCase() === 'c') {
+        const its = [...selKeys()].filter(k => /^a\d+$/.test(k)).map(k => S.edit.add[+k.slice(1)]).filter(Boolean);
+        if (!its.length) { toast('복사할 수 있는 건 모델 불러오기로 놓은 매스예요. 먼저 클릭해서 고르세요.', 'warn'); return; }
+        S.clip = { items: its.map(a => Object.assign({}, a)), n: 0 }; toast('매스 ' + its.length + '개 복사했어요. Ctrl+V로 붙여넣어요.', 'ok'); return;
+      }
+      if (!S.clip) return;
+      const M = S.model, c = S.clip, off = 4 * ++c.n, ks = [];
+      pushHist();
+      c.items.forEach(a => {
+        const n = Object.assign({}, a, { x: clamp(a.x + off, -M.d.W / 2, M.d.W / 2), y: clamp(a.y - off, -M.d.H / 2, M.d.H / 2) });
+        delete n.from; S.edit.add.push(n); ks.push('a' + (S.edit.add.length - 1));
+      });
+      S.multi = new Set(ks.length > 1 ? ks : []); S.sel = ks.length === 1 ? ks[0] : null; buzz(10);
+      toast('붙여넣었어요. 끌어서 옮기세요.', 'ok'); liveRebuild(); return;
+    }
     if ((e.key === 'Delete' || e.key === 'Backspace') && selKeys().size) { e.preventDefault(); delSel(); return; }
     if (e.key === 'Escape') { S.sel = null; S.multi = new Set(); S.placing = null; highlightSel(); renderSel(); renderPlaceHint(); return; }
     const b = selB(); if (!b || !b.placed) return;
