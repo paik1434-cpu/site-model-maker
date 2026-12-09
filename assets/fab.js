@@ -838,7 +838,18 @@ function initPicking() {
     if (FX.hq) return;
     FX.hq = requestAnimationFrame(() => {
       FX.hq = 0; setRay(e);
-      if (S.placing) { ghostAt(groundHit()); return; }
+      if (S.placing) {
+        const pm = pickMass(), pb = pm && pm.userData.b;
+        if (pb && S.model && !pb.placed) {
+          const c = new THREE.Box3().setFromObject(pm).getCenter(new THREE.Vector3()), r = obbOf(openRing(pb.pts));
+          ghostAt({ point: c }); if (FX.ghost) FX.ghost.rotation.y = r ? Math.atan2(-r.uy, r.ux) : 0;
+          if (FX.hover !== pb.key) { FX.hover = pb.key; highlightSel(); } el.style.cursor = 'copy';
+        } else {
+          if (FX.hover) { FX.hover = null; highlightSel(); }
+          ghostAt(groundHit()); if (FX.ghost) FX.ghost.rotation.y = 0; el.style.cursor = 'crosshair';
+        }
+        return;
+      }
       if (e.buttons) { hideTip(); return; }
       const m = pickMass(), k = m ? m.userData.key : null;
       showTip(e, m, m ? null : groundHit());
@@ -877,7 +888,15 @@ function initPicking() {
     }
     if (e.target !== el || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     setRay(e);
-    if (S.placing) { const hit = groundHit(); if (hit) placeModelAt(hit.point); return; }
+    if (S.placing) {
+      const pm = pickMass(), pb = pm && pm.userData.b;
+      if (pb && S.model) {   // 매스를 누르면: 그 매스를 없애고 같은 자리·같은 각도에 모델을 놓음
+        if (pb.placed) { const a = S.edit.add[+pb.key.slice(1)]; if (a) { pushHist(); a.id = S.placing; buzz(10); toast('그 자리 모델을 바꿨어요.', 'ok'); liveRebuild(); } }
+        else replaceReal(pb, S.placing);
+        S.placing = null; FX.hover = null; renderPlaceHint(); return;
+      }
+      const hit = groundHit(); if (hit) placeModelAt(hit.point); return;   // 빈 땅이면 그 자리에
+    }
     const m = pickMass(), k = m ? m.userData.key : null;
     if (e.shiftKey && k) { // Shift 클릭 = 더하기/빼기
       const ks = selKeys(); ks.has(k) ? ks.delete(k) : ks.add(k);
@@ -1046,6 +1065,7 @@ $('mdlFile').onchange = async () => {
     const _m = S.models[id], _k = mdlK(_m), _real = `실제 ${(_m.size.x * _k).toFixed(0)}×${(_m.size.z * _k).toFixed(0)}×${(_m.size.y * _k).toFixed(0)}m`;
     toast(`${_m.name} 모델을 올렸어요 (${_real}${S.model ? ' → 1:' + S.model.st.scale + ' 모형 ' + (_m.size.x * _k * 1000 / S.model.st.scale).toFixed(0) + '×' + (_m.size.z * _k * 1000 / S.model.st.scale).toFixed(0) + 'mm' : ''}).${opt.before > opt.after * 1.05 ? ` (면 ${(opt.before / 1000).toFixed(0)}천 → ${(opt.after / 1000).toFixed(0)}천개로 줄여 가볍게 했어요)` : ''} 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
     if (S.sel) renderSel();
+    if (S.model) { S.placing = id; showTab('v3d'); renderPlaceHint(); }
   } catch (e) { console.error(e); hideBusy(); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
 /* ── 원본 파일 지원: 라이노(.3dm)는 앱 안에서 바로 읽고, 스케치업(.skp)·블렌더(.blend)는 안내/변환 ── */
@@ -1170,7 +1190,7 @@ function renderMdlList() {
 function renderPlaceHint() {
   const h = $('placeHint');
   if (!S.placing) { h.hidden = true; clearGhost(); return; }
-  h.hidden = false; h.innerHTML = `<b>${S.models[S.placing].name}</b> ${S.model ? mdlScaleTxt(S.models[S.placing], 1) : ''} · 놓을 자리를 누르세요 <button class="btn" id="phCancel">취소 (Esc)</button>`;
+  h.hidden = false; h.innerHTML = `<b>${S.models[S.placing].name}</b> ${S.model ? mdlScaleTxt(S.models[S.placing], 1) : ''} · <b>빈 땅</b>을 누르면 그 자리에, <b>매스</b>를 누르면 그 매스를 지우고 같은 위치·각도로 놓아요 <button class="btn" id="phCancel">취소 (Esc)</button>`;
   $('phCancel').onclick = () => { S.placing = null; renderPlaceHint(); };
 }
 function placeModelAt(pt) {
@@ -1429,6 +1449,9 @@ function replaceReal(b, id) {
   toast('모델 원래 크기를 축척에 맞춰 놓았어요. 끌어서 옮기고 Q/E로 돌려요.', 'ok');
   liveRebuild();
 }
+// 원본 파일 대비 몇 분의 1인지: 파일 단위와 상관없이 (원본 축척 × 크기 배율) ÷ 모형 축척
+function origN(md, s) { return S.model.st.scale / ((md.oscale || 1) * (s || 1)); }
+function origTxt(md, s) { const n = origN(md, s); return '원본 파일의 1:' + (n >= 10 ? Math.round(n).toLocaleString() : n.toFixed(2)); }
 function mdlScaleTxt(md, s) {
   const k = mdlK(md) * s, f = 1000 / S.model.st.scale;
   return `실제 ${(md.size.x * k).toFixed(1)}×${(md.size.z * k).toFixed(1)}×${(md.size.y * k).toFixed(1)}m → 모형 ${(md.size.x * k * f).toFixed(1)}×${(md.size.z * k * f).toFixed(1)}×${(md.size.y * k * f).toFixed(1)}mm`;
@@ -1436,20 +1459,23 @@ function mdlScaleTxt(md, s) {
 function placedHTML(b) {
   const a = S.edit.add[+b.key.slice(1)], md = S.models[a.id]; if (!md) return '';
   const pct = Math.round((a.s || 1) * 100), deg = Math.round(((a.rot || 0) * 180 / Math.PI % 360 + 360) % 360);
-  return `<div class="sc-scale"><i>1:${S.model.st.scale} 축척 적용</i><b id="scDim">${mdlScaleTxt(md, a.s || 1)}</b></div>
+  return `<div class="sc-scale"><i>1:${S.model.st.scale} 축척 적용 · <span id="scOrig">${origTxt(md, a.s || 1)}</span></i><b id="scDim">${mdlScaleTxt(md, a.s || 1)}</b></div>
+    <label>원본 대비 축척 <small>직접 입력</small></label>
+    <div class="row"><span class="osc">원본 1 : <input type="number" id="scN" min="1" step="1" value="${Math.round(origN(md, a.s || 1))}"></span><small class="hint" style="margin:0">예) 200 → 원본의 200분의 1</small></div>
     <label>크기 배율 <small id="scSv">${pct}%</small></label>
     <div class="row"><input type="range" id="scS" min="25" max="400" step="5" value="${pct}" aria-label="크기 배율"><button class="btn" id="scS1" title="모델 원래 크기">실제 크기</button></div>
     <label>방향 <small>${deg}°</small></label>
     <div class="row"><button class="btn" id="scRl" title="Q">↺ 15°</button><button class="btn" id="scRr" title="E">↻ 15°</button><button class="btn" id="scR90" title="Shift+Q">90°</button></div>
-    <div class="hint sc-keys">끌어서 옮기기 · Shift 누르고 끌면 1m 칸 · 방향키 1m · Q/E 돌리기 · Ctrl+Z 되돌리기</div>
+    <div class="hint sc-keys">끌어서 옮기기 · G 옮기기 / R 돌리기 / S 크기(화살표 손잡이) · Shift 끌면 1m 칸 · 방향키 1m · Q/E 돌리기 · Ctrl+Z 되돌리기</div>
     ${a.from ? '<button class="btn" id="scBack" style="width:100%;justify-content:center;margin-top:6px">원래 매스로 되돌리기</button>' : ''}`;
 }
 function bindPlaced(b) {
   if (!b.placed) return;
   const a = S.edit.add[+b.key.slice(1)], m = meshOf(b.key), s0 = a.s || 1, base = m ? m.scale.clone() : null;
   const sv = $('scS'); if (!sv) return;
-  sv.oninput = () => { const v = +sv.value / 100; $('scSv').textContent = sv.value + '%'; $('scDim').textContent = mdlScaleTxt(S.models[a.id], v); if (m && base) { m.scale.set(base.x * v / s0, base.y * v / s0, base.z * v / s0); m.userData.sy = m.scale.y; R.dirty = true; } };
+  sv.oninput = () => { const v = +sv.value / 100; $('scSv').textContent = sv.value + '%'; $('scDim').textContent = mdlScaleTxt(S.models[a.id], v); if ($('scOrig')) $('scOrig').textContent = origTxt(S.models[a.id], v); if ($('scN')) $('scN').value = Math.round(origN(S.models[a.id], v)); if (m && base) { m.scale.set(base.x * v / s0, base.y * v / s0, base.z * v / s0); m.userData.sy = m.scale.y; R.dirty = true; } };
   sv.onchange = () => { pushHist(); a.s = +sv.value / 100; liveRebuild(); };
+  if ($('scN')) $('scN').onchange = () => { const n = +$('scN').value; if (!(n > 0)) return; const md = S.models[a.id]; const s = clamp(S.model.st.scale / ((md.oscale || 1) * n), .05, 20); pushHist(); a.s = s; liveRebuild(); };
   $('scS1').onclick = () => { sv.value = 100; sv.oninput(); sv.onchange(); };
   $('scRl').onclick = () => rotSel(15); $('scRr').onclick = () => rotSel(-15); $('scR90').onclick = () => rotSel(90);
   if ($('scBack')) $('scBack').onclick = () => { pushHist(); S.edit.del.add(b.key); S.edit.del.delete(a.from); S.sel = a.from; liveRebuild(); };
@@ -1567,7 +1593,7 @@ function showTip(e, m, hit) {
       <div class="tq"><span>가로</span><em>${fmtM(Math.max(w, dpt))}m</em><i>${mm(Math.max(w, dpt)).toFixed(1)}mm</i>
       <span>세로</span><em>${fmtM(Math.min(w, dpt))}m</em><i>${mm(Math.min(w, dpt)).toFixed(1)}mm</i>
       <span>높이</span><em>${fmtM(hh)}m</em><i>${mm(hh).toFixed(1)}mm</i></div>
-      <div class="tf">약 ${Math.max(1, Math.round(hh / 3))}층 · 1:${sc}${b.placed ? ' · 끌어서 옮기기' : ''}</div>`;
+      <div class="tf">약 ${Math.max(1, Math.round(hh / 3))}층 · 1:${sc}${b.placed ? ' · 끌어서 옮기기' : ''}${(() => { try { if (!b.placed) return ''; const a = S.edit.add[+b.key.slice(1)], md = a && S.models[a.id]; return md ? ' · <b>' + origTxt(md, a.s || 1) + '</b>' : ''; } catch (e) { return ''; } })()}</div>`;
   } else if (hit && R.siteGroup && R.siteGroup.parent === R.root) {
     const l = R.siteGroup.worldToLocal(hit.point.clone());
     if (l.x < 0 || l.z < 0 || l.x > M.mw || l.z > M.mh) { hideTip(); return; }
