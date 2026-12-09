@@ -3877,30 +3877,35 @@ function bindStamps() {
   const stampG = card => card.querySelector('svg g.stamp');
   const label = (btn, card) => { const g = stampG(card); btn.textContent = !g ? '' : g.classList.contains('off') ? '스케일 각인 넣기' : '스케일 각인 삭제'; btn.hidden = !g; };
   let ov = null, cur = 0;
-  function closeBig() { if (ov) { ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true); } }
+  let moved = null;   // 크게 볼 땐 진짜 판 그림을 옮겨 와서(복사 아님) 스케일 각인을 그대로 끌고·키우고·지울 수 있게 함
+  function giveBack() { if (moved) { const { svg, ph, style } = moved; svg.style.cssText = style || ''; svg.style.cursor = 'zoom-in'; if (ph.parentNode) ph.parentNode.replaceChild(svg, ph); moved = null; } }
+  function closeBig() { if (ov) { giveBack(); document.querySelectorAll('#sheets .sx-stamp').forEach((b, i) => { const c = cards()[i]; c && label(b, c); }); ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true); } }
   function onKey(e) { if (!ov) return; if (e.key === 'Escape') { e.stopPropagation(); closeBig(); } else if (e.key === 'ArrowRight') { e.stopPropagation(); openBig(cur + 1); } else if (e.key === 'ArrowLeft') { e.stopPropagation(); openBig(cur - 1); } }
   function openBig(i) {
+    closeBig();
     const cs = cards(); if (!cs.length) return; cur = (i + cs.length) % cs.length;
     const card = cs[cur], svg = card.querySelector('svg'); if (!svg) return;
     closeBig();
     ov = document.createElement('div'); ov.className = 'sheetbig';
     const title = card.querySelector('.head b') ? card.querySelector('.head b').textContent : '판 ' + (cur + 1), use = card.querySelector('.head .use') ? card.querySelector('.head .use').textContent : '';
-    ov.innerHTML = `<div class="sb-bar"><b>${title}</b><span>${use ? '사용률 ' + use + ' · ' : ''}${cur + 1} / ${cs.length}</span><div class="sb-btns"><button data-a="prev" title="이전 판 (←)">‹</button><button data-a="next" title="다음 판 (→)">›</button><button data-a="fit">맞춤</button><button data-a="one">100%</button><button data-a="x" aria-label="닫기">✕</button></div></div><div class="sb-view"></div><div class="sb-hint">휠로 확대·축소 · 끌어서 이동 · ← → 다른 판 · Esc 닫기</div>`;
-    const view = ov.querySelector('.sb-view'), cl = svg.cloneNode(true);
-    cl.querySelectorAll('g.stamp .sthit,g.stamp .stres,g.stamp .stdel').forEach(n => n.remove());
-    cl.removeAttribute('style'); cl.removeAttribute('width'); cl.removeAttribute('height'); view.appendChild(cl);
+    ov.innerHTML = `<div class="sb-bar"><b>${title}</b><span>${use ? '사용률 ' + use + ' · ' : ''}${cur + 1} / ${cs.length}</span><div class="sb-btns"><button data-a="prev" title="이전 판 (←)">‹</button><button data-a="next" title="다음 판 (→)">›</button><button data-a="stamp" class="sb-st"></button><button data-a="fit">맞춤</button><button data-a="one">100%</button><button data-a="x" aria-label="닫기">✕</button></div></div><div class="sb-view"></div><div class="sb-hint">휠로 확대·축소 · 끌어서 이동 · 파란 스케일 글씨는 끌어서 옮기고, 모서리로 크기 조절, ✕로 지우기 · ← → 다른 판 · Esc 닫기</div>`;
+    const view = ov.querySelector('.sb-view'), cl = svg, ph = document.createComment('sheet'); moved = { svg, ph, style: svg.getAttribute('style') };
+    svg.parentNode.replaceChild(ph, svg); view.appendChild(cl);
     const vb = (svg.getAttribute('viewBox') || '0 0 600 400').split(/[\s,]+/).map(Number), ar = vb[2] / vb[3];
     let k = 1, x = 0, y = 0;
     const fit = () => { const r = view.getBoundingClientRect(), w = Math.min(r.width - 24, (r.height - 24) * ar); k = 1; x = (r.width - w) / 2; y = (r.height - w / ar) / 2; cl.style.width = w + 'px'; cl.style.height = w / ar + 'px'; apply(); };
     const apply = () => { cl.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
-    cl.style.cssText += ';position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.45);border-radius:4px;max-width:none';
+    cl.style.cssText = ';position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.45);border-radius:4px;max-width:none';
     document.body.appendChild(ov); fit();
-    view.addEventListener('wheel', e => { e.preventDefault(); const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, f = e.deltaY < 0 ? 1.15 : 1 / 1.15, nk = Math.max(.3, Math.min(30, k * f)), q = nk / k; x = mx - (mx - x) * q; y = my - (my - y) * q; k = nk; apply(); }, { passive: false });
-    let drag = null; view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, x, y]; view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing'; });
+    const sbb = ov.querySelector('.sb-st'), stLab = () => { const g = svg.querySelector('g.stamp'); sbb.hidden = !g; sbb.textContent = g && g.classList.contains('off') ? '스케일 각인 넣기' : '스케일 각인 삭제'; };
+    const stTog = () => { const g = svg.querySelector('g.stamp'); if (!g) return; window.__sxBusy = true; setTimeout(() => { window.__sxBusy = false; }, 150); if (g.classList.contains('off')) g.dispatchEvent(new MouseEvent('click', { bubbles: true })); else { const h = g.querySelector('.sthit'); h && h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); } setTimeout(stLab, 0); };
+    stLab(); ov.addEventListener('pointerup', () => setTimeout(stLab, 30));
+    view.addEventListener('wheel', e => { if (e.target.classList && e.target.classList.contains('sthit')) return; e.preventDefault(); const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, f = e.deltaY < 0 ? 1.15 : 1 / 1.15, nk = Math.max(.3, Math.min(30, k * f)), q = nk / k; x = mx - (mx - x) * q; y = my - (my - y) * q; k = nk; apply(); }, { passive: false });
+    let drag = null; view.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('g.stamp')) return; drag = [e.clientX, e.clientY, x, y]; view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing'; });
     view.addEventListener('pointermove', e => { if (!drag) return; x = drag[2] + e.clientX - drag[0]; y = drag[3] + e.clientY - drag[1]; apply(); });
     const end = () => { drag = null; view.style.cursor = 'grab'; }; view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
     view.addEventListener('dblclick', fit);
-    ov.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x') closeBig(); else if (a === 'prev') openBig(cur - 1); else if (a === 'next') openBig(cur + 1); else if (a === 'fit') fit(); else if (a === 'one') { const r = view.getBoundingClientRect(); k = 1; const w = parseFloat(cl.style.width); x = (r.width - w) / 2; y = (r.height - parseFloat(cl.style.height)) / 2; apply(); } });
+    ov.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x') closeBig(); else if (a === 'prev') openBig(cur - 1); else if (a === 'next') openBig(cur + 1); else if (a === 'stamp') { stTog(); } else if (a === 'fit') fit(); else if (a === 'one') { const r = view.getBoundingClientRect(); k = 1; const w = parseFloat(cl.style.width); x = (r.width - w) / 2; y = (r.height - parseFloat(cl.style.height)) / 2; apply(); } });
     document.addEventListener('keydown', onKey, true);
   }
   function wire() {
