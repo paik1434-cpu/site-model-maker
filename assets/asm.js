@@ -50,7 +50,7 @@ function assembleHTML(M) {
           <li><b>순서는 파랑 → 빨강.</b> 각인을 먼저 하고 자르기를 나중에 해야 판이 움직여도 각인이 안 틀어져요. 최적화 옵션이 순서를 바꾸지 않는지 봐요.</li>
           <li><b>시험 컷 먼저.</b> 재료 조각에 작게 돌려서 새김 깊이와 잘림을 확인해요. 속도·출력 숫자는 기계와 재료마다 달라요.</li>
         </ol></div>`;
-  return `<section class="asm-guide" id="asmGuide"><a class="as-book" href="https://yuidlaser.netlify.app" target="_blank" rel="noopener"><span class="bk-ic">📅</span><span class="bk-t"><b>학교 레이저 커팅기 예약하기</b><small>파일이 준비됐다면 예약부터 잡아요 · yuidlaser.netlify.app</small></span><span class="bk-go">예약하러 가기 →</span></a><details open><summary><b>이렇게 결합돼요 · 선 읽는 법</b><span>처음이라면 한 번 읽어 보세요</span></summary>
+  return `<section class="asm-guide" id="asmGuide"><a class="as-book" href="https://yuidlaser.netlify.app" target="_blank" rel="noopener"><span class="bk-ic">📅</span><span class="bk-t"><b>학교 레이저 커팅기 예약하기</b><small>파일이 준비됐다면 예약부터 잡아요 · yuidlaser.netlify.app</small></span><span class="bk-go">예약하러 가기 →</span></a><div class="as-vid"><div class="as-vt"><b>레이저 커팅기 사용 영상</b><small>처음이라면 먼저 보세요. 누르면 큰 화면으로 재생돼요.</small></div><button type="button" class="ytcard" data-yt="kZMRARLpA4Q" aria-label="사용 영상 재생"><img src="https://i.ytimg.com/vi/kZMRARLpA4Q/hqdefault.jpg" alt="" loading="lazy"><span class="ytp"></span><span class="ytl">▶ 사용 영상 보기</span></button></div><details open><summary><b>이렇게 결합돼요 · 선 읽는 법</b><span>처음이라면 한 번 읽어 보세요</span></summary>
     <div class="as-grid">
       <div class="as-card"><h5>① 대지 판은 번호대로 쌓아요</h5>${stack}
         <ol class="as-ol"><li><b>1번</b>(가장 큰 바닥판)을 깔아요.</li><li><b>2번</b>을 1번 위의 <b>파란 점선 테두리</b>에 맞춰 올려요. 판마다 윗층이 올라갈 자리가 새겨져 있어요.</li><li>끝까지 반복하면 등고선 지형이 돼요. 층 하나는 실제 높이 <b>${M.I.toFixed(1)}m</b>예요.</li></ol></div>
