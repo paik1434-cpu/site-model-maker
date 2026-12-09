@@ -208,3 +208,8 @@ kbd{font:600 11.5px var(--num);padding:2px 7px;border-radius:6px;background:var(
 .rv{will-change:opacity,transform}.rv.in{will-change:auto}
 img{-webkit-user-drag:none}
 @media (max-width:760px){.hero-r .glow{filter:none}.hero-r .render{animation:none}}
+
+/* v26 흔들림 제거: 히어로 모형은 고정(둥실·마우스 기울기 끔), 가로 넘침 방지 */
+html,body{overflow-x:clip}
+.hero-r .render{animation:none!important;transition:none!important;transform:none!important;will-change:auto;backface-visibility:visible;transform-style:flat}
+.hero-r{perspective:none}

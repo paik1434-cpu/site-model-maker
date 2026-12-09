@@ -91,14 +91,4 @@
   els.forEach((e, i) => { e.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(e); });
   addEventListener('pointerdown', () => { if (window.SFX) SFX._armed = true; }, { once: true });
 })();
-// v3 히어로: 마우스를 따라 모형이 살짝 기울어짐 (rAF로 모아서 한 프레임에 한 번만 갱신)
-(function () {
-  const st = document.getElementById('heroStage'), img = st && st.querySelector('.render'); if (!img || matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover:hover)').matches) return;
-  let tx = 0, ty = 0, cx = 0, cy = 0, run = false;
-  const tick = () => { cx += (tx - cx) * .12; cy += (ty - cy) * .12; img.style.transform = `rotateY(${cx * 7}deg) rotateX(${-cy * 5}deg)`;
-    if (Math.abs(tx - cx) + Math.abs(ty - cy) > .001) requestAnimationFrame(tick); else run = false; };
-  const go = () => { if (!run) { run = true; requestAnimationFrame(tick); } };
-  img.style.transition = 'none';
-  st.addEventListener('pointermove', e => { const r = st.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width - .5; ty = (e.clientY - r.top) / r.height - .5; go(); }, { passive: true });
-  st.addEventListener('pointerleave', () => { tx = ty = 0; go(); });
-})();
+// (v26) 히어로 모형 마우스 기울기 제거 — 흔들림 방지
