@@ -494,17 +494,25 @@ function fabCost(M) {
   if (rate > 0 && mins) lines.push({ id: 'laser', what: '레이저 이용료', qty: Math.ceil(mins), qtyTxt: Math.ceil(mins) + '분', unit: rate, src: '직접 입력', fixed: true });
   return { lines, total: lines.reduce((s, l) => s + l.qty * l.unit, 0), mins, rate };
 }
+// 쿠팡 검색 주소: 재료 이름 + 크기로 찾기 (주문은 쿠팡에서 직접)
+function coupangURL(l) {
+  const mat = String(l.what).replace(/^.*·\s*/, '').replace(/(\d)\s*mm\b/i, '$1T').trim();
+  const sz = l.id === 'print' ? '' : String(l.baseTxt || '').replace(/×/g, 'x');
+  const q = l.id === 'print' ? 'PLA 필라멘트 1.75mm 1kg' : (mat + ' ' + sz).trim();
+  return 'https://www.coupang.com/np/search?q=' + encodeURIComponent(q);
+}
 function costHTML(M, compact) {
   const C = fabCost(M);
   if (!C.lines.length) return '';
   if (compact) return `<div class="ih"><svg class="i"><use href="#i-file"/></svg>예상 재료비<span class="tag">대략</span></div>
     <div class="cost-total">${wonFmt(C.total)}</div>
     <div class="cost-mini">${C.lines.map(l => `<div><span>${l.what}</span><b>${l.qtyTxt}</b></div>`).join('')}</div>
+    ${C.lines.some(l => !l.fixed) ? `<a class="cp-btn" href="${coupangURL(C.lines.find(l => !l.fixed))}" target="_blank" rel="noopener">쿠팡에서 재료 찾기 ↗</a>` : ''}
     <div class="hint">온라인몰 시세로 낸 대략값이에요. 단가는 오른쪽 표에서 고칠 수 있어요.</div>`;
-  return `<div class="costcard"><div class="cc-head"><div><small>예상 재료비 · 대략</small><b>${wonFmt(C.total)}</b></div>
+  return `<div class="costcard"><div class="cc-head"><a class="cc-total" ${C.lines.some(l => !l.fixed) ? `href="${coupangURL(C.lines.find(l => !l.fixed))}" target="_blank" rel="noopener" title="누르면 쿠팡에서 이 재료를 검색해요"` : ''}><small>예상 재료비 · 대략 · 눌러서 쿠팡에서 찾기 ↗</small><b>${wonFmt(C.total)}</b></a>
       <label class="cc-rate">레이저 이용료<span class="unit"><input id="laserRate" type="number" min="0" step="100" value="${C.rate || ''}" placeholder="0"><span>원/분</span></span></label></div>
     <table class="cc"><tr><th>항목</th><th>수량</th><th>기준 단가</th><th>금액</th></tr>
-    ${C.lines.map(l => `<tr><td>${l.what}<small class="src">${l.src}</small></td><td>${l.qtyTxt}</td>
+    ${C.lines.map(l => `<tr><td>${l.what}<small class="src">${l.src}</small>${l.fixed ? '' : `<a class="cp-link" href="${coupangURL(l)}" target="_blank" rel="noopener">쿠팡에서 찾기 ↗</a>`}</td><td>${l.qtyTxt}</td>
       <td>${l.fixed ? wonFmt(l.unit) + '/분' : `<span class="pinw"><input class="pin" data-pid="${l.id}" type="number" min="0" step="100" value="${Math.round(l.base)}" aria-label="${l.what} 단가"><small>/${l.baseTxt}</small></span>`}</td>
       <td><b>${wonFmt(l.qty * l.unit)}</b></td></tr>`).join('')}</table>
     <div class="hint">작업판이 기준 크기와 다르면 넓이 비율로 바꿔 계산해요. 배송비는 빠져 있고, 10장 이상 묶음으로 사면 보통 장당 값이 내려가요.</div></div>`;
@@ -3862,3 +3870,53 @@ function bindStamps() {
     });
   };
 }
+
+/* ── 판 카드: 스케일 각인 삭제/복원 버튼 + 크게 보기 ── */
+(function sheetExtras() {
+  const cards = () => [...document.querySelectorAll('#sheets .sheet')].filter(c => c.querySelector('svg') && !c.closest('.tpl'));
+  const stampG = card => card.querySelector('svg g.stamp');
+  const label = (btn, card) => { const g = stampG(card); btn.textContent = !g ? '' : g.classList.contains('off') ? '스케일 각인 넣기' : '스케일 각인 삭제'; btn.hidden = !g; };
+  let ov = null, cur = 0;
+  function closeBig() { if (ov) { ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true); } }
+  function onKey(e) { if (!ov) return; if (e.key === 'Escape') { e.stopPropagation(); closeBig(); } else if (e.key === 'ArrowRight') { e.stopPropagation(); openBig(cur + 1); } else if (e.key === 'ArrowLeft') { e.stopPropagation(); openBig(cur - 1); } }
+  function openBig(i) {
+    const cs = cards(); if (!cs.length) return; cur = (i + cs.length) % cs.length;
+    const card = cs[cur], svg = card.querySelector('svg'); if (!svg) return;
+    closeBig();
+    ov = document.createElement('div'); ov.className = 'sheetbig';
+    const title = card.querySelector('.head b') ? card.querySelector('.head b').textContent : '판 ' + (cur + 1), use = card.querySelector('.head .use') ? card.querySelector('.head .use').textContent : '';
+    ov.innerHTML = `<div class="sb-bar"><b>${title}</b><span>${use ? '사용률 ' + use + ' · ' : ''}${cur + 1} / ${cs.length}</span><div class="sb-btns"><button data-a="prev" title="이전 판 (←)">‹</button><button data-a="next" title="다음 판 (→)">›</button><button data-a="fit">맞춤</button><button data-a="one">100%</button><button data-a="x" aria-label="닫기">✕</button></div></div><div class="sb-view"></div><div class="sb-hint">휠로 확대·축소 · 끌어서 이동 · ← → 다른 판 · Esc 닫기</div>`;
+    const view = ov.querySelector('.sb-view'), cl = svg.cloneNode(true);
+    cl.querySelectorAll('g.stamp .sthit,g.stamp .stres,g.stamp .stdel').forEach(n => n.remove());
+    cl.removeAttribute('style'); cl.removeAttribute('width'); cl.removeAttribute('height'); view.appendChild(cl);
+    const vb = (svg.getAttribute('viewBox') || '0 0 600 400').split(/[\s,]+/).map(Number), ar = vb[2] / vb[3];
+    let k = 1, x = 0, y = 0;
+    const fit = () => { const r = view.getBoundingClientRect(), w = Math.min(r.width - 24, (r.height - 24) * ar); k = 1; x = (r.width - w) / 2; y = (r.height - w / ar) / 2; cl.style.width = w + 'px'; cl.style.height = w / ar + 'px'; apply(); };
+    const apply = () => { cl.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
+    cl.style.cssText += ';position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.45);border-radius:4px;max-width:none';
+    document.body.appendChild(ov); fit();
+    view.addEventListener('wheel', e => { e.preventDefault(); const r = view.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, f = e.deltaY < 0 ? 1.15 : 1 / 1.15, nk = Math.max(.3, Math.min(30, k * f)), q = nk / k; x = mx - (mx - x) * q; y = my - (my - y) * q; k = nk; apply(); }, { passive: false });
+    let drag = null; view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, x, y]; view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing'; });
+    view.addEventListener('pointermove', e => { if (!drag) return; x = drag[2] + e.clientX - drag[0]; y = drag[3] + e.clientY - drag[1]; apply(); });
+    const end = () => { drag = null; view.style.cursor = 'grab'; }; view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+    view.addEventListener('dblclick', fit);
+    ov.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (a === 'x') closeBig(); else if (a === 'prev') openBig(cur - 1); else if (a === 'next') openBig(cur + 1); else if (a === 'fit') fit(); else if (a === 'one') { const r = view.getBoundingClientRect(); k = 1; const w = parseFloat(cl.style.width); x = (r.width - w) / 2; y = (r.height - parseFloat(cl.style.height)) / 2; apply(); } });
+    document.addEventListener('keydown', onKey, true);
+  }
+  function wire() {
+    cards().forEach((card, i) => {
+      const sp = card.querySelector('.head span'); if (!sp || sp.querySelector('.sx-big')) return;
+      const big = document.createElement('button'); big.className = 'sx-big'; big.textContent = '크게 보기'; big.onclick = () => openBig(i);
+      const st = document.createElement('button'); st.className = 'sx-stamp'; st.onclick = () => {
+        const g = stampG(card); if (!g) return; window.__sxBusy = true; setTimeout(() => { window.__sxBusy = false; }, 150);
+        if (g.classList.contains('off')) g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        else { const h = g.querySelector('.sthit'); h && h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); }
+        setTimeout(() => label(st, card), 0);
+      };
+      sp.prepend(big, ' ', st); label(st, card);
+      const svg = card.querySelector('svg'); if (svg) { svg.style.cursor = 'zoom-in'; svg.addEventListener('dblclick', e => { if (!e.target.isConnected || (e.target.closest && e.target.closest('g.stamp')) || window.__sxBusy) return; openBig(i); }); }
+    });
+  }
+  const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { setTimeout(wire, 0); } catch (e) { console.error('sheetExtras', e); } return r; };
+  const cb = document.addEventListener; document.addEventListener('change', e => { if (e.target && e.target.id === 'stampOn') setTimeout(() => cards().forEach(c => { const b = c.querySelector('.sx-stamp'); if (b) label(b, c); }), 50); });
+})();

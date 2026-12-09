@@ -509,3 +509,23 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 .roadcard #rcDraw,.roadcard .btn.pri,.roadcard .rc-l .btn.on{background:#cdbcff!important;color:#1b1233!important;border-color:#e6dcff!important;font-weight:800}
 .roadcard .btn.danger{color:#ffb3a6!important;border-color:rgba(255,150,130,.5)!important}
 .roadcard .rc-h .btn{font-size:14px}
+
+/* 판 크게 보기 */
+.sheet .head .sx-big,.sheet .head .sx-stamp{font-weight:700}
+.sheetbig{position:fixed;inset:0;z-index:9999;background:rgba(14,14,18,.88);backdrop-filter:blur(6px);display:flex;flex-direction:column}
+.sheetbig .sb-bar{display:flex;align-items:center;gap:14px;padding:12px 18px;color:#fff}
+.sheetbig .sb-bar b{font-size:16px}.sheetbig .sb-bar span{color:#bbb;font-size:12.5px;flex:1}
+.sheetbig .sb-btns{display:flex;gap:6px}
+.sheetbig .sb-btns button{min-width:38px;height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-weight:700;cursor:pointer}
+.sheetbig .sb-btns button:hover{background:rgba(255,255,255,.25)}
+.sheetbig .sb-view{position:relative;flex:1;overflow:hidden;cursor:grab;touch-action:none}
+.sheetbig .sb-hint{color:#aaa;font-size:12px;text-align:center;padding:8px}
+
+/* 재료비 → 쿠팡 검색 */
+.costcard a.cc-total{display:block;text-decoration:none;color:inherit;cursor:pointer;border-radius:12px;padding:4px 8px;margin:-4px -8px}
+.costcard a.cc-total:hover{background:rgba(205,188,255,.14)}
+.costcard a.cc-total small{color:#cdbcff;font-weight:700}
+.cp-link{display:inline-block;margin-top:4px;font-size:11.5px;font-weight:800;color:#cdbcff;text-decoration:none}
+.cp-link:hover{text-decoration:underline}
+.cp-btn{display:block;text-align:center;margin-top:8px;padding:9px 0;border-radius:999px;background:#cdbcff;color:#1b1233;font-weight:800;font-size:12.5px;text-decoration:none}
+.cp-btn:hover{background:#e3d9ff}
