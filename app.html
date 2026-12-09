@@ -1280,7 +1280,7 @@ map.on('move', () => { if (!S.shape) updateRect(); });
 /* ── 장소 자동 검색: Photon(komoot, 입력하는 대로 검색 허용) + 브이월드 키가 있으면 한국 주소/장소도 ── */
 (function initSearch() {
   const q = $('q'), ul = $('sugg');
-  let items = [], active = -1, timer = null, ac = null, seq = 0;
+  let items = [], active = -1, timer = null, ac = null, seq = 0, pending = false, downUntil = 0;
   const recent = () => { try { return JSON.parse(store.get('smm_recent') || '[]'); } catch (e) { return []; } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const mark = (s, k) => { const i = k ? s.toLowerCase().indexOf(k.toLowerCase()) : -1; return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + k.length)) + '</mark>' + esc(s.slice(i + k.length)); };
@@ -1302,9 +1302,24 @@ map.on('move', () => { if (!S.shape) updateRect(); });
   const iconOf = v => /station|stop|halt/.test(v) ? 'station' : /school|university|college/.test(v) ? 'school' : /road|street|residential|primary|secondary/.test(v) ? 'road' : /house|building|apartments/.test(v) ? 'building' : 'place';
   const photon = async (key, signal) => {
     const c = map.getCenter();
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(key)}&limit=7&lang=default&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, { signal });
-    const j = await r.json();
+    const to = new AbortController(), tm = setTimeout(() => to.abort(), 4500), fw = () => to.abort();
+    signal && signal.addEventListener('abort', fw);
+    let j;
+    try {
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(key)}&limit=7&lang=default&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, { signal: to.signal });
+      if (!r.ok) throw new Error('photon ' + r.status);
+      j = await r.json();
+    } finally { clearTimeout(tm); signal && signal.removeEventListener('abort', fw); }
+    if (!j || !Array.isArray(j.features)) throw new Error('photon bad');
     return j.features.map(f => { const p = f.properties; return { name: p.name || p.street || key, sub: [p.district, p.city || p.county, p.state, p.country !== '대한민국' && p.country !== 'South Korea' ? p.country : ''].filter(Boolean).join(' · '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], icon: iconOf(p.osm_value || ''), src: '' }; });
+  };
+  // Photon이 안 될 때(서버 점검·차단·느림) 대신 쓰는 OpenStreetMap 검색
+  const nominatim = async (key, signal) => {
+    const c = map.getCenter(), d = 1.5;
+    const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: key, format: 'jsonv2', limit: 7, 'accept-language': 'ko,en', addressdetails: 1, viewbox: [c.lng - d, c.lat + d, c.lng + d, c.lat - d].join(',') }), { signal });
+    if (!r.ok) throw new Error('nominatim ' + r.status);
+    const j = await r.json();
+    return (Array.isArray(j) ? j : []).map(p => ({ name: p.name || (p.display_name || key).split(',')[0], sub: (p.display_name || '').split(',').slice(1, 4).join(' ·').trim(), lat: +p.lat, lon: +p.lon, icon: iconOf((p.type || '') + ' ' + (p.category || '')), src: '' }));
   };
   const vworld = key => new Promise(res => {
     const k = $('vwKey').value.trim(); if (k.length < 20) return res([]);
@@ -1319,22 +1334,30 @@ map.on('move', () => { if (!S.shape) updateRect(); });
     const my = ++seq; if (ac) ac.abort(); ac = new AbortController();
     $('searchbar').classList.add('loading');
     try {
-      const [a, b] = await Promise.all([vworld(key), photon(key, ac.signal).catch(() => [])]);
+      let down = Date.now() < downUntil;
+      const ph = down ? Promise.reject(new Error('skip')) : photon(key, ac.signal);
+      const [a, b0] = await Promise.all([vworld(key), ph.catch(e => { if (e.name === 'AbortError' && my !== seq) return []; down = true; return null; })]);
       if (my !== seq) return;
+      let b = b0;
+      if (b === null) { // Photon 실패 → 한동안 건너뛰고 OSM 검색으로
+        downUntil = Date.now() + 60000;
+        try { b = await nominatim(key, ac.signal); } catch (e) { b = []; }
+        if (my !== seq) return;
+      }
       const seen = new Set(), list = [...a, ...b].filter(it => { const k = it.name + '|' + it.lat.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
       render(list, key);
     } finally { if (my === seq) $('searchbar').classList.remove('loading'); }
   };
   q.addEventListener('input', () => {
     clearTimeout(timer); const key = q.value.trim();
-    if (key.length < 1) return render(recent(), '');
-    timer = setTimeout(() => search(key), 220); // 입력이 멈추면 검색 (서버 부담 줄이기)
+    if (key.length < 1) { pending = false; return render(recent(), ''); }
+    pending = true; timer = setTimeout(() => { pending = false; search(key); }, Date.now() < downUntil ? 650 : 220); // 입력이 멈추면 검색 (서버 부담 줄이기)
   });
   q.addEventListener('focus', () => { if (!q.value.trim()) render(recent(), ''); });
   q.addEventListener('blur', () => setTimeout(() => render([], ''), 150));
   q.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; ul.querySelectorAll('li').forEach((li, i) => li.classList.toggle('on', i === active)); ul.children[active]?.scrollIntoView({ block: 'nearest' }); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (items[active]) choose(items[active]); else if (q.value.trim()) search(q.value.trim()); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (pending) { clearTimeout(timer); pending = false; if (q.value.trim()) search(q.value.trim()); } else if (items[active]) choose(items[active]); else if (q.value.trim()) search(q.value.trim()); }
     else if (e.key === 'Escape') { render([], ''); q.blur(); }
   });
   ul.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(items[+li.dataset.i]); } });
