@@ -107,7 +107,7 @@ tgt = ctr.copy(); tgt.z = lo.z + (hi.z - lo.z) * .3
 dirv = Vector((vx, vy, vz)).normalized()
 # 화면에 꽉 차게 거리 맞추기
 fov = 2 * math.atan(36 / 2 / fl)
-dist = (size * .62) / math.tan(fov / 2) * (1.0 if VIEW != 'close' else .45)
+dist = (size * .62) / math.tan(fov / 2) * (1.0 if VIEW != 'close' else .45) * float(os.environ.get('DISTMUL', 1))
 cam.location = tgt + dirv * dist
 cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
 cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (tgt - cam.location).length; cam.data.dof.aperture_fstop = {'close': 6.3, 'low': 9}.get(VIEW, 14)

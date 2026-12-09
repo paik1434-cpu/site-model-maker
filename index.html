@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
 <link rel="preload" as="image" href="assets/r-hill.webp">
-<link rel="stylesheet" href="assets/home.css?v=24">
+<link rel="stylesheet" href="assets/home.css?v=25">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -82,37 +82,19 @@
     <div class="sec-h"><p class="eyebrow"><i></i>작동 방식</p><h2>세 화면이면 끝나요</h2></div>
     <div class="flow">
       <article class="card">
-        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true">
-          <g stroke="rgba(255,255,255,.12)" fill="none"><path d="M0 40h320M0 90h320M0 140h320M60 0v180M150 0v180M240 0v180"/><path d="M20 160C80 120 110 60 180 70s100-40 140-60" stroke="rgba(255,255,255,.2)" stroke-width="6"/></g>
-          <g class="box"><rect x="95" y="45" width="130" height="90" rx="3" fill="rgba(201,184,245,.14)" stroke="#c9b8f5" stroke-width="1.6" stroke-dasharray="5 4"/>
-          <path d="M160 45v90" stroke="#c9b8f5" stroke-dasharray="2 3" opacity=".7"/>
-          <circle cx="225" cy="135" r="5" fill="#c9b8f5"/><circle cx="95" cy="45" r="5" fill="#c9b8f5"/><circle cx="160" cy="32" r="5" fill="none" stroke="#c9b8f5" stroke-width="1.6"/></g>
-          <g class="tag"><rect x="98" y="142" width="94" height="22" rx="11" fill="#0e0f11" stroke="rgba(255,255,255,.2)"/><text x="145" y="157" text-anchor="middle">판 2장 · 1:1000</text></g>
-        </svg>
+        <div class="dia pic p1"><img src="assets/c-site.webp" loading="lazy" decoding="async" width="960" height="540" alt="성수동 대지 모형을 위에서 본 렌더. 보라색 점선 틀이 대상지 범위"><i class="frm"><b class="hd a"></b><b class="hd b"></b><b class="hd c"></b></i><span class="tg">판 2장 · 1:1000</span></div>
         <p class="step"><svg class="ic"><use href="#i-map"/></svg>01 대상지</p>
         <h3>보이는 곳을 맞춤</h3>
         <p>지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 판 크기에 맞는 대상지가 돼요. 구 하나든 야구장 하나든 모형 크기는 같고 축척만 달라요.</p>
       </article>
       <article class="card">
-        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true" id="diaIso"></svg>
+        <div class="dia pic p2"><img src="assets/c-3d.webp" loading="lazy" decoding="async" width="960" height="720" alt="3D 미리보기에서 층을 쌓은 대지 모형 렌더"><span class="tg">8층에 담기</span></div>
         <p class="step"><svg class="ic"><use href="#i-cube"/></svg>02 3D 미리보기</p>
         <h3>층 수를 정하고 다듬기</h3>
         <p>판을 8장 안에서 끝내고 싶다면 <b>8층</b>만 누르면 돼요. 높이를 눌러 담고, 거친 지형은 <b>한 번에 다듬기</b>로 자연스럽게.</p>
       </article>
       <article class="card">
-        <svg class="dia" viewBox="0 0 320 180" aria-hidden="true">
-          <rect x="20" y="20" width="280" height="140" rx="4" fill="rgba(247,185,143,.08)" stroke="rgba(247,185,143,.5)"/>
-          <g fill="none" stroke="#ff6b5e" stroke-width="1.5">
-            <path d="M34 34c30-8 60 4 70 20s-6 34-30 38-46-10-48-28 2-26 8-30z"/>
-            <path d="M120 32c40-6 70 10 74 30s-26 30-50 26-40-14-36-34z"/>
-            <path d="M214 34c34 0 72 14 72 34s-30 26-56 22-30-30-16-56z"/>
-            <path d="M40 110c24-10 70-4 84 12s-10 26-40 24-60-24-44-36z"/>
-            <path d="M150 104c34-6 66 2 70 20s-30 22-54 18-34-30-16-38z"/>
-          </g>
-          <g fill="none" stroke="#7aa2ff" stroke-width="1" stroke-dasharray="3 3"><path d="M50 50c20-4 40 4 44 14M136 48c24-2 44 6 46 16M230 50c20 2 40 8 44 18M60 120c20-4 40 0 50 8M166 116c20-2 38 2 42 10"/></g>
-          <g class="hatch" stroke="rgba(255,255,255,.18)"><path d="M236 108l52 0M236 118l52 0M236 128l52 0M236 138l52 0M236 148l52 0"/></g>
-          <text x="262" y="102" text-anchor="middle" class="small">자투리</text>
-        </svg>
+        <div class="dia pic p3"><img src="assets/c-sheet.webp" loading="lazy" decoding="async" width="960" height="540" alt="레이저로 잘라 낸 MDF 층 조각이 판 위에 배치된 렌더"><span class="tg lg"><i style="background:#ff6b5e"></i>자르기<i style="background:#7aa2ff"></i>각인</span></div>
         <p class="step"><svg class="ic"><use href="#i-cut"/></svg>03 제작 파일</p>
         <h3>빽빽하게 배치해서 받기</h3>
         <p>빨강은 자르기, 파랑은 각인. 마지막 판의 남는 곳까지 줄이고, 재료를 누르면 레이저 시작값과 <b>살 곳</b>이 바로 떠요.</p>
@@ -179,6 +161,6 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>
 <script src="assets/mascot.js" defer></script>
 <script src="assets/sfx.js?v=20" defer></script>
-<script src="assets/home.js?v=22" defer></script>
+<script src="assets/home.js?v=23" defer></script>
 </body>
 </html>

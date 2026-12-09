@@ -29,11 +29,6 @@
     const msgs = ['판 <b>9장</b>이면 이 언덕이 돼.', '층을 줄이고 싶으면 <b>판 층 수</b>를 정해 봐.', '지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 대상지야.', '빨강은 자르기, 파랑은 각인!'];
     $('bubble').innerHTML = msgs[(+($('bubble').dataset.i || 0) + 1) % msgs.length]; $('bubble').dataset.i = (+($('bubble').dataset.i || 0) + 1) % msgs.length;
     $('bubble').style.animation = 'none'; void $('bubble').offsetWidth; $('bubble').style.animation = ''; });
-  // 카드 2: 층 번호가 붙은 작은 적층
-  const di = $('diaIso'); el('rect', { x: 0, y: 0, width: 320, height: 180, fill: 'transparent' }, di);
-  isoStack(di, { n: 8, cx: 160, cy: 92, s: 62, t: 7 }).forEach(ly => { ly.classList.add('in'); ly.style.transform = 'none'; });
-  const cap = el('g', {}, di); el('rect', { x: 226, y: 18, width: 78, height: 26, rx: 13, fill: '#c9b8f5' }, cap); const ct = el('text', { x: 265, y: 35, 'text-anchor': 'middle', style: 'fill:#0e0f11;font:700 12px Pretendard Variable,sans-serif' }, cap); ct.textContent = '8층에 담기';
-
   // 등고 캐릭터 (3D)
   const mountM = () => { if (!window.mountMascot || !window.THREE || !THREE.GLTFLoader) return setTimeout(mountM, 120); mountMascot($('heroMascot'), { mode: 'follow' }); mountMascot($('endMascot'), { mode: 'follow' }); };
   mountM();
@@ -96,9 +91,14 @@
   els.forEach((e, i) => { e.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(e); });
   addEventListener('pointerdown', () => { if (window.SFX) SFX._armed = true; }, { once: true });
 })();
-// v3 히어로: 마우스를 따라 모형이 살짝 기울어짐
+// v3 히어로: 마우스를 따라 모형이 살짝 기울어짐 (rAF로 모아서 한 프레임에 한 번만 갱신)
 (function () {
-  const st = document.getElementById('heroStage'), img = st && st.querySelector('.render'); if (!img || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  st.addEventListener('pointermove', e => { const r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; img.style.transform = `rotateY(${x * 7}deg) rotateX(${-y * 5}deg)`; });
-  st.addEventListener('pointerleave', () => { img.style.transform = ''; });
+  const st = document.getElementById('heroStage'), img = st && st.querySelector('.render'); if (!img || matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover:hover)').matches) return;
+  let tx = 0, ty = 0, cx = 0, cy = 0, run = false;
+  const tick = () => { cx += (tx - cx) * .12; cy += (ty - cy) * .12; img.style.transform = `rotateY(${cx * 7}deg) rotateX(${-cy * 5}deg)`;
+    if (Math.abs(tx - cx) + Math.abs(ty - cy) > .001) requestAnimationFrame(tick); else run = false; };
+  const go = () => { if (!run) { run = true; requestAnimationFrame(tick); } };
+  img.style.transition = 'none';
+  st.addEventListener('pointermove', e => { const r = st.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width - .5; ty = (e.clientY - r.top) / r.height - .5; go(); }, { passive: true });
+  st.addEventListener('pointerleave', () => { tx = ty = 0; go(); });
 })();
