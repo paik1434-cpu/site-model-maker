@@ -22,6 +22,6 @@
     m.addEventListener('click', e => { if (e.target === m || e.target.classList.contains('ytx')) close(); });
     document.body.appendChild(m);
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-yt]'); if (b) { e.preventDefault(); open(b.dataset.yt); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-yt]'); if (b) { e.preventDefault(); if (b.dataset.inline) { const w = document.createElement('div'); w.className = 'ytcard'; w.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + b.dataset.yt + '?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="사용 영상" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>'; w.style.cursor = 'default'; b.replaceWith(w); } else open(b.dataset.yt); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
