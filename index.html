@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PAN · 판 한 장에 대지를</title>
+<title>PAN · 지도로 대지 모형 만들기</title>
 <meta name="description" content="지도에서 대상지를 고르면 레이저커팅 판, 3D 프린트 STL, Rhino용 사이트 데이터까지 한 번에 만들어 주는 웹 도구.">
 <meta name="theme-color" content="#0b0c0f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22pg%22%20x1%3D%220%22%20y1%3D%221%22%20x2%3D%221%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23f7b98f%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23c9b8f5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23111216%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2226%22%20width%3D%2228%22%20height%3D%225.2%22%20rx%3D%221.6%22%20fill%3D%22url(%23pg)%22%2F%3E%3Crect%20x%3D%2210%22%20y%3D%2219.6%22%20width%3D%2221%22%20height%3D%225.2%22%20rx%3D%221.6%22%20fill%3D%22url(%23pg)%22%20opacity%3D%22.88%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2213.2%22%20width%3D%2212%22%20height%3D%225.2%22%20rx%3D%221.6%22%20fill%3D%22url(%23pg)%22%20opacity%3D%22.76%22%2F%3E%3Crect%20x%3D%2220.2%22%20y%3D%228%22%20width%3D%223.6%22%20height%3D%224.2%22%20rx%3D%22.7%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
-<meta property="og:title" content="PAN · 판 한 장에 대지를">
-<meta property="og:description" content="지도에서 고른 땅을 판 몇 장으로">
+<meta property="og:title" content="PAN · 지도로 대지 모형 만들기">
+<meta property="og:description" content="지도에서 고른 땅을 레이저 커팅용 판 파일로 만들어 줘요.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
@@ -43,8 +43,8 @@
     <div class="hx-grid" aria-hidden="true"></div>
     <div class="hx-top">
       <p class="kicker"><span>PAN</span>대지 모형 제작 도구</p>
-      <h1>판 한 장에<br><em>대지를 담다.</em></h1>
-      <p class="lede">지도에서 대상지를 고르면 등고선을 판 크기에 맞춰 자르고 배치합니다. 건물 매스, 도로 각인, 쌓는 순서까지 파일 하나로.</p>
+      <h1>지도에서 고르면<br><em>대지 모형 파일이 나와요.</em></h1>
+      <p class="lede">지도에서 대상지를 고르면 등고선을 레이저로 자를 판 파일로 만들어 줘요. 건물 매스, 도로 각인, 쌓는 순서도 같이 들어가요.</p>
       <div class="hx-cta">
         <a class="btn pri lg" href="app.html?from=home" data-sfx="pop">지금 만들기<svg class="ic"><use href="#i-arrow"/></svg></a>
         <a class="btn ghost lg tourgo" href="app.html?from=home&tour=1" data-sfx="pop"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>튜토리얼 시작<em>3분</em></a>
@@ -90,7 +90,7 @@
   </section>
 
   <section class="how" id="how">
-    <div class="sec-h"><p class="eyebrow"><span class="no">03</span>작동 방식</p><h2>세 화면이면 끝납니다</h2></div>
+    <div class="sec-h"><p class="eyebrow"><span class="no">03</span>작동 방식</p><h2>세 화면으로 만들어요</h2></div>
     <div class="flow">
       <article class="card">
         <div class="dia pic p1"><img src="assets/c-site.webp" loading="lazy" decoding="async" width="960" height="540" alt="성수동 대지 모형을 위에서 본 렌더. 보라색 점선 틀이 대상지 범위"><i class="frm"><b class="hd a"></b><b class="hd b"></b><b class="hd c"></b></i><span class="tg">판 2장 · 1:1000</span></div>
@@ -173,7 +173,7 @@
   </section>
 
   <section class="end2">
-    <h2>다음 과제의 대상지,<br><em>오늘 판에 담아 보세요.</em></h2>
+    <h2>다음 과제 대상지로<br><em>한번 만들어 보세요.</em></h2>
     <div class="hx-cta"><a class="btn pri lg" href="app.html?from=home" data-sfx="pop">PAN 열기<svg class="ic"><use href="#i-arrow"/></svg></a><a class="btn ghost lg tourgo" href="app.html?from=home&tour=1" data-sfx="pop"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>튜토리얼 시작<em>3분</em></a></div>
   </section>
 </main>
