@@ -929,17 +929,34 @@ function initPicking() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && S.model) { e.preventDefault(); S.multi = new Set(S.model.bld.map(b => b.key)); S.sel = null; highlightSel(); renderSel(); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && S.model && S.edit) {
       e.preventDefault();
+      const ed = S.edit;
       if (e.key.toLowerCase() === 'c') {
-        const its = [...selKeys()].filter(k => /^a\d+$/.test(k)).map(k => S.edit.add[+k.slice(1)]).filter(Boolean);
-        if (!its.length) { toast('복사할 수 있는 건 모델 불러오기로 놓은 매스예요. 먼저 클릭해서 고르세요.', 'warn'); return; }
-        S.clip = { items: its.map(a => Object.assign({}, a)), n: 0 }; toast('매스 ' + its.length + '개 복사했어요. Ctrl+V로 붙여넣어요.', 'ok'); return;
+        const items = [];
+        for (const k of selKeys()) {
+          if (/^ad+$/.test(k)) { const a = ed.add[+k.slice(1)]; if (a) items.push({ t: 'a', a: Object.assign({}, a) }); continue; }
+          const b = S.model.bld.find(q => q.key === k); if (!b || !b.src) continue;
+          // 지도 건물/추가 매스: 지금 보이는 모양(옮김·크기 반영) 그대로 발자국을 복사
+          let pts = null;
+          if (k[0] === 'o') pts = b.src.pts; else if (k[0] === 'x') pts = (ed.ext || [])[+k.slice(1)] && ed.ext[+k.slice(1)].pts;
+          if (!pts) continue;
+          const mv = ed.mv && ed.mv[k];
+          if (mv) { const c = centroid(pts), cs = Math.cos(mv.rot || 0), sn = Math.sin(mv.rot || 0), sc = mv.s || 1; pts = pts.map(([x, y]) => { const u = (x - c[0]) * sc, v = (y - c[1]) * sc; return [c[0] + u * cs - v * sn + (mv.dx || 0), c[1] + u * sn + v * cs + (mv.dy || 0)]; }); }
+          items.push({ t: 'x', pts: pts.map(p => p.slice()), h: b.h, name: b.src.name });
+        }
+        if (!items.length) { toast('복사할 매스를 먼저 클릭해서 고르세요.', 'warn'); return; }
+        S.clip = { items, n: 0 }; toast('매스 ' + items.length + '개 복사했어요. Ctrl+V로 붙여넣어요.', 'ok'); return;
       }
       if (!S.clip) return;
       const M = S.model, c = S.clip, off = 4 * ++c.n, ks = [];
       pushHist();
-      c.items.forEach(a => {
-        const n = Object.assign({}, a, { x: clamp(a.x + off, -M.d.W / 2, M.d.W / 2), y: clamp(a.y - off, -M.d.H / 2, M.d.H / 2) });
-        delete n.from; S.edit.add.push(n); ks.push('a' + (S.edit.add.length - 1));
+      c.items.forEach(it => {
+        if (it.t === 'a') {
+          const n = Object.assign({}, it.a, { x: clamp(it.a.x + off, -M.d.W / 2, M.d.W / 2), y: clamp(it.a.y - off, -M.d.H / 2, M.d.H / 2) });
+          delete n.from; ed.add.push(n); ks.push('a' + (ed.add.length - 1));
+        } else {
+          ed.ext = ed.ext || [];
+          ed.ext.push({ pts: it.pts.map(([x, y]) => [x + off, y + off]), h: it.h, name: it.name, kind: 'user' }); ks.push('x' + (ed.ext.length - 1));
+        }
       });
       S.multi = new Set(ks.length > 1 ? ks : []); S.sel = ks.length === 1 ? ks[0] : null; buzz(10);
       toast('붙여넣었어요. 끌어서 옮기세요.', 'ok'); liveRebuild(); return;
