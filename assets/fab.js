@@ -1425,8 +1425,10 @@ var FAB_GEN = 0;
 let fabIdleT = null;
 function fabSchedule(M) {
   clearTimeout(fabIdleT);
+  // 제작 파일 탭을 보고 있으면: 기다리게 하지 말고 바로, 진행률을 보이며 계산
+  if (S.tab === 'vSheets') { fabRunVisible(M); return; }
   const sb = $('sheets'); if (sb && M.laser && M.laser.pending) sb.innerHTML = '<div class="fabwait"><b>판 배치 준비 중</b><span>편집을 멈추면 뒤에서 계산해요. 이 탭을 열면 바로 계산해요.</span></div>';
-  fabIdleT = setTimeout(() => { if (S.model === M && !FX.drag && !fabBusy) fabEnsure(M, false).catch(() => { }); }, 2500);
+  fabIdleT = setTimeout(function again() { if (S.model !== M) return; if (FX.drag || fabBusy) { fabIdleT = setTimeout(again, 1500); return; } fabEnsure(M, false).catch(() => { }); }, 2500);   // 바쁘면 버리지 않고 다시 시도
 }
 async function fabEnsure(M, visible) {
   const L = M.laser; if (!L || !L.pending) return;
@@ -1462,8 +1464,22 @@ async function fabEnsure(M, visible) {
   })();
   return L.running;
 }
-// 제작 파일 탭을 열면 그때 계산
-{ const og = showTab; showTab = function (v) { og(v); const M = S.model; if (v === 'vSheets' && M && M.laser && M.laser.pending) { clearTimeout(fabIdleT); const b = $('busy'); setProgress(1, '제작 파일 준비 시작…'); b && b.classList.add('on'); fabEnsure(M, true).catch(() => { }).finally(() => { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); }); } }; }
+// 보이는 계산: 진행 창(%·걸린 시간) + 중간에 모형이 바뀌어 취소돼도 새 모형으로 자동 재시작 (멈춘 채로 남지 않게)
+let fabVisTry = 0;
+function fabRunVisible(M) {
+  if (!M || !M.laser || !M.laser.pending) { const b = $('busy'); b && b.classList.remove('on'); return; }
+  clearTimeout(fabIdleT);
+  const b = $('busy'), sb = $('sheets');
+  if (sb) sb.innerHTML = '<div class="fabwait"><b>제작 파일 만드는 중…</b><span>화면 가운데 진행률을 확인하세요. 모형을 바꾸면 자동으로 다시 계산해요.</span></div>';
+  if (fabBusy) { setProgress(1, '모형을 다시 계산하는 중… 끝나면 바로 이어서 해요'); b && b.classList.add('on'); fabIdleT = setTimeout(() => { if (S.tab === 'vSheets') fabRunVisible(S.model); }, 800); return; }
+  setProgress(1, '제작 파일 준비 시작…'); b && b.classList.add('on');
+  fabEnsure(M, true).then(() => { fabVisTry = 0; }).catch(e => {
+    if (e && e.message === 'cancel' && fabVisTry++ < 6) { setTimeout(() => { if (S.tab === 'vSheets') fabRunVisible(S.model); }, 400); return; }
+    if (sb) sb.innerHTML = '<div class="fabwait"><b>제작 파일을 만들지 못했어요</b><span>' + (e && e.message ? e.message : '알 수 없는 오류') + ' — 아래 버튼으로 다시 시도하세요.</span><button class="btn pri" id="fabRetry">다시 계산</button></div>';
+    const rb = $('fabRetry'); if (rb) rb.onclick = () => { fabVisTry = 0; fabRunVisible(S.model); };
+  }).finally(() => { if (!(S.model && S.model.laser && S.model.laser.pending)) { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); } });
+}
+{ const og = showTab; showTab = function (v) { og(v); const M = S.model; if (v === 'vSheets' && M && M.laser && M.laser.pending) fabRunVisible(M); }; }
 
 // 원래 건물을 내 모델로: 모델 실제 크기 그대로(축척 맞춤), 자리 가운데·건물 방향으로 놓기 → 끌어서 옮길 수 있음
 function replaceReal(b, id) {
@@ -3778,7 +3794,7 @@ function stampInner(sh, W, H, forScreen) {
 function stampGhost(W, H) { const fs = Math.max(5, W / 28); return `<g class="stghost"><text x="${W - 4}" y="${H - 4}" text-anchor="end" font-size="${fs}" font-weight="700" fill="#2f5bd8" opacity=".55" font-family="Inter,sans-serif" style="cursor:pointer">+ SCALE</text></g>`; }
 { const og = sheetSVG; sheetSVG = function (sheet, W, H, forScreen, kerf) {
     let svg = og.apply(this, arguments); if (!S.stampOn || sheet.group === 'tpl') return svg;
-    const sh = ensureStamp(sheet, W, H), i = laser.sheets.indexOf(sheet);
+    const sh = ensureStamp(sheet, W, H), i = S.model.laser.sheets.indexOf(sheet);
     if (sh.none) return svg;
     if (sh.off) return forScreen && i >= 0 ? svg.replace(/<\/svg>$/, `<g class="stamp off" data-st="${i}">${stampGhost(W, H)}</g></svg>`) : svg;
     const g = forScreen ? `<g class="stamp" data-st="${i}">${stampInner(sheet, W, H, true)}</g>` : `<g id="5_scale_stamp" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-linecap="round">${stampInner(sheet, W, H, false)}</g>`;
@@ -3796,7 +3812,7 @@ function bindStamps() {
   function wire() {
     document.querySelectorAll('.sheet svg').forEach(svg => {
       if (svg.querySelector('g.stamp')) return; const card = svg.closest('.sheet'); if (!card) return;
-      const idx = [...document.querySelectorAll('.sheet')].filter(c => c.querySelector('svg') && !c.closest('.tpl')).indexOf(card); const sh = laser.sheets[idx]; if (!sh) return;
+      const idx = [...document.querySelectorAll('.sheet')].filter(c => c.querySelector('svg') && !c.closest('.tpl')).indexOf(card); const sh = S.model.laser.sheets[idx]; if (!sh) return;
       const W = settings().bedW, H = settings().bedH, ens = ensureStamp(sh, W, H); if (ens.none) return;
       svg.insertAdjacentHTML('beforeend', ens.off ? `<g class="stamp off" data-st="${idx}">${stampGhost(W, H)}</g>` : `<g class="stamp" data-st="${idx}">${stampInner(sh, W, H, true)}</g>`); hook(svg, svg.querySelector('g.stamp'), sh, W, H);
     });
@@ -3820,7 +3836,7 @@ function bindStamps() {
     g.addEventListener('wheel', e => { if (!e.target.classList.contains('sthit')) return; e.preventDefault(); const st = sh.stamp; st.auto = false; st.h = Math.max(2, Math.min(40, st.h * (e.deltaY < 0 ? 1.1 : .91))); redraw(); }, { passive: false });
     g.addEventListener('dblclick', e => { if (e.target.classList.contains('sthit')) off(); });
   }
-  document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = laser.sheets[idx]; if (sh) hook(svg, g, sh, settings().bedW, settings().bedH); });
+  document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = S.model.laser.sheets[idx]; if (sh) hook(svg, g, sh, settings().bedW, settings().bedH); });
 }
 { const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { bindStamps(); } catch (e) { console.error('stamp', e); } return r; }; }
 

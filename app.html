@@ -1938,7 +1938,7 @@ async function rebuild() {
   else await buildPrint(S.model);
   setStatus('완료! ' + (d.osmErr || '') + ' 3D 미리보기와 제작 파일 탭을 확인하세요.');
   renderInfo(S.model);
-  showTab('v3d');
+  showTab(S.tab === 'vSheets' ? 'vSheets' : 'v3d');   // 제작 파일을 보던 중 고치면 그 탭에 머물러서 바로 다시 계산 (3D로 튕기지 않게)
 }
 
 /* ---------------- 레이저 적층 ---------------- */
@@ -2585,7 +2585,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=80"></script>
+<script src="assets/fab.js?v=83"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/tour.js?v=2"></script>
 <script src="assets/sfx.js?v=20"></script>
