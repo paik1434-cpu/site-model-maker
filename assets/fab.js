@@ -1016,11 +1016,13 @@ $('mdlBtn').onclick = () => $('mdlFile').click();
 $('mdlFile').onchange = async () => {
   const f = $('mdlFile').files[0]; $('mdlFile').value = '';
   if (!f) return;
+  const hideBusy = () => { const b = $('busy'); b && b.classList.remove('on'); };
   try {
     const ext = f.name.split('.').pop().toLowerCase();
     let obj, zUp = false, unit3 = null;
+    setProgress(8, f.name + ' 읽는 중… (' + (f.size / 1048576).toFixed(1) + 'MB)'); await yieldUI();
     if (ext === 'glb' || ext === 'gltf') {
-      const buf = await f.arrayBuffer();
+      const buf = await f.arrayBuffer(); setProgress(35, '모델 해석 중…'); await yieldUI();
       obj = await new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', g => res(g.scene), rej));
     } else if (ext === 'obj') {
       obj = new THREE.OBJLoader().parse(await f.text());
@@ -1033,13 +1035,15 @@ $('mdlFile').onchange = async () => {
     } else if (ext === '3dm') {   // 라이노 원본 파일
       const r = await load3dm(f); obj = r.obj; unit3 = r.unit; // rhino3dm이 이미 Y-up으로 바꿔 줌
     } else throw new Error(nativeHelp(ext));
+    setProgress(80, '크기·방향 맞추는 중…'); await yieldUI();
     const id = 'm' + Date.now().toString(36);
     S.models[id] = normModel(obj, zUp, f.name.replace(/\.[^.]+$/, ''));
     if (unit3) S.models[id].unit = unit3;
     renderMdlList();
+    setProgress(100, '불러왔어요!'); setTimeout(hideBusy, 450);
     toast(`${S.models[id].name} 모델을 올렸어요. 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
     if (S.sel) renderSel();
-  } catch (e) { console.error(e); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
+  } catch (e) { console.error(e); hideBusy(); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
 /* ── 원본 파일 지원: 라이노(.3dm)는 앱 안에서 바로 읽고, 스케치업(.skp)·블렌더(.blend)는 안내/변환 ── */
 function loadScriptOnce(src, ready) {
@@ -1053,9 +1057,11 @@ function nativeHelp(ext) {
 }
 const RH_UNITS = { 2: 'mm', 3: 'cm', 4: 'm', 8: 'in', 9: 'ft' };
 async function load3dm(f) {
+  setProgress(14, '라이노 파일 읽는 도구 받는 중… (처음 한 번)'); await yieldUI();
   await loadScriptOnce('https://cdn.jsdelivr.net/npm/rhino3dm@8.4.0/rhino3dm.min.js', () => window.rhino3dm);
   const rh = await (window.__rh3dm || (window.__rh3dm = rhino3dm({ locateFile: n => 'https://cdn.jsdelivr.net/npm/rhino3dm@8.4.0/' + n })));
   const doc = rh.File3dm.fromByteArray(new Uint8Array(await f.arrayBuffer())); if (!doc) throw new Error('3dm 파일이 아니거나 너무 새 버전이에요. 라이노에서 [다른 이름으로 저장 → 버전 7/8]로 저장해 보세요.');
+  setProgress(52, '면을 3D로 바꾸는 중…'); await yieldUI();
   const grp = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0xf3f1ec, side: THREE.DoubleSide, roughness: .8 });
   const addMesh = m => { if (!m) return; const g = new THREE.BufferGeometryLoader().parse(m.toThreejsJSON()); const mesh = new THREE.Mesh(g, mat); grp.add(mesh); };
   const objs = doc.objects(); let n = 0, skipped = 0, solids = 0;
