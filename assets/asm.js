@@ -38,7 +38,19 @@ function assembleHTML(M) {
     ['<svg class="ln" viewBox="0 0 46 14"><path d="M2 4 H44 M2 10 H44" stroke="#1d4ed8" stroke-width="2"/></svg>', '두 줄 선 · 넓은 도로', '도로 폭이 넓으면 양쪽 경계를 두 줄로 새겨요. 좁은 길은 한 줄이에요.'],
   ];
   const mass = hasM ? `<div class="as-card"><h5>② 건물 매스를 올려요${fix === 'socket' ? ' (소켓 끼움)' : ' (자리 각인)'}</h5>${mFig}<ol class="as-ol">${mTxt}</ol></div>` : '';
-  return `<section class="asm-guide" id="asmGuide"><details open><summary><b>이렇게 결합돼요 · 선 읽는 법</b><span>처음이라면 한 번 읽어 보세요</span></summary>
+  const n3 = hasM ? '④' : '③';
+  const rd = `<div class="as-card as-rd"><h5>${n3} 레이저 프로그램(RDWorks)에서 설정해요</h5>
+        <p class="as-note" style="margin-top:0">자르기와 각인은 <b>한 파일</b>로 같이 돌려요. 대신 프로그램에서 <b>색마다 따로</b> 정해 줘요.</p>
+        <ol class="as-ol">
+          <li><b>DXF로 받아요.</b> 위쪽 파일 받기에서 <b>DXF</b>를 골라요. RDWorks는 SVG를 잘 못 읽어요. DXF는 선 색이 이미 나뉘어 들어와요.</li>
+          <li><b>색을 확인해요.</b> 빨강 = 자르기, 파랑 = 각인(건물 자리·도로·번호), 회색·초록 = 참고용이에요.</li>
+          <li><b>파랑(각인)</b>: 속도는 빠르게, 출력은 약하게. 모드는 <b>Cut(선 따라가기)</b>로 둬요. 겉만 살짝 새겨져야 해요.</li>
+          <li><b>빨강(자르기)</b>: 속도는 느리게, 출력은 재료 두께에 맞게 세게 해요.</li>
+          <li><b>회색·초록은 출력 체크를 꺼요.</b> 안 끄면 판 테두리와 남는 선까지 같이 잘려요.</li>
+          <li><b>순서는 파랑 → 빨강.</b> 각인을 먼저 하고 자르기를 나중에 해야 판이 움직여도 각인이 안 틀어져요. 최적화 옵션이 순서를 바꾸지 않는지 봐요.</li>
+          <li><b>시험 컷 먼저.</b> 재료 조각에 작게 돌려서 새김 깊이와 잘림을 확인해요. 속도·출력 숫자는 기계와 재료마다 달라요.</li>
+        </ol></div>`;
+  return `<section class="asm-guide" id="asmGuide"><a class="as-book" href="https://yuidlaser.netlify.app" target="_blank" rel="noopener"><span class="bk-ic">📅</span><span class="bk-t"><b>학교 레이저 커팅기 예약하기</b><small>파일이 준비됐다면 예약부터 잡아요 · yuidlaser.netlify.app</small></span><span class="bk-go">예약하러 가기 →</span></a><details open><summary><b>이렇게 결합돼요 · 선 읽는 법</b><span>처음이라면 한 번 읽어 보세요</span></summary>
     <div class="as-grid">
       <div class="as-card"><h5>① 대지 판은 번호대로 쌓아요</h5>${stack}
         <ol class="as-ol"><li><b>1번</b>(가장 큰 바닥판)을 깔아요.</li><li><b>2번</b>을 1번 위의 <b>파란 점선 테두리</b>에 맞춰 올려요. 판마다 윗층이 올라갈 자리가 새겨져 있어요.</li><li>끝까지 반복하면 등고선 지형이 돼요. 층 하나는 실제 높이 <b>${M.I.toFixed(1)}m</b>예요.</li></ol></div>
@@ -46,6 +58,7 @@ function assembleHTML(M) {
       <div class="as-card as-lines"><h5>${hasM ? '③' : '②'} 선과 글씨는 이런 뜻이에요</h5>
         <table class="as-tb">${rows.map(([a, t, d]) => `<tr><td>${a}</td><td><b>${t}</b><span>${d}</span></td></tr>`).join('')}</table>
         <p class="as-note">프로그램에서는 <b>색별로</b> 설정해요: 빨강 = 자르기, 파랑 = 각인. 판 위 그림에서도 같은 색이에요.</p></div>
+      ${rd}
     </div></details></section>`;
 }
 {
