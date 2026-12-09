@@ -204,7 +204,6 @@ kbd{font:600 11.5px var(--num);padding:2px 7px;border-radius:6px;background:var(
 /* v25 성능: 정적 그림자 · 화면 밖 섹션은 그리지 않음 · 큰 블러는 GPU 레이어로 고정 */
 .hero-r::after{content:"";position:absolute;left:12%;right:2%;bottom:6%;height:14%;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.55),transparent);filter:none;z-index:-1;pointer-events:none}
 .hero-r .glow{transform:translateZ(0)}
-.gal,.how,.tut,.matsec,.faq{content-visibility:auto;contain-intrinsic-size:auto 760px}
 .rv{will-change:opacity,transform}.rv.in{will-change:auto}
 img{-webkit-user-drag:none}
 @media (max-width:760px){.hero-r .glow{filter:none}.hero-r .render{animation:none}}

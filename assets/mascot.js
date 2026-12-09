@@ -1,6 +1,8 @@
 /* 마스코트 "등고" — Meshy로 만든 3D 모델(assets/mascot.glb)을 three.js로 띄움
    mountMascot(canvas, { mode: 'follow' | 'spin', hop: true }) */
 (function () {
+  const cache = {};
+  const glbOnce = src => cache[src] || (cache[src] = new Promise((res, rej) => new THREE.GLTFLoader().load(src, res, undefined, rej)));  // 여러 마스코트가 같은 파일을 한 번만 받음
   window.mountMascot = function (canvas, o = {}) {
     if (!window.THREE || !THREE.GLTFLoader) return null;
     const r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -17,8 +19,8 @@
     const pivot = new THREE.Group(); scene.add(pivot);
     const body = new THREE.Group(); pivot.add(body);
     let ready = false, mx = 0, my = 0, onScreen = true;
-    new THREE.GLTFLoader().load(o.src || 'assets/mascot.glb', g => {
-      const m = g.scene;
+    glbOnce(o.src || 'assets/mascot.glb').then(g => {
+      const m = g.scene.clone(true);
       const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
       m.position.set(-c.x, -box.min.y, -c.z);              // 발이 바닥(0)에
       const s = 1 / Math.max(size.x, size.y, size.z); body.scale.setScalar(s);

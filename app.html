@@ -8,9 +8,7 @@
 <meta name="theme-color" content="#6f9fc2">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700&display=swap">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="image" href="assets/hero.jpg">
 <style>
 :root{
@@ -527,10 +525,11 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=23">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="assets/fab.css?v=24">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
 <link rel="stylesheet" href="assets/theme.css?v=49">
+<style>html,body,button,input,select,textarea{font-family:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}.mono,code,kbd{font-family:"IBM Plex Mono",ui-monospace,monospace}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -621,7 +620,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
       <summary><svg class="i"><use href="#i-tool"/></svg>무엇으로 만들까요<svg class="i chev" style="margin-left:auto"><use href="#i-chev"/></svg></summary>
       <div class="body">
         <div id="modeSeg">
-          <button data-m="laser" class="on"><img src="assets/laser.jpg" alt=""><b>레이저 적층</b><small>MDF·보드를 등고선대로 잘라 쌓기</small></button>
+          <button data-m="laser" class="on"><img src="assets/laser.jpg" alt="" loading="lazy" decoding="async"><b>레이저 적층</b><small>MDF·보드를 등고선대로 잘라 쌓기</small></button>
           <button data-m="print"><img src="assets/print.jpg" alt=""><b>3D 프린트</b><small>지형+건물을 STL로 한 번에</small></button>
         </div>
       </div>
@@ -894,8 +893,8 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
     </div>
     <div class="float selcard" id="selCard" hidden></div>
     <div class="float placehint" id="placeHint" hidden></div>
-    <div class="empty pic" id="e3d"><img src="assets/exploded.jpg" alt=""><b>아직 만든 모형이 없어요</b><span>왼쪽 아래 <em>모형 만들기</em>를 누르면 여기서 돌려보고,<br>층을 벌려 분해도까지 만들 수 있어요.</span></div></div>
-  <div class="view" id="vSheets"><div id="sheets"><div class="empty pic"><img src="assets/sheets.jpg" alt=""><b>제작 파일이 여기에 생겨요</b><span>레이저 판 배치(SVG·DXF), 조립 순서표, 3D 프린트 STL,<br>Rhino용 사이트 데이터를 한 곳에서 받아요.</span></div></div></div>
+    <div class="empty pic" id="e3d"><img src="assets/exploded.jpg" alt="" loading="lazy" decoding="async"><b>아직 만든 모형이 없어요</b><span>왼쪽 아래 <em>모형 만들기</em>를 누르면 여기서 돌려보고,<br>층을 벌려 분해도까지 만들 수 있어요.</span></div></div>
+  <div class="view" id="vSheets"><div id="sheets"><div class="empty pic"><img src="assets/sheets.jpg" alt="" loading="lazy" decoding="async"><b>제작 파일이 여기에 생겨요</b><span>레이저 판 배치(SVG·DXF), 조립 순서표, 3D 프린트 STL,<br>Rhino용 사이트 데이터를 한 곳에서 받아요.</span></div></div></div>
   <div id="busy"><div class="box"><canvas id="busyMascot" class="bmascot"></canvas><div id="busyPct"></div><div id="busyMsg">준비 중…</div><div class="bar"><i id="busyBar"></i></div></div></div>
 </section>
 </main>
@@ -2535,7 +2534,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=56"></script>
+<script src="assets/fab.js?v=58"></script>
 <script src="assets/tour.js?v=1"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>

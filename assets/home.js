@@ -30,8 +30,10 @@
     $('bubble').innerHTML = msgs[(+($('bubble').dataset.i || 0) + 1) % msgs.length]; $('bubble').dataset.i = (+($('bubble').dataset.i || 0) + 1) % msgs.length;
     $('bubble').style.animation = 'none'; void $('bubble').offsetWidth; $('bubble').style.animation = ''; });
   // 등고 캐릭터 (3D)
-  const mountM = () => { if (!window.mountMascot || !window.THREE || !THREE.GLTFLoader) return setTimeout(mountM, 120); mountMascot($('heroMascot'), { mode: 'follow' }); mountMascot($('endMascot'), { mode: 'follow' }); };
-  mountM();
+  const mountM = () => { if (!window.mountMascot || !window.THREE || !THREE.GLTFLoader) return setTimeout(mountM, 120); mountMascot($('heroMascot'), { mode: 'follow' });
+    const end = $('endMascot'), go = () => mountMascot(end, { mode: 'follow' }); if ('IntersectionObserver' in window) { const io2 = new IntersectionObserver(es => { if (es[0].isIntersecting) { io2.disconnect(); go(); } }, { rootMargin: '600px' }); io2.observe(end); } else go(); };
+  // 첫 화면(렌더·글꼴)이 먼저 그려진 뒤 마스코트를 불러와요
+  (window.requestIdleCallback || (f => setTimeout(f, 400)))(() => setTimeout(mountM, 200), { timeout: 1500 });
 
   // ── 튜토리얼: 앱 화면 와이어프레임에서 누를 곳을 밝힘
   const STEPS = [

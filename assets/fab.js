@@ -3246,14 +3246,16 @@ function massLayout(sp) {
     const btn = $('ctxFill'); btn.classList.add('busy'); btn.querySelector('small').textContent = '위성사진 읽는 중…';
     try {
       ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); // 다시 채우면 이전 것은 바꿔치기
-      const n = await fillContext(M);
+      const n = await fillContext(M); if (n) S.ctxFlash = true;
       btn.querySelector('small').textContent = '위성에서 지어진 땅을 찾아 주변 크기·높이로';
       if (!n) toast('채울 빈 땅을 못 찾았어요. 이미 건물 데이터가 충분하거나, 위성사진이 녹지·물로 보여요.'); else { toast(`빈 땅 ${n}곳에 주변과 어울리는 매스를 채웠어요. 마음에 안 드는 건 눌러서 Del로 지워요.`, 'ok'); window.SFX && SFX.play('ok'); }
       syncCtx();
     } catch (e) { console.error(e); toast('위성사진을 못 읽었어요: ' + e.message, 'warn'); btn.querySelector('small').textContent = '다시 눌러 보세요'; }
     btn.classList.remove('busy');
   };
-  $('ctxClear').onclick = () => { pushHist(); ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); syncCtx(); liveRebuild(); };
+  // 채운 매스는 눌렀을 때 바로 줄어들며 사라지고(계산은 뒤에서), 완료되면 알려줘요 — 안 그러면 다시 계산하는 몇 초 동안 안 지워진 것처럼 보여요
+  const hideCtx = () => massMeshes().forEach(m => { if (m.userData.bld && m.userData.bld.ext === 'ctx' && m.visible) { const t0 = performance.now(), sy = m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 220); m.scale.y = sy * (1 - ease(t)); if (t >= 1) { m.visible = false; return false; } }); } });
+  $('ctxClear').onclick = () => { const n = ext().filter((x, i) => x.kind === 'ctx' && !x.off && !S.edit.del.has('x' + i)).length; pushHist(); ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); hideCtx(); syncCtx(); S.sel = null; S.multi = new Set(); renderSel && renderSel(); toast('채운 매스 ' + n + '개를 지웠어요. Ctrl+Z로 되돌려요.', 'ok'); liveRebuild(true, 300); };
   // ③ 원하는 매스
   const prev = () => { const sp = parseMass($('massTxt').value); card.querySelectorAll('.mex button').forEach(b => b.classList.toggle('on', !!sp && b.querySelector('b').textContent === sp.name)); $('massPrev').innerHTML = sp ? `<b>${sp.label}</b> · [놓기] 후 3D에서 클릭` : '적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.'; return sp; };
   $('massTxt').addEventListener('input', prev);
@@ -3284,7 +3286,10 @@ function massLayout(sp) {
   // 목록에는 임시 매스 모델을 안 보이게
   { const og = renderMdlList; renderMdlList = function () { const hid = {}; for (const k in S.models) if (S.models[k].synthetic) { hid[k] = S.models[k]; delete S.models[k]; } try { og(); } finally { Object.assign(S.models, hid); } }; }
   { const og = renderPlaceHint; renderPlaceHint = function () { if (!S.placing) for (const k in S.models) if (S.models[k].synthetic) delete S.models[k]; og(); }; }
-  { const og = render3dLaser; render3dLaser = function (M) { og(M); syncCtx(); }; }
+  // 채운 직후 새 매스만 보라색으로 반짝여서 "어디가 채워졌는지" 바로 보이게
+  const flashCtx = () => { const ms = massMeshes().filter(m => m.userData.bld && m.userData.bld.ext === 'ctx' && m.material && !Array.isArray(m.material)); if (!ms.length) return;
+    ms.forEach(m => { const orig = m.material, mt = orig.clone(); mt.emissive = new THREE.Color(0xc9b8f5); m.material = mt; const t0 = performance.now(); fxAdd(now => { const t = Math.min(1, (now - t0) / 2200); mt.emissiveIntensity = .9 * (1 - t) * (.6 + .4 * Math.sin(t * 18)); mt.needsUpdate = false; if (t >= 1) { m.material = orig; mt.dispose(); return false; } }); }); R.dirty = true; };
+  { const og = render3dLaser; render3dLaser = function (M) { og(M); syncCtx(); if (S.ctxFlash) { S.ctxFlash = false; setTimeout(flashCtx, 120); } }; }
 })();
 // 빈 땅 채우기 본체 (모형 mm 좌표에서 계산 → m 좌표로 저장)
 async function fillContext(M) {
