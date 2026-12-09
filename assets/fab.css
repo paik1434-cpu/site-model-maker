@@ -568,3 +568,7 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 .as-vid .as-vt{display:flex;flex-direction:column;gap:4px}
 .as-vid .as-vt small{opacity:.7;font-size:12px}
 @media(max-width:700px){.as-vid{grid-template-columns:1fr}}
+
+.hdr-right .hvid,.hdr-right .hbook{background:linear-gradient(120deg,#f7b98f,#c9b8f5);color:#1a1208;font-weight:800;border:0;cursor:pointer}
+.hdr-right .hvid:hover,.hdr-right .hbook:hover{filter:brightness(1.06)}
+@media(max-width:900px){.hdr-right .hbook{display:none}}
