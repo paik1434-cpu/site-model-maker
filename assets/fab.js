@@ -1043,7 +1043,8 @@ $('mdlFile').onchange = async () => {
     if (unit3) S.models[id].unit = unit3;
     renderMdlList();
     setProgress(100, '불러왔어요!'); setTimeout(hideBusy, 450);
-    toast(`${S.models[id].name} 모델을 올렸어요.${opt.before > opt.after * 1.05 ? ` (면 ${(opt.before / 1000).toFixed(0)}천 → ${(opt.after / 1000).toFixed(0)}천개로 줄여 가볍게 했어요)` : ''} 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
+    const _m = S.models[id], _k = mdlK(_m), _real = `실제 ${(_m.size.x * _k).toFixed(0)}×${(_m.size.z * _k).toFixed(0)}×${(_m.size.y * _k).toFixed(0)}m`;
+    toast(`${_m.name} 모델을 올렸어요 (${_real}${S.model ? ' → 1:' + S.model.st.scale + ' 모형 ' + (_m.size.x * _k * 1000 / S.model.st.scale).toFixed(0) + '×' + (_m.size.z * _k * 1000 / S.model.st.scale).toFixed(0) + 'mm' : ''}).${opt.before > opt.after * 1.05 ? ` (면 ${(opt.before / 1000).toFixed(0)}천 → ${(opt.after / 1000).toFixed(0)}천개로 줄여 가볍게 했어요)` : ''} 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
     if (S.sel) renderSel();
   } catch (e) { console.error(e); hideBusy(); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
@@ -1139,7 +1140,7 @@ function normModel(obj, zUp, name) {
   const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   inner.position.set(-c.x, -box.min.y, -c.z);
   const maxD = Math.max(size.x, size.y, size.z);
-  const unit = maxD > 400 ? 'mm' : maxD > 40 ? 'cm' : 'm'; // 크기로 단위 추측 (목록에서 바꿀 수 있어요)
+  const unit = maxD > 3000 ? 'mm' : maxD > 300 ? 'cm' : 'm'; // 대부분 실제 크기(m)로 오므로 m를 기본으로, 말도 안 큰 값만 cm·mm로 추측
   return { name, obj: holder, size, zUp, unit, raw: obj };
 }
 const UNIT_K = { m: 1, cm: .01, mm: .001, in: .0254, ft: .3048 };
