@@ -475,3 +475,11 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 #calc .m.scl i{font-style:normal;font-size:12px;color:var(--sub,#a4a8af);white-space:nowrap}
 #calc .m.scl b{display:flex;flex-direction:column;align-items:flex-end;font-size:22px;letter-spacing:-.03em;line-height:1.1;font-feature-settings:"tnum" 1}
 #calc .m.scl b small{font-size:11px;font-weight:500;color:var(--sub,#a4a8af);letter-spacing:0;margin-top:3px}
+
+/* 로드뷰·스트리트뷰 버튼: 어두운 카드 위에서도 또렷하게 (밝은 보라 바탕 + 진한 글씨) */
+.sc-links a,.sc-links a:visited{font-size:13px!important;font-weight:800!important;letter-spacing:.01em;color:#1b1233!important;background:#cdbcff!important;border:1px solid #e6dcff!important;padding:9px 0!important;box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 2px 8px rgba(0,0,0,.28)}
+.sc-links a:hover{background:#e3d9ff!important;border-color:#fff!important;color:#000!important}
+.sc-links a::before{content:"▶ ";font-size:10px}
+/* 도로 편집 버튼: 눈에 띄게 */
+#roadTool{font-weight:800;font-size:13px;color:#1b1233;background:#cdbcff;border:1px solid #e6dcff;border-radius:999px;padding:6px 14px;min-width:0;width:auto;height:auto}
+#roadTool.on{background:#fff;color:#000;box-shadow:0 0 0 2px #cdbcff}

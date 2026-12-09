@@ -33,7 +33,7 @@ function buildRoadList(d, ed) {
 (function roadTool() {
   const host = () => $('three') && $('three').parentElement, tool = $('tool3d');
   if (!tool || !host()) return;
-  const btnG = document.createElement('div'); btnG.className = 'grp'; btnG.innerHTML = '<button id="roadTool" title="도로 폭 바꾸기 · 이어 그려 늘리기">도로</button>';
+  const btnG = document.createElement('div'); btnG.className = 'grp'; btnG.innerHTML = '<button id="roadTool" title="도로 폭 바꾸기 · 이어 그려 늘리기">도로 편집</button>';
   const sep = document.createElement('div'); sep.className = 'vsep';
   tool.insertBefore(sep, tool.children[1] || null); tool.insertBefore(btnG, sep);
   const card = document.createElement('div'); card.className = 'float roadcard'; card.hidden = true; host().appendChild(card);

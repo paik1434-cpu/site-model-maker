@@ -525,7 +525,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=26">
+<link rel="stylesheet" href="assets/fab.css?v=27">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
 <link rel="stylesheet" href="assets/theme.css?v=49">
@@ -1841,7 +1841,7 @@ async function rebuild() {
   });
   // 도로 따라 지형 정리: 도로 중심선을 따라 높이를 부드럽게 이어서 한 층씩 깔끔하게 오르내리게 (계단 조각·들쭉날쭉 방지)
   const roadsAll = typeof buildRoadList === 'function' ? buildRoadList(d, ed) : d.osm.roads;
-  if (S.roadGrade !== false && roadsAll.length) {
+  if (S.roadGrade !== false && st.engRoad && roadsAll.length) {   // 도로 각인을 끄면 도로 때문에 지형을 고르지 않고 등고선 그대로
     setProgress(52, '도로 따라 지형 정리 중…'); await yieldUI();
     const kmm = 1000 / st.scale, win = Math.max(3, Math.round(30 * kmm / cell)), minRun = Math.max(2, Math.round(12 * kmm / cell));
     const DIST = new Float32Array(nx * ny).fill(1e9), G = new Float64Array(nx * ny), WT = new Float32Array(nx * ny);
@@ -1915,7 +1915,7 @@ async function rebuild() {
     if (cur.length > 1) out.push(cur); return out;
   };
   // 도로: 실제 폭(m) → 모형 폭(mm)을 같이 들고 다님 (축척에 따라 표현이 달라져요)
-  const roads = roadsAll.flatMap(r => { const wm = roadWidthM(r) * 1000 / st.scale; return clipLineMM(r.pts.map(m2mm)).map(l => Object.assign(l, { w: wm, wReal: roadWidthM(r), type: r.type || '', name: r.name || '' })); });
+  const roads = !st.engRoad ? [] : roadsAll.flatMap(r => { const wm = roadWidthM(r) * 1000 / st.scale; return clipLineMM(r.pts.map(m2mm)).map(l => Object.assign(l, { w: wm, wReal: roadWidthM(r), type: r.type || '', name: r.name || '' })); });
   const parcels = (d.osm.parcels || []).flatMap(p => clipLineMM(p.pts.map(m2mm)));
 
   S.model = { st, mw, mh, cell, nx, ny, E, emin, emax, I, base, N, layerOf, elevAtMM, bld, gone, roads, parcels, d, D, siteMM, insideMM };
@@ -2570,8 +2570,8 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=78"></script>
-<script src="assets/roads.js?v=1"></script>
+<script src="assets/fab.js?v=79"></script>
+<script src="assets/roads.js?v=2"></script>
 <script src="assets/tour.js?v=2"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
