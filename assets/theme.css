@@ -308,3 +308,10 @@ header .logo svg.panlogo{width:34px!important;height:34px!important;display:bloc
 .refine2 .mex img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;background:radial-gradient(90% 80% at 50% 45%,#23252b,#121317)}
 .refine2 .mex b{padding:7px 10px 0;font-size:12.5px;color:#fff}
 .refine2 .mex small{padding:0 10px;font-size:11px;color:var(--sub);font-family:var(--num,inherit)}
+
+/* v3.3 판 고정 틀: 모서리를 잡고 끌어서 범위 조절 */
+.vf .c{pointer-events:auto;touch-action:none;width:26px;height:26px}
+.vf .c::after{content:"";position:absolute;inset:-12px}
+.vf .tl,.vf .br{cursor:nwse-resize}.vf .tr,.vf .bl{cursor:nesw-resize}
+.vf .c{transition:scale .15s var(--ease,ease),filter .15s}.vf .c:hover{scale:1.18;filter:drop-shadow(0 0 6px rgb(201 184 245/.8))}
+.vf.sizing .c{scale:1.25}.vf.sizing{transition:none}

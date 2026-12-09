@@ -1844,9 +1844,9 @@ function splitForNest(pieces, st) {
   const toLL = (c, u, v) => { const t = (S.box.rot || 0) * Math.PI / 180, x = u * Math.cos(t) - v * Math.sin(t), y = u * Math.sin(t) + v * Math.cos(t); return [c[0] + y / 110540, c[1] + x / kx(c[0])]; };
   const fromLL = (c, ll) => { const x = (ll.lng - c[1]) * kx(c[0]), y = (ll.lat - c[0]) * 110540, t = (S.box.rot || 0) * Math.PI / 180; return [x * Math.cos(t) + y * Math.sin(t), -x * Math.sin(t) + y * Math.cos(t), x, y]; };
   const CS = [[-1, -1], [-1, 1], [1, 1], [1, -1]], ES = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-  const corners = CS.map(() => mk('bh-c', '', 14, '끌어서 크기 바꾸기'));
-  const edges = ES.map(([a]) => mk('bh-e ' + (a ? 'v' : 'h'), '', 12, '끌어서 한쪽만 늘리기'));
-  const rotH = mk('bh-r', '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"/></svg>', 26, '끌어서 돌리기 (Shift = 15°씩)');
+  const corners = CS.map(() => mk('bh-c', '', 18, '끌어서 크기 바꾸기 · 반대쪽 모서리 고정 (Shift = 비율 유지 · Alt = 가운데 기준)'));
+  const edges = ES.map(([a]) => mk('bh-e ' + (a ? 'v' : 'h'), '', 12, '끌어서 한쪽만 늘리기 · 반대쪽 변 고정 (Alt = 가운데 기준)'));
+  const rotH = mk('bh-r', '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"/></svg>', 32, '끌어서 돌리기 (0°·90°에 달라붙어요 · Shift = 15°씩 · 두 번 누르면 0°)');
   const moveH = mk('bh-m', '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>', 30, '끌어서 옮기기');
   const stem = L.polyline([], { color: '#1c2d36', weight: 1.5, opacity: .7, interactive: false }).addTo(grp);
   let dragging = null;
@@ -1870,16 +1870,33 @@ function splitForNest(pieces, st) {
     if (W !== +$('siteW').value) { $('siteW').value = W; $('siteW').dispatchEvent(new Event('input')); }
     if (H !== +$('siteH').value) { $('siteH').value = H; $('siteH').dispatchEvent(new Event('input')); }
   };
-  const begin = m => () => { dragging = m; pin(); map.getContainer().classList.add('bh-drag'); };
-  const end = () => { dragging = null; map.getContainer().classList.remove('bh-drag'); updateRect(); haptic && haptic(); };
-  corners.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', () => { const [u, v] = fromLL(S.box.c, m.getLatLng()); setWH(2 * Math.abs(u), 2 * Math.abs(v)); updateRect(); }); });
-  edges.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', () => { const [u, v] = fromLL(S.box.c, m.getLatLng()), st = settings(); if (ES[i][0]) setWH(2 * Math.abs(u), st.H); else setWH(st.W, 2 * Math.abs(v)); updateRect(); }); });
+  // 크기 조절: 잡은 모서리/변만 움직이고 반대쪽은 그 자리에 고정 (Figma·포토샵처럼). Alt = 가운데 기준, Shift = 비율 유지
+  let g0 = null;
+  const begin = m => () => { dragging = m; pin(); g0 = { c: S.box.c.slice(), W: settings().W, H: settings().H }; map.getContainer().classList.add('bh-drag'); };
+  const end = () => { dragging = null; g0 = null; map.getContainer().classList.remove('bh-drag'); updateRect(); haptic && haptic(); };
+  const resizeBy = (m, ca, cb, ev) => {   // ca,cb = 잡은 쪽 부호(-1/0/1), 0이면 그 축은 그대로
+    if (!g0) return; const [u, v] = fromLL(g0.c, m.getLatLng()), alt = ev && ev.altKey, lock = ev && ev.shiftKey;
+    let W = g0.W, H = g0.H, cx = 0, cy = 0;
+    if (ca) { const ax = alt ? 0 : -ca * g0.W / 2; W = alt ? 2 * Math.abs(u) : Math.abs(u - ax); }
+    if (cb) { const ay = alt ? 0 : -cb * g0.H / 2; H = alt ? 2 * Math.abs(v) : Math.abs(v - ay); }
+    if (lock && ca && cb) { const s = Math.max(W / g0.W, H / g0.H); W = g0.W * s; H = g0.H * s; }
+    W = Math.round(clamp(W, 10, 3000)); H = Math.round(clamp(H, 10, 3000));
+    if (!alt) { if (ca) cx = -ca * g0.W / 2 + ca * W / 2; if (cb) cy = -cb * g0.H / 2 + cb * H / 2; }
+    S.box.c = toLL(g0.c, cx, cy);   // 새 가운데 (반대쪽이 안 움직이게)
+    setWH(W, H); updateRect();
+  };
+  corners.forEach((m, i) => { const el = m.getElement(); if (el) el.style.cursor = CS[i][0] * CS[i][1] > 0 ? 'nesw-resize' : 'nwse-resize'; });
+  corners.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', e => resizeBy(m, CS[i][0], CS[i][1], e.originalEvent)); });
+  edges.forEach((m, i) => { m.on('dragstart', begin(m)).on('dragend', end).on('drag', e => resizeBy(m, ES[i][0], ES[i][1], e.originalEvent)); });
+  rotH.on('dragstart', () => rotH.bindTooltip('', { permanent: true, direction: 'right', offset: [14, 0], className: 'rot-tip' }).openTooltip()).on('dragend', () => rotH.unbindTooltip());
+  rotH.on('dblclick', () => { pin(); S.box.rot = 0; updateRect(); toast('각도를 0°로 돌려놨어요.'); });
   rotH.on('dragstart', begin(rotH)).on('dragend', end).on('drag', e => {
     const [, , x, y] = fromLL(S.box.c, rotH.getLatLng());
     let a = Math.atan2(y, x) * 180 / Math.PI - 90; a = ((a + 540) % 360) - 180;
     const shift = e.originalEvent && e.originalEvent.shiftKey;
-    if (shift) a = Math.round(a / 15) * 15; else { const n = Math.round(a / 90) * 90; if (Math.abs(a - n) < 4) a = n; }
+    if (shift) a = Math.round(a / 15) * 15; else { const n = Math.round(a / 90) * 90; if (Math.abs(a - n) < 6) a = n; }
     S.box.rot = ((a + 540) % 360) - 180; updateRect();
+    const tp = rotH.getTooltip(); if (tp) tp.setContent(Math.round(S.box.rot) + '°' + (S.box.rot % 90 === 0 ? ' ✓' : ''));
   });
   moveH.on('dragstart', begin(moveH)).on('dragend', end).on('drag', () => { const ll = moveH.getLatLng(); S.box.c = [ll.lat, ll.lng]; updateRect(); });
   { const og = updateRect; updateRect = function () { og(); place(); }; }
@@ -2974,7 +2991,7 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
     $('vfRotV').textContent = Math.round(S.vfRot || 0) + '°';
     $('vfScale').textContent = '1:' + nice(sc);
     $('vfBoard').textContent = `판 ${g.bw}×${g.bh}${g.n > 1 ? ` ×${g.n}장` : ''} · 모형 ${Math.round(mw)}×${Math.round(mh)}mm`;
-    $('vfReal').innerHTML = g.k < 1 ? '<span class="warn">너무 넓어요 · 실제 범위는 3km까지</span>' : `실제 ${fmtM(g.W)} × ${fmtM(g.H)} · 스크롤로 넓히고 좁혀요`;
+    $('vfReal').innerHTML = g.k < 1 ? '<span class="warn">너무 넓어요 · 실제 범위는 3km까지</span>' : `실제 ${fmtM(g.W)} × ${fmtM(g.H)} · 모서리를 끌거나 스크롤로 넓히고 좁혀요`;
     $('vfW').textContent = fmtM(g.W); $('vfH').textContent = fmtM(g.H);
     vf.classList.toggle('cap', g.k < 1);
     // 틀 안 건물 크기 감: 축척에 따라 무엇이 보일지
@@ -3011,11 +3028,26 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
     e.preventDefault(); e.stopPropagation(); knob.setPointerCapture(e.pointerId); map.dragging.disable();
     const r = vf.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const a0 = Math.atan2(e.clientY - cy, e.clientX - cx), r0 = S.vfRot || 0;
-    const mv = ev => { let a = r0 - (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI; a = ((a + 540) % 360) - 180; if (ev.shiftKey) a = Math.round(a / 15) * 15; S.vfRot = Math.round(a); draw(); };
+    const mv = ev => { let a = r0 - (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI; a = ((a + 540) % 360) - 180; if (ev.shiftKey) a = Math.round(a / 15) * 15; else { const n = Math.round(a / 90) * 90; if (Math.abs(a - n) < 6) a = n; } S.vfRot = Math.round(a); draw(); };
     const up = () => { knob.removeEventListener('pointermove', mv); knob.removeEventListener('pointerup', up); map.dragging.enable(); fabStore.set('smm_vfrot', S.vfRot); commit(); };
     knob.addEventListener('pointermove', mv); knob.addEventListener('pointerup', up);
   });
   knob.addEventListener('dblclick', e => { e.stopPropagation(); S.vfRot = 0; fabStore.set('smm_vfrot', 0); commit(); });
+  // 모서리 끌기: 바깥으로 = 범위 넓히기(축소), 안쪽으로 = 좁히기(확대). 틀은 가운데에 고정이고 지도가 따라 움직여요.
+  vf.querySelectorAll('.c').forEach(cn => {
+    cn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); cn.setPointerCapture(e.pointerId); map.dragging.disable(); vf.classList.add('sizing');
+      const r = vf.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d0 = Math.hypot(e.clientX - cx, e.clientY - cy) || 1, z0 = map.getZoom(), zs = map.options.zoomSnap; let want = z0, raf2 = 0;
+      map.options.zoomSnap = 0;
+      const mv = ev => { const d = Math.hypot(ev.clientX - cx, ev.clientY - cy); want = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z0 - Math.log2(Math.max(.15, d / d0))));
+        if (!raf2) raf2 = requestAnimationFrame(() => { raf2 = 0; map.setZoom(want, { animate: false }); }); };
+      const up = () => { cn.removeEventListener('pointermove', mv); cn.removeEventListener('pointerup', up); cn.removeEventListener('pointercancel', up); vf.classList.remove('sizing'); map.options.zoomSnap = zs; map.dragging.enable(); map.setZoom(want, { animate: false }); commit(); };
+      cn.addEventListener('pointermove', mv); cn.addEventListener('pointerup', up); cn.addEventListener('pointercancel', up);
+    });
+  });
+  // Q / E 로 판 방향을 1° (Shift 15°)씩
+  document.addEventListener('keydown', e => { if (!S.vf || (S.tab || 'vMap') !== 'vMap' || S.shape || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const k = e.key.toLowerCase(); if (k !== 'q' && k !== 'e') return; S.vfRot = ((((S.vfRot || 0) + (k === 'q' ? 1 : -1) * (e.shiftKey ? 15 : 1)) + 540) % 360) - 180; fabStore.set('smm_vfrot', S.vfRot); draw(); clearTimeout(t); t = setTimeout(commit, 120); });
 })();
 
 /* v2.5 도로 = 진짜 파인 홈 (0.5~0.8mm). 판 윗면에 도로 모양으로 '창'을 내고(스텐실) 그 안에만
