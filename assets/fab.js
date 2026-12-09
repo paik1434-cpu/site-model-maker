@@ -3534,3 +3534,103 @@ addRoads3d = (function () {
     }
   };
 })();
+
+/* =====================================================================
+   v3.4 판에 스케일 각인 ("SCALE 1:1000"): 각 판의 빈 곳 — 오른쪽 아래 → 왼쪽 아래 → 가까운 빈 곳 — 에 자동으로 새김.
+   화면에서 끌어 옮기고, 모서리 점을 끌거나 휠로 키우고, ✕/더블클릭으로 빼고, 빠진 판엔 [+ SCALE]로 다시 넣어요.
+   SVG(파란 각인색 5_scale_stamp)·DXF(ENGRAVE)로도 같이 나가요.
+   ===================================================================== */
+S.stampOn = fabStore.get('smm_stamp', '1') !== '0';
+const stampTxt = () => 'SCALE 1:' + settings().scale;
+const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };
+function stampOcc(sheet, W, H, c) {
+  const gw = Math.ceil(W / c), gh = Math.ceil(H / c), key = sheet.items.length + ':' + W + 'x' + H + ':' + (sheet.trim ? sheet.trim.cut : '');
+  if (sheet._occ && sheet._occ.key === key) return sheet._occ;
+  const occ = new Uint8Array(gw * gh);
+  for (const e of sheet.items) { const T = xfItem(e); const m = rasterPolys(e.it.polys.map(p => [p[0].map(T)]), c, gw, gh, true); for (let i = 0; i < m.length; i++) if (m[i]) occ[i] = 1; } // 바깥선만: 구멍 안은 떨어져 나가니까 쓰지 않음
+  if (sheet.trim) { const t = sheet.trim, x = t.axis === 'x' ? t.cut : 0, y = t.axis === 'y' ? t.cut : 0; for (let j = Math.floor(y / c); j < Math.min(gh, Math.ceil((y + t.h) / c)); j++) for (let i = Math.floor(x / c); i < Math.min(gw, Math.ceil((x + t.w) / c)); i++) occ[j * gw + i] = 1; }
+  const sat = new Int32Array((gw + 1) * (gh + 1));
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) sat[(j + 1) * (gw + 1) + i + 1] = occ[j * gw + i] + sat[j * (gw + 1) + i + 1] + sat[(j + 1) * (gw + 1) + i] - sat[j * (gw + 1) + i];
+  return (sheet._occ = { key, gw, gh, c, sat });
+}
+function stampFind(sheet, W, H, txt) {
+  const o = stampOcc(sheet, W, H, 2.5), { gw, gh, c, sat } = o, free = (i0, j0, i1, j1) => sat[j1 * (gw + 1) + i1] - sat[j0 * (gw + 1) + i1] - sat[j1 * (gw + 1) + i0] + sat[j0 * (gw + 1) + i0] === 0;
+  let fallback = null;
+  for (const h of [7, 6, 5, 4.2, 3.4, 2.8]) {
+    const w = strokeWidth(txt, h), pad = 2, bw = w + 2 * pad, bh = h + 2 * pad, wi = Math.ceil(bw / c), hi = Math.ceil(bh / c); let best = null;
+    for (let j = 1; j + hi <= gh - 1; j++) for (let i = 1; i + wi <= gw - 1; i++) {
+      if (!free(i, j, i + wi, j + hi)) continue;
+      const x = i * c, y = j * c, dBR = Math.hypot(W - (x + bw), H - (y + bh)) - 3, dBL = Math.hypot(x, H - (y + bh)), cost = Math.min(dBR, dBL);
+      if (!best || cost < best.cost) best = { cost, x: x + pad, y: y + pad + h, h };
+    }
+    if (best) { if (best.cost <= 45) return best; if (!fallback) fallback = best; }
+  }
+  return fallback;
+}
+function ensureStamp(sheet, W, H) {
+  const txt = stampTxt(); if (sheet.stamp && !sheet.stamp.auto) return sheet.stamp;
+  if (sheet.stamp && sheet.stamp.txt === txt && sheet.stamp.W === W) return sheet.stamp;
+  const f = stampFind(sheet, W, H, txt), off = sheet.stamp ? sheet.stamp.off : false;
+  sheet.stamp = f ? { x: f.x, y: f.y, h: f.h, auto: true, txt, W, off } : { x: 4, y: H - 4, h: 3, auto: true, txt, W, off: off, none: true };
+  return sheet.stamp;
+}
+const stampPathsOf = (sh, W, H) => { const st = sh.stamp, txt = stampTxt(), w = strokeWidth(txt, st.h);
+  const x = Math.max(2, Math.min(W - 2 - w, st.x)), y = Math.max(st.h + 2, Math.min(H - 2, st.y)); return strokeText(txt, x, y, st.h); };
+const pathStr = ls => ls.map(l => 'M' + l.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L')).join('');
+function stampInner(sh, W, H, forScreen) {
+  const st = sh.stamp, txt = stampTxt(), d = pathStr(stampPathsOf(sh, W, H));
+  if (!forScreen) return `<path d="${d}"/>`;
+  const b = stampBox(sh, txt), r = Math.max(1.8, st.h * .38);
+  return `<rect class="sthit" x="${b.x0}" y="${b.y0}" width="${b.bw}" height="${b.bh}" rx="2" fill="rgba(122,162,255,.12)" stroke="#7aa2ff" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>` +
+    `<path d="${d}" fill="none" stroke="#0000ff" stroke-width="1.1" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>` +
+    `<circle class="stres" cx="${b.x0 + b.bw}" cy="${b.y0 + b.bh}" r="${r}" fill="#fff" stroke="#0000ff" stroke-width="1.2" vector-effect="non-scaling-stroke"><title>끌어서 크기 바꾸기 (휠도 돼요)</title></circle>` +
+    `<g class="stdel"><circle cx="${b.x0 + b.bw}" cy="${b.y0}" r="${r}" fill="#fff" stroke="#c0392b" stroke-width="1.2" vector-effect="non-scaling-stroke"><title>이 판에서 빼기</title></circle><path d="M${b.x0 + b.bw - r * .45} ${b.y0 - r * .45}l${r * .9} ${r * .9}M${b.x0 + b.bw + r * .45} ${b.y0 - r * .45}l${-r * .9} ${r * .9}" stroke="#c0392b" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g>`;
+}
+function stampGhost(W, H) { const fs = Math.max(5, W / 28); return `<g class="stghost"><text x="${W - 4}" y="${H - 4}" text-anchor="end" font-size="${fs}" font-weight="700" fill="#2f5bd8" opacity=".55" font-family="Inter,sans-serif" style="cursor:pointer">+ SCALE</text></g>`; }
+{ const og = sheetSVG; sheetSVG = function (sheet, W, H, forScreen, kerf) {
+    let svg = og.apply(this, arguments); if (!S.stampOn || sheet.group === 'tpl') return svg;
+    const sh = ensureStamp(sheet, W, H), i = laser.sheets.indexOf(sheet);
+    if (sh.none) return svg;
+    if (sh.off) return forScreen && i >= 0 ? svg.replace(/<\/svg>$/, `<g class="stamp off" data-st="${i}">${stampGhost(W, H)}</g></svg>`) : svg;
+    const g = forScreen ? `<g class="stamp" data-st="${i}">${stampInner(sheet, W, H, true)}</g>` : `<g id="5_scale_stamp" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-linecap="round">${stampInner(sheet, W, H, false)}</g>`;
+    return svg.replace(/<\/svg>$/, g + '</svg>');
+  }; }
+{ const og = dxfSheet; dxfSheet = function (out, sheet, ox, oy, W, H, kerf, outline) {
+    og.apply(this, arguments); if (!S.stampOn) return; const sh = ensureStamp(sheet, W, H); if (sh.none || sh.off) return;
+    for (const l of stampPathsOf(sheet, W, H)) dxfPoly(out, 'ENGRAVE', l, false, ox, oy, H);
+  }; }
+function bindStamps() {
+  const box = document.getElementById('laserOut') || document.body;
+  const lg = document.querySelector('.legend');
+  if (lg && !lg.querySelector('#stampOn')) { const lb = document.createElement('label'); lb.className = 'stampTg'; lb.innerHTML = `<input type="checkbox" id="stampOn"><span>판에 스케일 각인 <b>SCALE 1:${settings().scale}</b></span>`; lg.appendChild(lb); const cb = lb.querySelector('input'); cb.checked = S.stampOn;
+    cb.onchange = () => { S.stampOn = cb.checked; fabStore.set('smm_stamp', S.stampOn ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); toast(S.stampOn ? '판마다 빈 곳에 스케일을 새겨요. 끌어서 옮기고 모서리 점으로 키워요.' : '스케일 각인을 뺐어요.', 'ok'); }; }
+  function wire() {
+    document.querySelectorAll('.sheet svg').forEach(svg => {
+      if (svg.querySelector('g.stamp')) return; const card = svg.closest('.sheet'); if (!card) return;
+      const idx = [...document.querySelectorAll('.sheet')].filter(c => c.querySelector('svg') && !c.closest('.tpl')).indexOf(card); const sh = laser.sheets[idx]; if (!sh) return;
+      const W = settings().bedW, H = settings().bedH, ens = ensureStamp(sh, W, H); if (ens.none) return;
+      svg.insertAdjacentHTML('beforeend', ens.off ? `<g class="stamp off" data-st="${idx}">${stampGhost(W, H)}</g>` : `<g class="stamp" data-st="${idx}">${stampInner(sh, W, H, true)}</g>`); hook(svg, svg.querySelector('g.stamp'), sh, W, H);
+    });
+  }
+  function hook(svg, g, sh, W, H) {
+    const pt = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+    const redraw = () => { g.innerHTML = stampInner(sh, W, H, true); };
+    if (g.classList.contains('off')) { g.onclick = () => { sh.stamp.off = false; sh.stamp.auto = true; sh.stamp.txt = ''; ensureStamp(sh, W, H); const n = g.cloneNode(false); n.className.baseVal = 'stamp'; g.replaceWith(n); n.innerHTML = stampInner(sh, W, H, true); hook(svg, n, sh, W, H); }; return; }
+    const off = () => { sh.stamp.off = true; g.className.baseVal = 'stamp off'; g.innerHTML = stampGhost(W, H); hook(svg, g, sh, W, H); };
+    g.addEventListener('pointerdown', e => {
+      const t = e.target; if (t.closest && t.closest('.stdel')) { e.preventDefault(); e.stopPropagation(); return off(); }
+      if (!(t.classList.contains('sthit') || t.classList.contains('stres'))) return; e.preventDefault(); e.stopPropagation(); g.setPointerCapture && g.setPointerCapture(e.pointerId);
+      const st = sh.stamp, p0 = pt(e), x0 = st.x, y0 = st.y, h0 = st.h, w0 = strokeWidth(stampTxt(), h0), resize = t.classList.contains('stres'); st.auto = false;
+      const mv = ev => { const p = pt(ev);
+        if (resize) { const nw = Math.max(8, p.x - st.x), k = nw / Math.max(1, w0); st.h = Math.max(2, Math.min(40, h0 * k)); }
+        else { st.x = Math.max(2, Math.min(W - 2 - strokeWidth(stampTxt(), st.h), x0 + p.x - p0.x)); st.y = Math.max(st.h + 2, Math.min(H - 2, y0 + p.y - p0.y)); }
+        redraw(); };
+      const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); };
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('wheel', e => { if (!e.target.classList.contains('sthit')) return; e.preventDefault(); const st = sh.stamp; st.auto = false; st.h = Math.max(2, Math.min(40, st.h * (e.deltaY < 0 ? 1.1 : .91))); redraw(); }, { passive: false });
+    g.addEventListener('dblclick', e => { if (e.target.classList.contains('sthit')) off(); });
+  }
+  document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = laser.sheets[idx]; if (sh) hook(svg, g, sh, settings().bedW, settings().bedH); });
+}
+{ const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { bindStamps(); } catch (e) { console.error('stamp', e); } return r; }; }
