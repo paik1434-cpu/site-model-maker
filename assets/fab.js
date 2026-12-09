@@ -1411,31 +1411,37 @@ async function fabEnsure(M, visible) {
   if (L.running) return L.running;
   const st = M.st, MASS = L.MASS, gen = FAB_GEN;
   L.running = (async () => {
-    const prog = visible ? (p, t) => setProgress(86 + 7 * p, t) : () => { };
+    // 보이는 진행률: 전체를 0~100%로. 단계별 구간(지형 배치 0~55 · 마지막 판 줄이기 ~62 · 매스 배치 ~90 · 마무리 ~100) + 걸린 시간
+    const t0 = Date.now(); let shown = 0, lastMsg = '';
+    const show = (pct, txt) => { shown = Math.max(shown, Math.min(99, pct)); if (txt) lastMsg = txt; setProgress(shown, `${lastMsg} · ${Math.round((Date.now() - t0) / 1000)}초`); };
+    const prog = visible ? (p, t) => show(p * 100, t) : () => { };
+    let tick = 0; if (visible) tick = setInterval(() => show(shown), 500);   // 계산 중에도 걸린 시간이 계속 올라가서 멈춘 게 아님을 알 수 있게
     try {
-      if (visible) { setProgress(86, '판에 조각 배치하는 중… (빈틈에 끼워 넣기)'); await yieldUI(); }
+      if (visible) { show(1, '제작 파일 준비 시작 — 조각을 판에 배치해요'); await yieldUI(); }
       // 속을 비운 테두리 조각은 네 쪽(ㄱ자)으로 나눠야 서로 끼워져서 판이 크게 줄어요
       const nestItems = splitForNest(L.pieces, st);
       L.splitN = nestItems.length - L.pieces.length;
-      let sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .65, '판을 적게 쓰는 배치 찾는 중…'), 0, true);
-      prog(.66, '마지막 판 낭비 줄이는 중…');
+      let sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .55, '지형 조각을 판에 배치하는 중 (판을 적게 쓰는 배치 찾기)'), 0, true);
+      prog(.56, '마지막 판 낭비 줄이는 중…');
       sheets = await squeezeLast(sheets, st.bedW, st.bedH, L.margin, st.gap, st.hollow && +fabStore.get('smm_split', 1) > 0);
       L.splitN = sheets.reduce((s, x) => s + x.items.length, 0) - L.pieces.length;
       sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
       let msheets = [];
-      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.7 + p * .2, '매스 판 배치하는 중…'), 0, true); msheets = await squeezeLast(msheets, st.bedW, st.bedH, L.margin, st.gap, false); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.64 + p * .26, '매스 조각을 판에 배치하는 중…'), 0, true); msheets = await squeezeLast(msheets, st.bedW, st.bedH, L.margin, st.gap, false); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      prog(.92, '매스 조립 틀 만드는 중…');
       const tpl = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
+      prog(.98, '화면에 그리는 중…'); await yieldUI();
       if (gen !== FAB_GEN || S.model !== M) throw new Error('cancel');
       Object.assign(L, { sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, pending: false });
       M.templates = tpl;
       renderSheets(M);
       if (typeof syncProxies === 'function') syncProxies();
-    } finally { L.running = null; }
+    } finally { L.running = null; tick && clearInterval(tick); }
   })();
   return L.running;
 }
 // 제작 파일 탭을 열면 그때 계산
-{ const og = showTab; showTab = function (v) { og(v); const M = S.model; if (v === 'vSheets' && M && M.laser && M.laser.pending) { clearTimeout(fabIdleT); const b = $('busy'); b && b.classList.add('on'); fabEnsure(M, true).catch(() => { }).finally(() => { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); }); } }; }
+{ const og = showTab; showTab = function (v) { og(v); const M = S.model; if (v === 'vSheets' && M && M.laser && M.laser.pending) { clearTimeout(fabIdleT); const b = $('busy'); setProgress(1, '제작 파일 준비 시작…'); b && b.classList.add('on'); fabEnsure(M, true).catch(() => { }).finally(() => { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); }); } }; }
 
 // 원래 건물을 내 모델로: 모델 실제 크기 그대로(축척 맞춤), 자리 가운데·건물 방향으로 놓기 → 끌어서 옮길 수 있음
 function replaceReal(b, id) {
@@ -2078,19 +2084,46 @@ async function satImage(M) {
   return d._sat;
 }
 
-// 나무 자리: 초록인 곳에 실제 수관 크기(약 6~8m) 간격으로, 건물·도로는 피해서
+// 나무 자리: 초록 덩어리 안에서, 서로 일정 간격(푸아송 원판 샘플링)으로. 잡티·외톨이 나무·건물·도로·가장자리는 빼서 정돈된 숲처럼
 function treeSpots(M, sat) {
-  const st = M.st, k = 1000 / st.scale, crown = clamp(7 * k, 1.4, 40), sp = crown * 1.15 / Math.sqrt(S.look.density || 1);
-  const out = [], rnd = mulberry(7), bboxes = M.bld.map(b => { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); return [Math.min(...xs) - crown * .4, Math.min(...ys) - crown * .4, Math.max(...xs) + crown * .4, Math.max(...ys) + crown * .4, b]; });
-  const vegAt = (x, y) => { const px = clamp(Math.floor(x / M.mw * sat.pw), 0, sat.pw - 1), py = clamp(Math.floor(y / M.mh * sat.ph), 0, sat.ph - 1); let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qx = px + dx, qy = py + dy; if (qx < 0 || qy < 0 || qx >= sat.pw || qy >= sat.ph) continue; s += sat.veg[qy * sat.pw + qx]; n++; } return s / n; };
-  for (let y = sp / 2; y < M.mh; y += sp) for (let x = sp / 2 + ((Math.round(y / sp) % 2) * sp / 2); x < M.mw; x += sp) {
-    const jx = x + (rnd() - .5) * sp * .6, jy = y + (rnd() - .5) * sp * .6;
-    if (!M.insideMM(jx, jy) || vegAt(jx, jy) < .5) continue;
-    if (bboxes.some(([a, b, c, d2, bb]) => jx > a && jx < c && jy > b && jy < d2 && d3.polygonContains(offsetRing(bb.pts, crown * .4), [jx, jy]))) continue;
-    if (nearRoad(M, jx, jy)) continue;
-    const s = crown * (.75 + rnd() * .5);
-    out.push({ x: jx, y: jy, r: s / 2, k: M.layerOf(M.elevAtMM(jx, jy)) });
-    if (out.length > 6000) return out;
+  const st = M.st, k = 1000 / st.scale, crown = clamp(7 * k, 1.4, 40), sp = crown * 1.12 / Math.sqrt(S.look.density || 1);
+  const rnd = mulberry(7), pw = sat.pw, ph = sat.ph;
+  // 1) 초록 마스크 정리: 다수결로 잡티·구멍 메우기 (두 번)
+  if (!sat.vegC) {
+    let cur = sat.veg;
+    for (let it = 0; it < 2; it++) { const nx = new Uint8Array(pw * ph); for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { let c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qx = x + dx, qy = y + dy; if (qx >= 0 && qy >= 0 && qx < pw && qy < ph) c += cur[qy * pw + qx]; } nx[y * pw + x] = c >= 5 ? 1 : 0; } cur = nx; }
+    sat.vegC = cur;
+  }
+  // 한 점 주변 반경 r(mm) 안의 초록 비율
+  const dens = (x, y, r) => { const px = x / M.mw * pw, py = y / M.mh * ph, rp = Math.max(1, r / M.mw * pw); let s = 0, n = 0; const st2 = Math.max(1, Math.round(rp / 3)); for (let dy = -rp; dy <= rp; dy += st2) for (let dx = -rp; dx <= rp; dx += st2) { const qx = Math.floor(px + dx), qy = Math.floor(py + dy); if (qx < 0 || qy < 0 || qx >= pw || qy >= ph) { n++; continue; } s += sat.vegC[qy * pw + qx]; n++; } return n ? s / n : 0; };
+  const bl = M.bld.map(bb => { const xs = bb.pts.map(p => p[0]), ys = bb.pts.map(p => p[1]); return [Math.min(...xs) - crown * .7, Math.min(...ys) - crown * .7, Math.max(...xs) + crown * .7, Math.max(...ys) + crown * .7, offsetRing(bb.pts, crown * .55)]; });
+  const ok = (x, y) => {
+    if (x < crown * .6 || y < crown * .6 || x > M.mw - crown * .6 || y > M.mh - crown * .6) return false;
+    if (!M.insideMM(x, y)) return false;
+    if (dens(x, y, crown * .9) < .72) return false;
+    for (const [x0, y0, x1, y1, ring] of bl) if (x > x0 && x < x1 && y > y0 && y < y1 && d3.polygonContains(ring, [x, y])) return false;
+    if (nearRoad(M, x, y) || nearRoad(M, x + crown * .35, y) || nearRoad(M, x - crown * .35, y) || nearRoad(M, x, y + crown * .35) || nearRoad(M, x, y - crown * .35)) return false;
+    return true;
+  };
+  // 2) 푸아송 원판 샘플링 (Bridson)
+  const cs = sp / Math.SQRT2, gw = Math.ceil(M.mw / cs) + 1, gh = Math.ceil(M.mh / cs) + 1, grid = new Int32Array(gw * gh).fill(-1), pts = [], act = [];
+  const fits = (x, y) => { const gx = Math.floor(x / cs), gy = Math.floor(y / cs); for (let yy = Math.max(0, gy - 2); yy <= Math.min(gh - 1, gy + 2); yy++) for (let xx = Math.max(0, gx - 2); xx <= Math.min(gw - 1, gx + 2); xx++) { const i = grid[yy * gw + xx]; if (i >= 0 && Math.hypot(pts[i][0] - x, pts[i][1] - y) < sp) return false; } return true; };
+  const add = (x, y) => { pts.push([x, y]); act.push(pts.length - 1); grid[Math.floor(y / cs) * gw + Math.floor(x / cs)] = pts.length - 1; };
+  // 씨앗: 초록 칸 여러 곳에서 시작해 (떨어진 숲 덩어리도 채워지게)
+  const seeds = Math.min(60, Math.max(8, Math.round(M.mw * M.mh / (sp * sp * 40))));
+  for (let i = 0; i < seeds * 25 && pts.length < seeds; i++) { const x = rnd() * M.mw, y = rnd() * M.mh; if (fits(x, y) && ok(x, y)) add(x, y); }
+  while (act.length && pts.length < 7000) {
+    const ai = Math.floor(rnd() * act.length), p = pts[act[ai]]; let found = false;
+    for (let t = 0; t < 18; t++) { const ang = rnd() * 6.2832, rr = sp * (1 + rnd()), x = p[0] + Math.cos(ang) * rr, y = p[1] + Math.sin(ang) * rr; if (x < 0 || y < 0 || x >= M.mw || y >= M.mh) continue; if (fits(x, y) && ok(x, y)) { add(x, y); found = true; break; } }
+    if (!found) { act[ai] = act[act.length - 1]; act.pop(); }
+  }
+  // 3) 외톨이 정리: 가까이(2.4배 간격)에 이웃이 하나도 없으면 뺌
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i]; let nb = 0; for (let q = 0; q < pts.length && nb < 1; q++) if (q !== i && Math.hypot(pts[q][0] - x, pts[q][1] - y) < sp * 2.4) nb++;
+    if (!nb) continue;
+    const s = crown * (.88 + rnd() * .26);   // 크기 차이는 작게 (들쭉날쭉 방지)
+    out.push({ x, y, r: s / 2, k: M.layerOf(M.elevAtMM(x, y)) });
   }
   return out;
 }
@@ -2127,13 +2160,13 @@ async function applyLook3d(M) {
     const geo = L.treeStyle === 'cone' ? new THREE.ConeGeometry(1, 2.2, 7) : new THREE.IcosahedronGeometry(1, 1);
     const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .9, flatShading: true });
     const trunkG = new THREE.CylinderGeometry(.09, .09, 1, 5), trunkM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(.55), roughness: 1 });
-    const dummy = new THREE.Object3D();
+    const dummy = new THREE.Object3D(), tc = new THREE.Color();
     for (const k in byK) {
       if (!layers[k]) continue; const arr = byK[k];
       const im = new THREE.InstancedMesh(geo, mat, arr.length), tm = new THREE.InstancedMesh(trunkG, trunkM, arr.length);
       arr.forEach((s, i) => {
         const stem = s.r * .7;
-        dummy.position.set(s.x, t + stem + s.r * (L.treeStyle === 'cone' ? 1.1 : .95), s.y); dummy.scale.set(s.r, s.r, s.r); dummy.rotation.set(0, s.x * 13 % 6.28, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(s.x, t + stem + s.r * (L.treeStyle === 'cone' ? 1.1 : .95), s.y); dummy.scale.set(s.r, s.r * .9, s.r); dummy.rotation.set(0, s.x * 13 % 6.28, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); im.setColorAt(i, tc.copy(col).multiplyScalar(.93 + ((s.x * 7.13 + s.y * 3.7) % 1) * .14));
         dummy.position.set(s.x, t + stem / 2 + .2, s.y); dummy.scale.set(s.r, stem + .4, s.r); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); tm.setMatrixAt(i, dummy.matrix);
       });
       im.castShadow = true; im.userData.lookTree = true; tm.userData.lookTree = true;

@@ -18,14 +18,14 @@
     { sel: '#sheets', t: '⑪ 제작 파일', p: '조각을 판 안에 빽빽하게 배치해요. <b>빨강 = 자르기, 파랑 = 각인</b>. 판 빈 곳에는 <b>SCALE 1:n</b>이 영어로 새겨지고, 끌어서 옮기거나 모서리 점으로 키우고 ✕로 뺄 수 있어요. SVG·DXF로 받아요.', tab: 'vSheets', side: 'left' },
     { c: 1, t: '준비 끝', p: '장소를 찾고, 판 크기를 고르고, <b>모형 만들기</b>를 누르면 시작됩니다. 위쪽 <b>튜토리얼</b> 버튼으로 언제든 다시 볼 수 있어요.', tab: 'vMap', done: 1 },
   ];
-  let ov, spot, bub, cur = -1, resizeT = 0;
+  let ov, dim, ring, bub, cur = -1, resizeT = 0, tgt = null, curR = null, raf = 0;
   const css = `
   .tour{position:fixed;inset:0;z-index:99990;pointer-events:none}
   .tour .catch{position:absolute;inset:0;pointer-events:auto;cursor:default}
-  .tour .spot{position:absolute;border-radius:14px;box-shadow:0 0 0 9999px rgba(8,9,12,.72);transition:left .45s cubic-bezier(.23,1,.32,1),top .45s cubic-bezier(.23,1,.32,1),width .45s cubic-bezier(.23,1,.32,1),height .45s cubic-bezier(.23,1,.32,1);pointer-events:none}
-  .tour .spot::after{content:"";position:absolute;inset:-5px;border-radius:18px;border:2.5px solid #c9b8f5;animation:tourPulse 1.4s ease-in-out infinite}
-  .tour .spot.none{box-shadow:0 0 0 9999px rgba(8,9,12,.72);width:0!important;height:0!important}.tour .spot.none::after{display:none}
-  @keyframes tourPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.04)}}
+  .tour .dim{position:absolute;inset:0;background:rgba(8,9,12,.72);animation:tourDim .3s ease both}
+  @keyframes tourDim{from{opacity:0}}
+  .tour .ring{position:absolute;left:0;top:0;border-radius:14px;border:2px solid #c9b8f5;box-shadow:0 0 0 5px rgba(201,184,245,.16);pointer-events:none;opacity:0;transition:opacity .25s;will-change:transform}
+  .tour .bub{transition:left .38s cubic-bezier(.23,1,.32,1),top .38s cubic-bezier(.23,1,.32,1)}
   .tour .bub{position:absolute;width:min(340px,calc(100vw - 24px));padding:16px 16px 14px;border-radius:20px;background:#17181d;color:#f4f4f5;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 24px 60px -20px #000;pointer-events:auto;font:500 14px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;transition:left .45s cubic-bezier(.23,1,.32,1),top .45s cubic-bezier(.23,1,.32,1);animation:tourIn .35s cubic-bezier(.34,1.56,.64,1)}
   @keyframes tourIn{from{opacity:0;transform:translateY(8px) scale(.96)}}
   .tour .bub.center{left:50%!important;top:50%!important;transform:translate(-50%,-50%)}
@@ -46,20 +46,31 @@
   function build() {
     if (ov) return; const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     ov = document.createElement('div'); ov.className = 'tour'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'PAN 사용 튜토리얼');
-    ov.innerHTML = '<div class="catch"></div><div class="spot none"></div><div class="bub"></div>'; document.body.appendChild(ov);
-    spot = ov.querySelector('.spot'); bub = ov.querySelector('.bub');
+    ov.innerHTML = '<div class="catch"></div><div class="dim"></div><div class="ring"></div><div class="bub"></div>'; document.body.appendChild(ov);
+    dim = ov.querySelector('.dim'); ring = ov.querySelector('.ring'); bub = ov.querySelector('.bub');
   }
   const vis = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== 'hidden' && r.bottom > 0 && r.right > 0 && r.left < innerWidth && r.top < innerHeight ? r : null; };
   function spark() { const n = 18, r = bub.getBoundingClientRect(); for (let i = 0; i < n; i++) { const s = document.createElement('i'); s.className = 'spark'; const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 90; s.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + 20}px;background:${['#c9b8f5', '#f7b98f', '#8fc7b1', '#fff'][i % 4]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`; ov.appendChild(s); setTimeout(() => s.remove(), 1200); } }
+  const paint = () => {
+    const { x, y, w, h } = curR, r = 14, W = innerWidth, H = innerHeight;
+    ring.style.transform = 'translate(' + x + 'px,' + y + 'px)'; ring.style.width = w - 4 + 'px'; ring.style.height = h - 4 + 'px';
+    dim.style.clipPath = "path(evenodd,'M0 0H" + W + 'V' + H + 'H0Z M' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + (y + r) + 'V' + (y + h - r) + 'Q' + (x + w) + ' ' + (y + h) + ' ' + (x + w - r) + ' ' + (y + h) + 'H' + (x + r) + 'Q' + x + ' ' + (y + h) + ' ' + x + ' ' + (y + h - r) + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + "Z')";
+  };
+  const stepAnim = () => { raf = 0; if (!tgt || !curR) return; let mv = false; for (const p of ['x', 'y', 'w', 'h']) { const d = tgt[p] - curR[p]; if (Math.abs(d) > .4) { curR[p] += d * .24; mv = true; } else curR[p] = tgt[p]; } paint(); if (mv) raf = requestAnimationFrame(stepAnim); };
+  function setHole(r) {
+    if (!r) { tgt = null; curR = null; ring.style.opacity = 0; dim.style.clipPath = 'none'; return; }
+    tgt = r; ring.style.opacity = 1; if (!curR) curR = Object.assign({}, r);
+    if (!raf) raf = requestAnimationFrame(stepAnim);
+  }
   function place(step) {
     let r = null, el = null;
     if (step.sel) { el = document.querySelector(step.sel); r = vis(el); if (!r && step.alt) { el = document.querySelector(step.alt); r = vis(el); } }
     if (el && !r) { try { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) { } r = vis(el); }
     else if (el && r && (r.top < 70 || r.bottom > innerHeight - 70)) { try { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) { } r = vis(el) || r; }
     if (r && r.width > innerWidth * .85 && r.height > innerHeight * .75) r = null;   // 화면 전체면 강조 없이 가운데 설명
-    if (!r) { spot.classList.add('none'); bub.classList.add('center'); return; }
-    spot.classList.remove('none'); bub.classList.remove('center');
-    const pad = 8; Object.assign(spot.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+    if (!r) { setHole(null); bub.classList.add('center'); return; }
+    bub.classList.remove('center');
+    const pad = 8; setHole({ x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 });
     const bw = Math.min(340, innerWidth - 24), bh = bub.offsetHeight || 190, gap = 18, want = step.side || 'bottom';
     const fits = { right: r.right + gap + bw < innerWidth - 8, left: r.left - gap - bw > 8, bottom: r.bottom + gap + bh < innerHeight - 8, top: r.top - gap - bh > 8 };
     const order = [want, 'right', 'bottom', 'left', 'top']; const side = order.find(s => fits[s]) || 'bottom'; let x, y;
@@ -74,14 +85,14 @@
     const html = `<div class="bar">${STEPS.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
       <div class="hd"><span class="av"><img src="assets/logo-mark.svg" alt=""></span><h4>${s.t}</h4></div><p>${s.p}</p>
       <div class="ft"><span class="cnt">${i + 1} / ${STEPS.length}</span>${i < STEPS.length - 1 ? '<button class="skip" data-a="end">건너뛰기</button>' : ''}<button data-a="prev" ${i ? '' : 'disabled'}>이전</button><button class="pri" data-a="next">${i === STEPS.length - 1 ? '시작하기' : '다음'}</button></div>`;
-    bub.innerHTML = html; bub.style.animation = 'none'; void bub.offsetWidth; bub.style.animation = '';
+    bub.innerHTML = html;
     bub.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ next, prev, end })[b.dataset.a]());
-    setTimeout(() => { place(s); if (s.done) spark(); }, 90); setTimeout(() => place(s), 380);
+    requestAnimationFrame(() => requestAnimationFrame(() => { place(s); if (s.done) spark(); })); if (s.tab) setTimeout(() => ov && cur === i && place(s), 420);   // 탭이 바뀌었을 때만 화면이 자리 잡은 뒤 한 번 더
     window.SFX && SFX.play && SFX.play('tick');
   }
   const next = () => cur >= STEPS.length - 1 ? end() : show(cur + 1);
   const prev = () => show(cur - 1);
-  function end() { if (!ov) return; ov.remove(); ov = null; document.removeEventListener('keydown', key, true); removeEventListener('resize', onResize); try { localStorage.setItem('smm_tour_done', '1'); } catch (e) { } if (typeof showTab === 'function') { try { showTab('vMap'); } catch (e) { } } cur = -1; }
+  function end() { if (!ov) return; cancelAnimationFrame(raf); raf = 0; tgt = curR = null; ov.remove(); ov = null; document.removeEventListener('keydown', key, true); removeEventListener('resize', onResize); try { localStorage.setItem('smm_tour_done', '1'); } catch (e) { } if (typeof showTab === 'function') { try { showTab('vMap'); } catch (e) { } } cur = -1; }
   const key = e => { if (!ov) return; if (e.key === 'Escape') { e.preventDefault(); end(); } else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); prev(); } };
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => ov && cur >= 0 && place(STEPS[cur]), 120); };
   window.startTour = function (from) { if (ov) end(); build(); document.addEventListener('keydown', key, true); addEventListener('resize', onResize); show(from || 0); };

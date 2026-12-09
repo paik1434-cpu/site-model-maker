@@ -1034,9 +1034,11 @@ function setSrc(s) {
 }
 $('srcChips').querySelectorAll('button').forEach(b => b.onclick = () => setSrc(b.dataset.s));
 $('vwOrigin').textContent = location.origin.startsWith('http') ? location.origin : '(로컬 서버 주소, 예: http://localhost:8765)';
-$('vwKey').value = store.get('smm_vwkey');
+// 기본 브이월드 인증키(서비스 URL에 등록된 주소에서만 동작하는 공개용 키) — 다른 컴퓨터에서 열어도 바로 적용. 칸에 다른 키를 넣으면 그 키가 우선
+const VW_DEFAULT_KEY = '2BC9A2E1-5815-477C-A289-F36D17D42C99';
+$('vwKey').value = store.get('smm_vwkey') || VW_DEFAULT_KEY;
 $('vwKey').addEventListener('input', () => { store.set('smm_vwkey', $('vwKey').value.trim()); if (typeof refreshVWorldBase === 'function') refreshVWorldBase(); });
-setSrc(store.get('smm_src') || 'osm');
+setSrc(store.get('smm_src') || (/github.io$/.test(location.hostname) ? 'vworld' : 'osm'));
 
 /* ── 대상지 그리기: 가운데 상자 / 사각형 / 다각형 / 자유곡선 / 원 ──
    그린 모양은 S.shape = { kind, ll:[[lat,lng]...] } 로 지도에 고정되고, 모형도 이 모양대로 잘려요 */
@@ -2534,8 +2536,8 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=63"></script>
-<script src="assets/tour.js?v=1"></script>
+<script src="assets/fab.js?v=66"></script>
+<script src="assets/tour.js?v=2"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>
