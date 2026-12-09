@@ -1285,10 +1285,10 @@ map.on('move', () => { if (!S.shape) updateRect(); });
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const mark = (s, k) => { const i = k ? s.toLowerCase().indexOf(k.toLowerCase()) : -1; return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + k.length)) + '</mark>' + esc(s.slice(i + k.length)); };
   const ICON = { place: '📍', road: '🛣', addr: '🏠', recent: '🕘', station: '🚉', school: '🎓', building: '🏢' };
-  const render = (list, key) => {
+  const render = (list, key, msg) => {
     items = list; active = list.length ? 0 : -1;
     ul.innerHTML = list.map((it, i) => `<li role="option" data-i="${i}" class="${i === active ? 'on' : ''}"><span class="ic">${ICON[it.icon] || '📍'}</span><span class="tx"><b>${mark(it.name, key)}</b><small>${esc(it.sub || '')}</small></span>${it.src ? `<em>${it.src}</em>` : ''}</li>`).join('')
-      || (key ? `<li class="none">“${esc(key)}” 결과가 없어요</li>` : '');
+      || (msg ? `<li class="none">${esc(msg)}</li>` : key ? `<li class="none">“${esc(key)}” 결과가 없어요</li>` : '');
     const open = !!ul.innerHTML; $('searchbar').classList.toggle('open', open); q.setAttribute('aria-expanded', open);
   };
   const choose = it => {
@@ -1321,6 +1321,13 @@ map.on('move', () => { if (!S.shape) updateRect(); });
     const j = await r.json();
     return (Array.isArray(j) ? j : []).map(p => ({ name: p.name || (p.display_name || key).split(',')[0], sub: (p.display_name || '').split(',').slice(1, 4).join(' ·').trim(), lat: +p.lat, lon: +p.lon, icon: iconOf((p.type || '') + ' ' + (p.category || '')), src: '' }));
   };
+  // Open-Meteo 지명 검색: 키 없이 한국어 지명 지원, 별도 서버라 위 둘이 안 될 때도 대개 됨
+  const openmeteo = async (key, signal) => {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: key, count: 7, language: 'ko', format: 'json' }), { signal });
+    if (!r.ok) throw new Error('om ' + r.status);
+    const j = await r.json();
+    return (j.results || []).map(p => ({ name: p.name, sub: [p.admin3, p.admin2, p.admin1, p.country].filter(Boolean).join(' · '), lat: p.latitude, lon: p.longitude, icon: /^(MT|HLL|PK)/.test(p.feature_code || '') ? 'place' : /^(STN|RSTN)/.test(p.feature_code || '') ? 'station' : /^SCH|UNIV/.test(p.feature_code || '') ? 'school' : 'place', src: '' }));
+  };
   const vworld = key => new Promise(res => {
     const k = $('vwKey').value.trim(); if (k.length < 20) return res([]);
     const cb = '__vws' + Math.random().toString(36).slice(2), s = document.createElement('script');
@@ -1332,29 +1339,33 @@ map.on('move', () => { if (!S.shape) updateRect(); });
   });
   // 먼저 오는 결과부터 바로 보여줌 (한 곳이 느려도 기다리지 않음). Photon이 1.2초 안에 안 오면 OSM 검색을 같이 시작
   const search = async key => {
+    const cm = key.match(/^s*(-?d{1,2}(?:.d+)?)s*[, ]s*(-?d{1,3}(?:.d+)?)s*$/);
+    if (cm && Math.abs(+cm[1]) <= 90 && Math.abs(+cm[2]) <= 180) { seq++; render([{ name: cm[1] + ', ' + cm[2], sub: '입력한 좌표로 이동', lat: +cm[1], lon: +cm[2], icon: 'place', src: '' }], key); return; }
     const my = ++seq; if (ac) ac.abort(); ac = new AbortController();
     const sig = ac.signal, bar = $('searchbar'); bar.classList.add('loading');
-    const got = { v: [], p: null, n: null }; let left = 2, shown = false;
+    const got = { v: [], p: null, n: null, o: [] }; let left = 3, shown = false, fails = 0;
     const paint = () => {
       if (my !== seq) return;
-      const seen = new Set(), src = [...got.v, ...(got.p && got.p.length ? got.p : got.n || [])];
-      const list = src.filter(it => { const k = it.name + '|' + it.lat.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+      const seen = new Set(), src = [...got.v, ...got.o, ...(got.p && got.p.length ? got.p : got.n || [])];
+      const c = map.getCenter(), dist = it => Math.hypot(it.lat - c.lat, (it.lon - c.lng) * Math.cos(c.lat * Math.PI / 180));
+      const list = src.filter(it => { const k = it.name + '|' + it.lat.toFixed(2); if (seen.has(k)) return false; seen.add(k); return true; }).sort((x, y) => dist(x) - dist(y)).slice(0, 8); // 지금 보는 지도에서 가까운 곳부터
       if (list.length || left === 0) { render(list, key); shown = true; }
     };
     const fin = () => { left--; if (left === 0 && my === seq) bar.classList.remove('loading'); paint(); };
     vworld(key).then(r => { got.v = r || []; }).catch(() => { }).then(fin);
+    openmeteo(key, sig).then(r => { got.o = r; }).catch(() => { if (my === seq) fails++; }).then(fin);
     let nStarted = false;
     const startN = () => {
       if (nStarted || my !== seq) return; nStarted = true;
-      nominatim(key, sig).then(r => { got.n = r; }).catch(() => { got.n = []; }).then(() => { if (my === seq) { if (got.p === null) paint(); } });
+      nominatim(key, sig).then(r => { got.n = r; }).catch(() => { got.n = []; fails++; }).then(() => { if (my === seq) { if (got.p === null) paint(); } });
     };
     if (Date.now() < downUntil) { got.p = []; startN(); fin(); /* Photon 건너뜀 */ }
     else {
       const hedge = setTimeout(startN, 1200);
-      photon(key, sig).then(r => { got.p = r; if (!r.length) startN(); }).catch(e => { if (my !== seq) return; downUntil = Date.now() + 60000; got.p = []; startN(); }).then(() => { clearTimeout(hedge); fin(); });
+      photon(key, sig).then(r => { got.p = r; if (!r.length) startN(); }).catch(e => { if (my !== seq) return; fails++; downUntil = Date.now() + 60000; got.p = []; startN(); }).then(() => { clearTimeout(hedge); fin(); });
     }
     // OSM 결과는 별도로 도착하므로, 끝날 때 한 번 더 그림
-    const waitN = setInterval(() => { if (my !== seq) return clearInterval(waitN); if (!nStarted || got.n !== null) { clearInterval(waitN); paint(); if (!shown) render([], key); bar.classList.remove('loading'); } }, 250);
+    const waitN = setInterval(() => { if (my !== seq) return clearInterval(waitN); if (!nStarted || got.n !== null) { clearInterval(waitN); paint(); if (!shown) render([], key, fails >= 3 ? '검색 서버에 연결이 안 돼요. 인터넷이나 학교 망을 확인하고, 아래 지도를 직접 끌어서 찾아 주세요.' : ''); bar.classList.remove('loading'); } }, 250);
   };
   q.addEventListener('input', () => {
     clearTimeout(timer); const key = q.value.trim();
