@@ -1035,13 +1035,15 @@ $('mdlFile').onchange = async () => {
     } else if (ext === '3dm') {   // 라이노 원본 파일
       const r = await load3dm(f); obj = r.obj; unit3 = r.unit; // rhino3dm이 이미 Y-up으로 바꿔 줌
     } else throw new Error(nativeHelp(ext));
-    setProgress(80, '크기·방향 맞추는 중…'); await yieldUI();
+    setProgress(66, '모델 가볍게 만드는 중…'); await yieldUI();
+    const opt = optimizeModel(obj); obj = opt.obj;
+    setProgress(85, '크기·방향 맞추는 중…'); await yieldUI();
     const id = 'm' + Date.now().toString(36);
     S.models[id] = normModel(obj, zUp, f.name.replace(/\.[^.]+$/, ''));
     if (unit3) S.models[id].unit = unit3;
     renderMdlList();
     setProgress(100, '불러왔어요!'); setTimeout(hideBusy, 450);
-    toast(`${S.models[id].name} 모델을 올렸어요. 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
+    toast(`${S.models[id].name} 모델을 올렸어요.${opt.before > opt.after * 1.05 ? ` (면 ${(opt.before / 1000).toFixed(0)}천 → ${(opt.after / 1000).toFixed(0)}천개로 줄여 가볍게 했어요)` : ''} 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
     if (S.sel) renderSel();
   } catch (e) { console.error(e); hideBusy(); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
@@ -1082,6 +1084,51 @@ async function load3dm(f) {
   if (skipped) toast(`${n}개 객체를 읽었어요 (읽지 못한 ${skipped}개는 건너뜀).`, 'ok');
   let us = 4; try { us = doc.settings().modelUnitSystem; } catch (e) { }
   return { obj: grp, unit: RH_UNITS[us] || null };
+}
+/* ── 불러온 모델 가볍게: 조각(draw call) 하나로 합치고, 면이 너무 많으면 격자 군집으로 줄임 ── */
+const MDL_TRI_MAX = 90000;
+function optimizeModel(obj) {
+  obj.updateMatrixWorld(true);
+  const parts = []; let tri = 0;
+  obj.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes.position) { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count; tri += n / 3; parts.push(o); } });
+  if (!parts.length) return { obj, before: 0, after: 0 };
+  const before = Math.round(tri);
+  // 1) 월드 좌표로 풀어서 위치만 이어 붙임 (삼각형 수프)
+  const pos = new Float32Array(before * 9); let w = 0; const v = new THREE.Vector3();
+  for (const o of parts) {
+    const g = o.geometry, pa = g.attributes.position, ix = g.index, m = o.matrixWorld, cnt = ix ? ix.count : pa.count;
+    for (let i = 0; i < cnt; i++) { const k = ix ? ix.getX(i) : i; v.fromBufferAttribute(pa, k).applyMatrix4(m); pos[w++] = v.x; pos[w++] = v.y; pos[w++] = v.z; }
+  }
+  let P = pos.subarray(0, w), nTri = w / 9;
+  // 2) 너무 무거우면 정점 군집(격자) 단순화: 격자를 점점 성기게 해 목표 이하가 될 때까지
+  if (nTri > MDL_TRI_MAX) {
+    let mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30];
+    for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { const q = P[i + a]; if (q < mn[a]) mn[a] = q; if (q > mx[a]) mx[a] = q; }
+    const ext = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) || 1;
+    let res = Math.min(1024, Math.round(Math.cbrt(MDL_TRI_MAX) * 5.5)), out = null;
+    for (let tries = 0; tries < 6; tries++) {
+      const cell = ext / res, map = new Map(), sums = [], idx = new Uint32Array(nTri * 3 > 0 ? P.length / 3 : 0);
+      for (let i = 0, p = 0; i < P.length; i += 3, p++) {
+        const key = (Math.floor((P[i] - mn[0]) / cell) * 1048576 + Math.floor((P[i + 1] - mn[1]) / cell)) * 1048576 + Math.floor((P[i + 2] - mn[2]) / cell);
+        let id = map.get(key); if (id === undefined) { id = sums.length / 4; map.set(key, id); sums.push(0, 0, 0, 0); }
+        sums[id * 4] += P[i]; sums[id * 4 + 1] += P[i + 1]; sums[id * 4 + 2] += P[i + 2]; sums[id * 4 + 3]++; idx[p] = id;
+      }
+      const keep = []; for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (a !== b && b !== c && a !== c) keep.push(a, b, c); }
+      out = { sums, keep };
+      if (keep.length / 3 <= MDL_TRI_MAX || res < 24) break;
+      res = Math.round(res * .78);
+    }
+    const nv = out.sums.length / 4, vp = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) { const c = out.sums[i * 4 + 3]; vp[i * 3] = out.sums[i * 4] / c; vp[i * 3 + 1] = out.sums[i * 4 + 1] / c; vp[i * 3 + 2] = out.sums[i * 4 + 2] / c; }
+    const flat = new Float32Array(out.keep.length * 3); for (let i = 0; i < out.keep.length; i++) { const a = out.keep[i]; flat[i * 3] = vp[a * 3]; flat[i * 3 + 1] = vp[a * 3 + 1]; flat[i * 3 + 2] = vp[a * 3 + 2]; }
+    P = flat; nTri = flat.length / 9;
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+  geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere();
+  parts.forEach(o => { o.geometry.dispose && o.geometry.dispose(); });
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: .8, side: THREE.DoubleSide }));
+  const grp = new THREE.Group(); grp.add(mesh);
+  return { obj: grp, before, after: Math.round(nTri) };
 }
 function normModel(obj, zUp, name) {
   // 법선이 비었거나 0이면 다시 계산 (안 하면 새까맣게 보여요)
