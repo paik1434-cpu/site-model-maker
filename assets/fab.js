@@ -704,8 +704,12 @@ function modelMesh(b, M, mat, sink) {
   const grp = new THREE.Group();
   const inner = md.obj.clone(true);
   inner.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
-  inner.scale.setScalar(k); inner.rotation.y = b.model.fit === 'real' ? rot : -rot;
+  inner.scale.setScalar(k);
+  const trx = b.model.rx || 0, trz = b.model.rz || 0;
+  if (b.model.fit === 'real') inner.rotation.set(trx, rot, trz, 'YXZ'); else inner.rotation.y = -rot;
   grp.add(inner);
+  let tiltH = null;
+  if (b.model.fit === 'real' && (trx || trz)) { inner.updateMatrixWorld(true); const tb = new THREE.Box3().setFromObject(inner); inner.position.y -= tb.min.y; tiltH = tb.max.y - tb.min.y; }
   // 소켓에 박히는 받침: 발자국 그대로 sink 깊이
   if (sink > 0) {
     let pts = b.pts.slice(); if (pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop();
@@ -714,7 +718,7 @@ function modelMesh(b, M, mat, sink) {
     const plug = new THREE.Mesh(geo, mat); grp.add(plug);
   }
   grp.position.set(cx, 0, cy);
-  b.hModel = md.size.y * k * st.scale / 1000;
+  b.hModel = (tiltH != null ? tiltH : md.size.y * k) * st.scale / 1000;
   return grp;
 }
 
@@ -1107,7 +1111,7 @@ async function load3dm(f) {
   return { obj: grp, unit: RH_UNITS[us] || null };
 }
 /* ── 불러온 모델 가볍게: 조각(draw call) 하나로 합치고, 면이 너무 많으면 격자 군집으로 줄임 ── */
-const MDL_TRI_MAX = 90000;
+const MDL_TRI_MAX = 300000;   // 이보다 면이 많을 때만 줄임 (너무 줄이면 라이노 모델이 깨져 보여서 넉넉하게)
 function optimizeModel(obj) {
   obj.updateMatrixWorld(true);
   const parts = []; let tri = 0;
@@ -1176,12 +1180,23 @@ function renderMdlList() {
         <div class="osc-chips">${[1, 100, 200, 500, 1000].map(v => `<button data-oscv="${id}" data-v="${v}" class="${(m.oscale || 1) === v ? 'on' : ''}">${v === 1 ? '실제 크기' : '1:' + v}</button>`).join('')}</div></div>
       <div class="mdl-a">
       <button class="btn" data-axis="${id}" title="위쪽 축 바꾸기">${m.zUp ? 'Z 위' : 'Y 위'}</button>
+      <button class="btn danger" data-delmdl="${id}" title="이 모델을 목록에서 지우고, 놓아 둔 것도 함께 지워요">지우기</button>
       <button class="btn pri" data-place="${id}">빈 곳에 놓기</button></div></div>`;
   }).join('');
   $('mdlList').querySelectorAll('[data-unit]').forEach(s => s.onchange = () => { S.models[s.dataset.unit].unit = s.value; renderMdlList(); liveRebuild(); });
   $('mdlList').querySelectorAll('[data-osc]').forEach(i => i.onchange = () => { S.models[i.dataset.osc].oscale = Math.max(1, Math.round(+i.value) || 1); renderMdlList(); if (S.model) liveRebuild(); });
   $('mdlList').querySelectorAll('[data-oscv]').forEach(b => b.onclick = () => { S.models[b.dataset.oscv].oscale = +b.dataset.v; renderMdlList(); if (S.model) liveRebuild(); });
   $('mdlList').querySelectorAll('[data-axis]').forEach(b => b.onclick = () => { const m = S.models[b.dataset.axis]; Object.assign(m, normModel(m.raw, !m.zUp, m.name)); renderMdlList(); liveRebuild(); });
+  $('mdlList').querySelectorAll('[data-delmdl]').forEach(b => b.onclick = () => {
+    const id = b.dataset.delmdl;
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '정말 지울까요?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '지우기'; } }, 2800); return; }
+    const ed = S.edit; let n = 0;
+    if (ed) { pushHist(); ed.add.forEach((a, i) => { if (a.id === id && !ed.del.has('a' + i)) { ed.del.add('a' + i); n++; } }); Object.keys(ed.repl || {}).forEach(k => { if (ed.repl[k].id === id) { delete ed.repl[k]; n++; } }); }
+    delete S.models[id]; if (S.placing === id) { S.placing = null; renderPlaceHint(); }
+    if (S.sel && ed && ed.del.has(S.sel)) S.sel = null;
+    renderMdlList(); if (S.model && n) liveRebuild(); if (S.sel !== undefined) renderSel && renderSel();
+    toast(n ? `모델을 지웠어요. 놓아 둔 ${n}개도 같이 지웠어요.` : '모델을 목록에서 지웠어요.', 'ok');
+  });
   $('mdlList').querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
     if (!S.model) { toast('먼저 모형을 만들어 주세요.', 'warn'); return; }
     S.placing = b.dataset.place; showTab('v3d'); renderPlaceHint();
@@ -1456,6 +1471,13 @@ function replaceReal(b, id) {
   liveRebuild();
 }
 // 원본 파일 대비 몇 분의 1인지: 파일 단위와 상관없이 (원본 축척 × 크기 배율) ÷ 모형 축척
+// 기울인(X·Z) 모델의 위에서 본 크기와 높이 (모델 단위, 바닥 가운데 기준 → 가장 낮은 점이 땅에 닿게). Y 회전은 호출한 쪽에서 처리
+function tiltExt(md, rx, rz) {
+  if (!rx && !rz) return { w: md.size.x, d: md.size.z, h: md.size.y };
+  const e = new THREE.Euler(rx || 0, 0, rz || 0, 'YXZ'), v = new THREE.Vector3(), mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (const x of [-.5, .5]) for (const y of [0, 1]) for (const z of [-.5, .5]) { v.set(x * md.size.x, y * md.size.y, z * md.size.z).applyEuler(e); [v.x, v.y, v.z].forEach((q, i) => { mn[i] = Math.min(mn[i], q); mx[i] = Math.max(mx[i], q); }); }
+  return { w: mx[0] - mn[0], d: mx[2] - mn[2], h: mx[1] - mn[1] };
+}
 function origN(md, s) { return S.model.st.scale / ((md.oscale || 1) * (s || 1)); }
 function origTxt(md, s) { const n = origN(md, s); return '원본 파일의 1:' + (n >= 10 ? Math.round(n).toLocaleString() : n.toFixed(2)); }
 function mdlScaleTxt(md, s) {
@@ -2338,6 +2360,9 @@ function lookSummary() {
       <div class="row"><button class="btn" id="scZd" title="F">▼ 1m</button><input type="range" id="scZ" min="-30" max="30" step="0.5" value="${dz}" aria-label="높이"><button class="btn" id="scZu" title="R">▲ 1m</button></div>
       <label>각도 <small id="scAv">${deg}°</small></label>
       <input type="range" id="scA" min="0" max="359" step="1" value="${deg}" aria-label="각도">
+      <div class="rot3"><label>X <input type="number" id="scRX" step="5" value="${Math.round((a.rx || 0) * 180 / Math.PI)}" aria-label="X축 기울기(도)"></label><label>Y <input type="number" id="scRY" step="5" value="${deg}" aria-label="Y축 방향(도)"></label><label>Z <input type="number" id="scRZ" step="5" value="${Math.round((a.rz || 0) * 180 / Math.PI)}" aria-label="Z축 기울기(도)"></label></div>
+      <div class="row rot3b"><button class="btn" data-rax="x" title="X축으로 90° 눕히기">X 90°</button><button class="btn" data-rax="y" title="Y축(위쪽)으로 90° 돌리기">Y 90°</button><button class="btn" data-rax="z" title="Z축으로 90° 눕히기">Z 90°</button><button class="btn" data-rax="0" title="기울기 초기화">초기화</button></div>
+      <div class="hint">X·Z는 모델을 눕히거나 세워요. 라이노·스케치업에서 방향이 90° 틀어져 들어왔을 때 쓰세요.</div>
       <label class="sw" style="margin-top:8px"><input type="checkbox" id="scDig" ${a.dig !== false ? 'checked' : ''}><span>가리는 등고 자동으로 파기<small>모델 바닥보다 높은 땅을 둘레까지 깎아서 모델이 묻히지 않게</small></span></label>
       <button class="btn pri" id="scApply" style="width:100%;justify-content:center;margin-top:8px">적용하고 땅 다시 맞추기</button></div>`;
   };
@@ -3752,3 +3777,26 @@ function bindStamps() {
   document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = laser.sheets[idx]; if (sh) hook(svg, g, sh, settings().bedW, settings().bedH); });
 }
 { const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { bindStamps(); } catch (e) { console.error('stamp', e); } return r; }; }
+
+
+/* ── 놓은 모델 X·Y·Z 회전 입력 ── */
+{
+  const ob3 = bindPlaced;
+  bindPlaced = function (b) {
+    ob3(b);
+    if (!b.placed) return;
+    const a = S.edit.add[+b.key.slice(1)]; if (!a || !$('scRX')) return;
+    const D = Math.PI / 180, apply = () => { liveRebuild(); };
+    const setAll = (rx, ry, rz) => { pushHist(); a.rx = rx; a.rot = ry; a.rz = rz; apply(); };
+    $('scRX').onchange = () => setAll(+$('scRX').value * D, a.rot || 0, a.rz || 0);
+    $('scRY').onchange = () => setAll(a.rx || 0, +$('scRY').value * D, a.rz || 0);
+    $('scRZ').onchange = () => setAll(a.rx || 0, a.rot || 0, +$('scRZ').value * D);
+    document.querySelectorAll('[data-rax]').forEach(btn => btn.onclick = () => {
+      const t = btn.dataset.rax, q = Math.PI / 2;
+      if (t === 'x') setAll((a.rx || 0) + q, a.rot || 0, a.rz || 0);
+      else if (t === 'y') setAll(a.rx || 0, (a.rot || 0) + q, a.rz || 0);
+      else if (t === 'z') setAll(a.rx || 0, a.rot || 0, (a.rz || 0) + q);
+      else setAll(0, a.rot || 0, 0);
+    });
+  };
+}

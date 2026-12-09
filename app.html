@@ -1824,9 +1824,9 @@ async function rebuild() {
   ed.add.forEach((a, i) => {
     const key = 'a' + i; if (ed.del.has(key)) return;
     const mdl = S.models && S.models[a.id]; if (!mdl) return;
-    const k = mdlK(mdl) * (a.s || 1), fw = mdl.size.x * k / 2, fd = mdl.size.z * k / 2, cs = Math.cos(a.rot), sn = Math.sin(a.rot);
+    const k = mdlK(mdl) * (a.s || 1), te = typeof tiltExt === 'function' ? tiltExt(mdl, a.rx || 0, a.rz || 0) : { w: mdl.size.x, d: mdl.size.z, h: mdl.size.y }, fw = te.w * k / 2, fd = te.d * k / 2, cs = Math.cos(a.rot), sn = Math.sin(a.rot);
     const ring = [[-fw, -fd], [fw, -fd], [fw, fd], [-fw, fd]].map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
-    addB(ring, { h: mdl.size.y * k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
+    addB(ring, { h: te.h * k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, rx: a.rx || 0, rz: a.rz || 0, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
   });
   // 추가 매스(주변 채우기·원하는 매스): 발자국 m 좌표 그대로 일반 건물처럼 (판·소켓·평탄화 모두 적용)
   (ed.ext || []).forEach((x, i) => {
@@ -2536,7 +2536,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=67"></script>
+<script src="assets/fab.js?v=69"></script>
 <script src="assets/tour.js?v=2"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
