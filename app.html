@@ -1330,23 +1330,31 @@ map.on('move', () => { if (!S.shape) updateRect(); });
     s.src = 'https://api.vworld.kr/req/search?' + new URLSearchParams({ service: 'search', request: 'search', version: '2.0', crs: 'EPSG:4326', size: 4, page: 1, query: key, type: 'place', format: 'json', errorformat: 'json', key: k, callback: cb, ...(location.origin.startsWith('http') ? { domain: location.origin } : {}) });
     document.head.appendChild(s);
   });
+  // 먼저 오는 결과부터 바로 보여줌 (한 곳이 느려도 기다리지 않음). Photon이 1.2초 안에 안 오면 OSM 검색을 같이 시작
   const search = async key => {
     const my = ++seq; if (ac) ac.abort(); ac = new AbortController();
-    $('searchbar').classList.add('loading');
-    try {
-      let down = Date.now() < downUntil;
-      const ph = down ? Promise.reject(new Error('skip')) : photon(key, ac.signal);
-      const [a, b0] = await Promise.all([vworld(key), ph.catch(e => { if (e.name === 'AbortError' && my !== seq) return []; down = true; return null; })]);
+    const sig = ac.signal, bar = $('searchbar'); bar.classList.add('loading');
+    const got = { v: [], p: null, n: null }; let left = 2, shown = false;
+    const paint = () => {
       if (my !== seq) return;
-      let b = b0;
-      if (b === null) { // Photon 실패 → 한동안 건너뛰고 OSM 검색으로
-        downUntil = Date.now() + 60000;
-        try { b = await nominatim(key, ac.signal); } catch (e) { b = []; }
-        if (my !== seq) return;
-      }
-      const seen = new Set(), list = [...a, ...b].filter(it => { const k = it.name + '|' + it.lat.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
-      render(list, key);
-    } finally { if (my === seq) $('searchbar').classList.remove('loading'); }
+      const seen = new Set(), src = [...got.v, ...(got.p && got.p.length ? got.p : got.n || [])];
+      const list = src.filter(it => { const k = it.name + '|' + it.lat.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+      if (list.length || left === 0) { render(list, key); shown = true; }
+    };
+    const fin = () => { left--; if (left === 0 && my === seq) bar.classList.remove('loading'); paint(); };
+    vworld(key).then(r => { got.v = r || []; }).catch(() => { }).then(fin);
+    let nStarted = false;
+    const startN = () => {
+      if (nStarted || my !== seq) return; nStarted = true;
+      nominatim(key, sig).then(r => { got.n = r; }).catch(() => { got.n = []; }).then(() => { if (my === seq) { if (got.p === null) paint(); } });
+    };
+    if (Date.now() < downUntil) { got.p = []; startN(); fin(); /* Photon 건너뜀 */ }
+    else {
+      const hedge = setTimeout(startN, 1200);
+      photon(key, sig).then(r => { got.p = r; if (!r.length) startN(); }).catch(e => { if (my !== seq) return; downUntil = Date.now() + 60000; got.p = []; startN(); }).then(() => { clearTimeout(hedge); fin(); });
+    }
+    // OSM 결과는 별도로 도착하므로, 끝날 때 한 번 더 그림
+    const waitN = setInterval(() => { if (my !== seq) return clearInterval(waitN); if (!nStarted || got.n !== null) { clearInterval(waitN); paint(); if (!shown) render([], key); bar.classList.remove('loading'); } }, 250);
   };
   q.addEventListener('input', () => {
     clearTimeout(timer); const key = q.value.trim();
