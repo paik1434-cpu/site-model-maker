@@ -525,7 +525,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=24">
+<link rel="stylesheet" href="assets/fab.css?v=25">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
 <link rel="stylesheet" href="assets/theme.css?v=49">
@@ -1346,9 +1346,10 @@ function updateCalc() {
   const tx = Math.ceil(mw / (st.bedW - 10)), ty = Math.ceil(mh / (st.bedH - 10));
   const m = (k, v, u) => `<div class="m"><i>${k}</i><b>${v}<small>${u}</small></b></div>`;
   const fit = Math.min(1, st.pW / mw, st.pH / mh);
-  $('calc').innerHTML = S.mode === 'laser'
+  const sclTile = `<div class="m scl"><i>현재 스케일</i><b>1 : ${st.scale.toLocaleString()}<small>모형 ${mw.toFixed(0)}×${mh.toFixed(0)}mm · 판 ${st.bedW}×${st.bedH} · ${st.matName}</small></b></div>`;
+  $('calc').innerHTML = sclTile + (S.mode === 'laser'
     ? m('모형 크기', `${mw.toFixed(0)}×${mh.toFixed(0)}`, 'mm') + m('층 간격', I.toFixed(1), 'm') + m('판 나눔', tx * ty === 1 ? '통판' : `${tx}×${ty}`, tx * ty === 1 ? '' : '조각')
-    : m('모형 크기', `${mw.toFixed(0)}×${mh.toFixed(0)}`, 'mm') + m('출력 배율', st.pFit ? (fit * 100).toFixed(0) : 100, '%') + m('실제 축척', '1:' + Math.round(st.scale / (st.pFit ? fit : 1)), '');
+    : m('모형 크기', `${mw.toFixed(0)}×${mh.toFixed(0)}`, 'mm') + m('출력 배율', st.pFit ? (fit * 100).toFixed(0) : 100, '%') + m('실제 축척', '1:' + Math.round(st.scale / (st.pFit ? fit : 1)), ''));
   $('valSite').textContent = `${st.W}×${st.H}m`;
   $('valScale').textContent = `1:${st.scale} · ${st.matName}`;
   $('calcHint').innerHTML = `판 한 장(${st.t}mm)이 실제 높이 <b>${I.toFixed(1)}m</b>를 나타내요. 높이 차가 적은 땅이면 수직 과장을 2~3배로 올려 보세요.`;
