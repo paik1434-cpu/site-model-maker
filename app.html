@@ -1386,6 +1386,21 @@ async function fetchDEM(b, onProg = () => { }) {
   const px = ctx.getImageData(0, 0, cw, ch).data;
   const E = new Float32Array(cw * ch);
   for (let i = 0; i < E.length; i++) E[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+  // 지형 데이터 속 터무니없는 값(무효 픽셀: 해수면 -2000m 등) 걸러내기: 이게 있으면 층이 천 장 넘게 생겨 제작 파일이 멈춘 듯 느려져요
+  { const n = E.length, step = Math.max(1, Math.floor(n / 60000)), smp = []; for (let i = 0; i < n; i += step) smp.push(E[i]); smp.sort((p, q) => p - q);
+    const lo = smp[Math.floor(smp.length * .005)], hi = smp[Math.floor(smp.length * .995)], pad = Math.max(40, (hi - lo) * .6), mn = lo - pad, mx = hi + pad;
+    const bad = new Uint8Array(n); let nb = 0; for (let i = 0; i < n; i++) if (!(E[i] >= mn && E[i] <= mx)) { bad[i] = 1; nb++; }
+    if (nb) {
+      for (let pass = 0; pass < 40 && nb; pass++) {   // 주변 정상 값의 평균으로 메우기 (가장자리부터 안쪽으로)
+        const fix = [];
+        for (let i = 0; i < n; i++) if (bad[i]) { const x = i % cw, y = (i / cw) | 0; let s = 0, c = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= cw || yy >= ch) continue; const q = yy * cw + xx; if (!bad[q]) { s += E[q]; c++; } }
+          if (c) fix.push([i, s / c]); }
+        for (const [i, v] of fix) { E[i] = v; bad[i] = 0; nb--; }
+        if (!fix.length) break;
+      }
+      for (let i = 0; i < n; i++) if (bad[i]) E[i] = clamp(E[i], mn, mx);
+    } }
   // 픽셀 좌표 → 높이 (양선형 보간)
   const at = (fx, fy) => {
     fx = clamp(fx, 0, cw - 1.001); fy = clamp(fy, 0, ch - 1.001);
@@ -2570,7 +2585,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=79"></script>
+<script src="assets/fab.js?v=80"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/tour.js?v=2"></script>
 <script src="assets/sfx.js?v=20"></script>
