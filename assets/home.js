@@ -3,38 +3,6 @@
   const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
   const el = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); parent && parent.appendChild(e); return e; };
 
-  // ── 등각 적층: 층마다 등고선 모양(울퉁불퉁한 원)이 줄어들며 쌓임
-  function isoStack(svg, o) {
-    const g = o.group || el('g', {}, svg), N = o.n, cx = o.cx, cy = o.cy, S = o.s, T = o.t;
-    const P = (x, y, z) => [cx + (x - y) * .866 * S, cy + (x + y) * .5 * S - z];
-    const blob = (k, seed) => { const pts = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; const r = (1 - k * .82) * (1 + .13 * Math.sin(a * 3 + seed) + .07 * Math.sin(a * 5 + seed * 2) + .05 * Math.cos(a * 2 - seed)); pts.push([Math.cos(a) * r + k * .06, Math.sin(a) * r - k * .1]); } return pts; };
-    const out = [];
-    for (let i = 0; i < N; i++) {
-      const k = i / N, z = i * T, b = blob(k, 1.3), ly = el('g', { class: 'ly' }, g);
-      const top = b.map(([x, y]) => P(x, y, z + T)), bot = b.map(([x, y]) => P(x, y, z));
-      // 옆면(두께): 아래 윤곽 + 위 윤곽을 이어 칠함
-      el('path', { d: 'M' + bot.map(p => p.join(',')).join('L') + 'Z', fill: '#a8714a', stroke: '#6e4428', 'stroke-width': .8 }, ly); for (let t2 = 1; t2 < 4; t2++) { const mid = b.map(([x, y]) => P(x, y, z + T * t2 / 4)); el('path', { d: 'M' + mid.map(p => p.join(',')).join('L') + 'Z', fill: '#b47c55' }, ly); }
-      el('path', { d: 'M' + top.map(p => p.join(',')).join('L') + 'Z', fill: 'url(#gMdf)', stroke: '#7a4c2e', 'stroke-width': .8 }, ly);
-      if (o.labels) { const c = P(.75 - k * .5, -.6 + k * .3, z + T); el('text', { x: c[0], y: c[1] + 3, class: 'dimt', 'text-anchor': 'middle', fill: '#3b2416' }, ly).textContent = i + 1; }
-      ly.style.transform = `translateY(-${30 + i * 4}px)`; out.push(ly);
-    }
-    return out;
-  }
-  // 히어로: 위에서 떨어지듯 한 층씩 쌓임 → 다 쌓이면 등고가 올라서 있음
-  const heroL = !$('layers') ? [] : isoStack($('layers').ownerSVGElement, { group: $('layers'), n: 9, cx: 260, cy: 236, s: 150, t: 13 });
-  const dropAll = () => heroL.forEach((ly, i) => setTimeout(() => { ly.classList.add('in'); ly.style.transform = 'none'; $('layerChip').textContent = `${i + 1}층`; if (i % 3 === 0 && window.SFX && SFX._armed) SFX.play('tick'); }, 280 + i * 140));
-  if (heroL.length) dropAll();
-  // 히어로 그림을 누르면 다시 쌓기
-  $('heroStage').addEventListener('click', e => { if (!heroL.length) { const b = $('bubble'), m = ['이 언덕, 판 <b>41장</b>이면 돼.', '도로는 판에 <b>각인</b>으로 새겨.', '건물은 폼보드로, <b>소켓</b>에 끼우면 끝.', '지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 대상지야.']; b.dataset.i = ((+b.dataset.i || 0) + 1) % m.length; b.innerHTML = m[b.dataset.i]; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; window.SFX && SFX.play('pop'); return; } if (e.target.closest('.bubble')) return; heroL.forEach(ly => { ly.classList.remove('in'); ly.style.transform = 'translateY(-60px)'; }); window.SFX && SFX.play('pop'); setTimeout(dropAll, 200);
-    const msgs = ['판 <b>9장</b>이면 이 언덕이 돼.', '층을 줄이고 싶으면 <b>판 층 수</b>를 정해 봐.', '지도를 움직이고 <b>맞춤</b>을 누르면 그 화면이 대상지야.', '빨강은 자르기, 파랑은 각인!'];
-    $('bubble').innerHTML = msgs[(+($('bubble').dataset.i || 0) + 1) % msgs.length]; $('bubble').dataset.i = (+($('bubble').dataset.i || 0) + 1) % msgs.length;
-    $('bubble').style.animation = 'none'; void $('bubble').offsetWidth; $('bubble').style.animation = ''; });
-  // 등고 캐릭터 (3D)
-  const mountM = () => { if (!window.mountMascot || !window.THREE || !THREE.GLTFLoader) return setTimeout(mountM, 120); mountMascot($('heroMascot'), { mode: 'follow' });
-    const end = $('endMascot'), go = () => mountMascot(end, { mode: 'follow' }); if ('IntersectionObserver' in window) { const io2 = new IntersectionObserver(es => { if (es[0].isIntersecting) { io2.disconnect(); go(); } }, { rootMargin: '600px' }); io2.observe(end); } else go(); };
-  // 첫 화면(렌더·글꼴)이 먼저 그려진 뒤 마스코트를 불러와요
-  (window.requestIdleCallback || (f => setTimeout(f, 400)))(() => setTimeout(mountM, 200), { timeout: 1500 });
-
   // ── 튜토리얼: 앱 화면 와이어프레임에서 누를 곳을 밝힘
   const STEPS = [
     { t: '장소 찾기', lab: '1단계 · 대상지', h: '장소를 검색해요', z: ['search'], tap: [360, 65],
@@ -107,4 +75,35 @@
     setTimeout(() => { location.href = a.href; }, 560);
   });
   addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('.pgx').forEach(n => n.remove()); }); // 뒤로가기 시 커튼 제거
+})();
+
+// ── v30 히어로 스포트라이트(커서를 따라 은은한 빛) — CSS 변수만 갱신해서 가볍게
+(function () {
+  const hero = document.getElementById('hero'), spot = hero && hero.querySelector('.hx-spot');
+  if (!hero || !matchMedia('(hover:hover)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let raf = 0, x = 50, y = 30;
+  hero.addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); x = (e.clientX - r.left) / r.width * 100; y = (e.clientY - r.top) / r.height * 100; if (!raf) raf = requestAnimationFrame(() => { raf = 0; spot.style.setProperty('--mx', x.toFixed(1) + '%'); spot.style.setProperty('--my', y.toFixed(1) + '%'); }); }, { passive: true });
+})();
+// ── v30 스크롤 장면: 스크롤 위치 = 프레임. 판이 벌어지며 41층이 보이고, 캡션 3단계가 바뀜
+(function () {
+  const sc = document.getElementById('scene'), cv = document.getElementById('seq'); if (!sc || !cv) return;
+  const N = 24, imgs = new Array(N), ctx = cv.getContext('2d'), caps = [...sc.querySelectorAll('.sc-t')], bar = document.getElementById('scBar'), cntEl = document.getElementById('scLayers'), noEl = document.getElementById('scN');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; let loaded = 0, started = false, last = -1, cap = -1, W = 0, H = 0, dpr = 1;
+  const src = i => `assets/seq/f${String(i).padStart(2, '0')}.webp`;
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); last = -1; draw(); };
+  const prog = () => { const r = sc.getBoundingClientRect(), span = sc.offsetHeight - innerHeight; return Math.max(0, Math.min(1, -r.top / Math.max(1, span))); };
+  function draw() {
+    const p = reduce ? .6 : prog(), i = Math.round(p * (N - 1)); let im = imgs[i]; if (!(im && im.complete && im.naturalWidth)) { for (let d = 1; d < N && !(im && im.complete && im.naturalWidth); d++) im = imgs[i - d] || imgs[i + d]; }
+    const c = Math.min(2, Math.floor(p * 3)); if (c !== cap) { cap = c; caps.forEach((e, k) => e.classList.toggle('on', k === c)); noEl.textContent = '0' + (c + 1); }
+    bar.style.width = (p * 100).toFixed(1) + '%'; cntEl.textContent = Math.max(1, Math.round(1 + p * 40));
+    if (!im || (i === last && im === draw._im)) return; last = i; draw._im = im;
+    ctx.clearRect(0, 0, cv.width, cv.height); const k = Math.min(cv.width / im.naturalWidth, cv.height / im.naturalHeight) * 1.02 * (1 + .42 * p), w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (cv.width - w) / 2 + (W > 820 ? cv.width * .06 : 0), (cv.height - h) / 2, w, h);
+  }
+  function load() { if (started) return; started = true; for (let i = 0; i < N; i++) { const im = new Image(); im.decoding = 'async'; im.onload = () => { loaded++; last = -1; draw(); }; im.src = src(i); imgs[i] = im; } }
+  if (reduce) sc.classList.add('static');
+  new IntersectionObserver(es => { if (es[0].isIntersecting) { load(); } }, { rootMargin: '120% 0px' }).observe(sc);
+  let tick = 0; const onScroll = () => { if (!tick) tick = requestAnimationFrame(() => { tick = 0; draw(); }); };
+  addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', () => { clearTimeout(size._t); size._t = setTimeout(size, 120); });
+  size(); (window.requestIdleCallback || (f => setTimeout(f, 1200)))(load, { timeout: 2500 });
 })();

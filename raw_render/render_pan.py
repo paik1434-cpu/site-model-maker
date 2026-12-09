@@ -19,6 +19,12 @@ for o in sc.objects:
     if o.parent is None and o is not root: o.parent = root
 root.scale = (S, S, S)
 bpy.context.view_layer.update()
+EXP = float(os.environ.get('EXPLODE', 0)); YAW = math.radians(float(os.environ.get('YAW', 0)))
+if EXP > 0:   # 층(판)을 높이에 비례해 위로 벌림 — 건물은 자기 층을 따라감
+    zs = [min((o.matrix_world @ Vector(c)).z for c in o.bound_box) for o in objs]; z0 = min(zs); K = 2.2
+    for o, zm in zip(objs, zs):
+        mw = o.matrix_world.copy(); mw.translation.z += EXP * K * (zm - z0); o.parent = None; o.matrix_world = mw
+    bpy.context.view_layer.update()
 
 # ---------- 재료 ----------
 def principled(mat):
@@ -104,6 +110,7 @@ views = {'hero': (-.95, -1.25, .95, 70), 'low': (-1.2, -1.0, .45, 85), 'top': (-
 vx, vy, vz, fl = views.get(VIEW, views['hero'])
 cam.data.lens = fl
 tgt = ctr.copy(); tgt.z = lo.z + (hi.z - lo.z) * .3
+c_, s_ = math.cos(YAW), math.sin(YAW); vx, vy = vx * c_ - vy * s_, vx * s_ + vy * c_
 dirv = Vector((vx, vy, vz)).normalized()
 # 화면에 꽉 차게 거리 맞추기
 fov = 2 * math.atan(36 / 2 / fl)
