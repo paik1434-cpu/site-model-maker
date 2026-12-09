@@ -92,3 +92,17 @@
   addEventListener('pointerdown', () => { if (window.SFX) SFX._armed = true; }, { once: true });
 })();
 // (v26) 히어로 모형 마우스 기울기 제거 — 흔들림 방지
+
+// 앱으로 넘어갈 때: 누른 자리에서 어두운 원이 퍼지며 로고가 뜨고, 그다음 이동
+(function () {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href^="app.html"]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.target === '_blank') return;
+    e.preventDefault(); if (document.querySelector('.pgx')) return;
+    const r = a.getBoundingClientRect(), x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top + r.height / 2;
+    const d = document.createElement('div'); d.className = 'pgx'; d.style.setProperty('--x', x + 'px'); d.style.setProperty('--y', y + 'px'); d.innerHTML = '<img src="assets/logo-mark.svg" alt="">'; document.body.appendChild(d);
+    void d.offsetWidth; d.classList.add('go'); window.SFX && SFX._armed && SFX.play('pop');
+    setTimeout(() => { location.href = a.href; }, 560);
+  });
+  addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('.pgx').forEach(n => n.remove()); }); // 뒤로가기 시 커튼 제거
+})();
