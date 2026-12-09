@@ -775,11 +775,11 @@ function buzz(ms = 6) { try { navigator.vibrate && navigator.vibrate(ms); } catc
 function popMesh(m) { const t0 = performance.now(), sy = m.userData.sy || (m.userData.sy = m.scale.y); fxAdd(now => { const t = Math.min(1, (now - t0) / 380); m.scale.y = sy * (1 + .09 * Math.exp(-5 * t) * Math.sin(t * Math.PI * 2.6)); if (t >= 1) { m.scale.y = sy; return false; } }); }
 function dropMesh(m, y0) { const t0 = performance.now(), y1 = m.position.y, sy = m.userData.sy || m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 240); m.position.y = y0 + (y1 - y0) * (1 - t) * (1 - t); m.scale.y = sy * (t > .65 ? 1 - .06 * Math.sin((t - .65) / .35 * Math.PI) : 1); if (t >= 1) { m.position.y = y0; m.scale.y = sy; return false; } }); }
 function meshOf(key) { return massMeshes().find(m => m.userData.key === key); }
-function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {}, mv: e.mv || {} }); }
+function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {}, mv: e.mv || {}, ext: e.ext || [] }); }
 function pushHist() { if (!S.edit) return; FX.hist.push(snapEdit()); if (FX.hist.length > 60) FX.hist.shift(); }
 function undoEdit() {
   const j = FX.hist.pop(); if (!j) { toast('되돌릴 게 없어요.'); return; }
-  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof, mv: o.mv || {} };
+  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof, mv: o.mv || {}, ext: o.ext || [] };
   toast('한 단계 되돌렸어요.', 'ok'); liveRebuild();
 }
 function initPicking() {
@@ -1018,7 +1018,7 @@ $('mdlFile').onchange = async () => {
   if (!f) return;
   try {
     const ext = f.name.split('.').pop().toLowerCase();
-    let obj, zUp = false;
+    let obj, zUp = false, unit3 = null;
     if (ext === 'glb' || ext === 'gltf') {
       const buf = await f.arrayBuffer();
       obj = await new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', g => res(g.scene), rej));
@@ -1027,14 +1027,56 @@ $('mdlFile').onchange = async () => {
     } else if (ext === 'stl') {
       const geo = new THREE.STLLoader().parse(await f.arrayBuffer());
       obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial()); zUp = true;
-    } else throw new Error('GLB · OBJ · STL 파일만 돼요.');
+    } else if (ext === 'dae') {   // 스케치업 · 3ds Max · 블렌더 등에서 내보낸 COLLADA
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/ColladaLoader.js', () => THREE.ColladaLoader);
+      const col = new THREE.ColladaLoader().parse(await f.text(), ''); obj = col.scene;
+    } else if (ext === '3dm') {   // 라이노 원본 파일
+      const r = await load3dm(f); obj = r.obj; unit3 = r.unit; // rhino3dm이 이미 Y-up으로 바꿔 줌
+    } else throw new Error(nativeHelp(ext));
     const id = 'm' + Date.now().toString(36);
     S.models[id] = normModel(obj, zUp, f.name.replace(/\.[^.]+$/, ''));
+    if (unit3) S.models[id].unit = unit3;
     renderMdlList();
     toast(`${S.models[id].name} 모델을 올렸어요. 3D 화면에서 건물을 눌러 바꾸거나, 빈 곳에 놓아 보세요.`, 'ok');
     if (S.sel) renderSel();
   } catch (e) { console.error(e); toast('모델을 읽지 못했어요: ' + e.message, 'warn'); }
 };
+/* ── 원본 파일 지원: 라이노(.3dm)는 앱 안에서 바로 읽고, 스케치업(.skp)·블렌더(.blend)는 안내/변환 ── */
+function loadScriptOnce(src, ready) {
+  if (ready()) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('파일 읽는 도구를 못 받았어요. 인터넷 연결을 확인해 주세요.')); document.head.appendChild(s); });
+}
+function nativeHelp(ext) {
+  if (ext === 'skp') return '스케치업(.skp) 원본은 브라우저에서 못 열어요. 스케치업에서 [파일 → 내보내기 → 3D 모델]로 COLLADA(.dae) 또는 OBJ로 저장해서 올려 주세요. (축척은 올린 뒤 단위에서 바꿀 수 있어요)';
+  if (ext === 'blend') return '블렌더(.blend) 원본은 브라우저에서 못 열어요. 블렌더에서 [파일 → 내보내기 → glTF 2.0(.glb)]로 저장하거나, 저장소의 tools/blend_to_glb.bat 위에 .blend 파일을 끌어다 놓으면 GLB가 만들어져요.';
+  return 'GLB · OBJ · STL · DAE(스케치업) · 3DM(라이노) 파일을 올릴 수 있어요. 스케치업·블렌더 원본은 내보내기로 변환해 주세요.';
+}
+const RH_UNITS = { 2: 'mm', 3: 'cm', 4: 'm', 8: 'in', 9: 'ft' };
+async function load3dm(f) {
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/rhino3dm@8.4.0/rhino3dm.min.js', () => window.rhino3dm);
+  const rh = await (window.__rh3dm || (window.__rh3dm = rhino3dm({ locateFile: n => 'https://cdn.jsdelivr.net/npm/rhino3dm@8.4.0/' + n })));
+  const doc = rh.File3dm.fromByteArray(new Uint8Array(await f.arrayBuffer())); if (!doc) throw new Error('3dm 파일이 아니거나 너무 새 버전이에요. 라이노에서 [다른 이름으로 저장 → 버전 7/8]로 저장해 보세요.');
+  const grp = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0xf3f1ec, side: THREE.DoubleSide, roughness: .8 });
+  const addMesh = m => { if (!m) return; const g = new THREE.BufferGeometryLoader().parse(m.toThreejsJSON()); const mesh = new THREE.Mesh(g, mat); grp.add(mesh); };
+  const objs = doc.objects(); let n = 0, skipped = 0, solids = 0;
+  for (let i = 0; i < objs.count; i++) {
+    const o = objs.get(i), g = o.geometry(), a = o.attributes();
+    try { const ly = a.layerIndex >= 0 ? doc.layers().get(a.layerIndex) : null; if (ly && ly.visible === false) continue; } catch (e) { }
+    const T = g.objectType;
+    try {
+      if (T === rh.ObjectType.Mesh) { addMesh(g); n++; }
+      else if (T === rh.ObjectType.Brep || T === rh.ObjectType.Extrusion || T === rh.ObjectType.SubD) {
+        const br = T === rh.ObjectType.Brep ? g : T === rh.ObjectType.Extrusion ? g.toBrep(true) : null;
+        if (br) { const fc = br.faces(), before = grp.children.length; solids++; for (let k = 0; k < fc.count; k++) { const fm = fc.get(k).getMesh(rh.MeshType.Any); fm && addMesh(fm); } if (grp.children.length > before) n++; else skipped++; }
+        else if (T === rh.ObjectType.SubD) { const m = rh.Mesh.createFromSubDControlNet ? rh.Mesh.createFromSubDControlNet(g, false) : null; if (m) { addMesh(m); n++; } else skipped++; }
+      } else if (T !== rh.ObjectType.Curve && T !== rh.ObjectType.Point && T !== rh.ObjectType.Annotation) skipped++;
+    } catch (e) { skipped++; }
+  }
+  if (!grp.children.length) throw new Error(solids ? '솔리드는 있는데 화면용 메시가 파일에 없어요. 라이노에서 Shaded(음영) 보기로 한 번 본 뒤 다시 저장하거나, [내보내기]로 OBJ/GLB 저장해서 올려 주세요.' : '보이는 솔리드·메시가 없어요. 곡선·점만 있으면 안 돼요 — 면이 있는 객체가 필요해요.');
+  if (skipped) toast(`${n}개 객체를 읽었어요 (읽지 못한 ${skipped}개는 건너뜀).`, 'ok');
+  let us = 4; try { us = doc.settings().modelUnitSystem; } catch (e) { }
+  return { obj: grp, unit: RH_UNITS[us] || null };
+}
 function normModel(obj, zUp, name) {
   // 법선이 비었거나 0이면 다시 계산 (안 하면 새까맣게 보여요)
   obj.traverse(o => { if (!o.isMesh || !o.geometry) return; const n = o.geometry.attributes.normal; let ok = false; if (n) for (let i = 0; i < Math.min(n.count * 3, 300); i++) if (n.array[i]) { ok = true; break; } if (!ok) { o.geometry.deleteAttribute && o.geometry.deleteAttribute('normal'); o.geometry.computeVertexNormals(); } });
@@ -3052,7 +3094,7 @@ addRoads3d = (function () {
   // 3D 도구줄 버튼
   const seg = $('viewSeg');
   if (seg) {
-    const b = document.createElement('button'); b.className = 'btn qmodel'; b.type = 'button'; b.title = '내 모델(GLB·OBJ·STL) 불러와서 원하는 곳에 놓기 · 3D 화면에 파일을 끌어다 놓아도 돼요';
+    const b = document.createElement('button'); b.className = 'btn qmodel'; b.type = 'button'; b.title = '내 모델(GLB·OBJ·STL·DAE·3DM) 불러와서 원하는 곳에 놓기 · 3D 화면에 파일을 끌어다 놓아도 돼요';
     b.innerHTML = '<svg class="i"><use href="#i-up"/></svg><span>모델 불러오기</span>';
     b.onclick = () => inp.click();
     seg.insertAdjacentElement('afterend', b);
@@ -3060,7 +3102,7 @@ addRoads3d = (function () {
   // 끌어다 놓기
   const el = $('three'); if (!el) return;
   const host = el.parentElement;
-  const hint = document.createElement('div'); hint.className = 'dropzone'; hint.innerHTML = '<div><svg class="i"><use href="#i-up"/></svg><b>여기에 놓으면 모델을 불러와요</b><small>GLB · OBJ · STL</small></div>'; hint.hidden = true; host.appendChild(hint);
+  const hint = document.createElement('div'); hint.className = 'dropzone'; hint.innerHTML = '<div><svg class="i"><use href="#i-up"/></svg><b>여기에 놓으면 모델을 불러와요</b><small>GLB · OBJ · STL · DAE(스케치업) · 3DM(라이노)</small></div>'; hint.hidden = true; host.appendChild(hint);
   let dc = 0;
   const isFile = e => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
   host.addEventListener('dragenter', e => { if (!isFile(e)) return; e.preventDefault(); dc++; hint.hidden = false; });
@@ -3069,7 +3111,7 @@ addRoads3d = (function () {
   host.addEventListener('drop', e => {
     if (!isFile(e)) return; e.preventDefault(); dc = 0; hint.hidden = true;
     const f = e.dataTransfer.files[0]; if (!f) return;
-    if (!/\.(glb|gltf|obj|stl)$/i.test(f.name)) return toast('GLB · OBJ · STL 파일만 불러올 수 있어요.', 'warn');
+    const fx = (f.name.split('.').pop() || '').toLowerCase(); if (!/^(glb|gltf|obj|stl|dae|3dm)$/.test(fx)) return toast(nativeHelp(fx), 'warn');
     const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; S.sel = null; S.multi = new Set(); inp.onchange();
   });
 })();
@@ -3107,6 +3149,7 @@ const MOCK_STYLES = [
   { id: 'warm', name: '코르크 우드', sw: ['#e9dcc4', '#b9a27d', '#efe7da'], p: { massColor: '#ead9bd', treeColor: '#b49b72', bg: '#efe7da', road: null, trees: 1, sat: 0 } },
   { id: 'real', name: '위성 맞대기', sw: ['#6f7a5c', '#bfb8a8', '#f3f1ec'], p: { massColor: '#f3f1ec', trees: 0, sat: 1 } },
 ];
+const MASS_IMG = { '아파트': 'apt', '오피스 타워': 'tower', '상가': 'shop', '빌라': 'villa', '단독주택': 'house', '학교': 'school', '공장': 'factory', '파빌리온': 'pavilion' };
 const MASS_TYPES = [
   { k: /아파트|apt|공동주택/i, name: '아파트', w: 52, d: 15, fl: 15, fh: 2.9 },
   { k: /타워|오피스|빌딩|업무|사옥/i, name: '오피스 타워', w: 32, d: 32, fl: 20, fh: 4 },
@@ -3154,7 +3197,7 @@ function massLayout(sp) {
     <div class="ih"><svg class="i"><use href="#i-plus"/></svg>원하는 매스 넣기</div>
     <div class="r2in"><input id="massTxt" placeholder="예: 20층 아파트 3동 · 5층 상가 30x20 · 높이 120m 타워" autocomplete="off"><button class="btn pri" id="massGo">놓기</button></div>
     <div class="hint" id="massPrev">적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.</div>
-    <div class="mchips" id="massChips">${['아파트 15층', '오피스 타워 20층', '상가 4층', '빌라 4층', '단독주택', '학교', '공장', '파빌리온'].map(t => `<button data-t="${t}">${t}</button>`).join('')}</div>`;
+    <div class="mex" id="massChips">${['아파트 15층', '오피스 타워 20층', '상가 4층', '빌라 4층', '단독주택', '학교', '공장', '파빌리온'].map(t => { const sp = parseMass(t); return `<button data-t="${t}" title="${sp.label}"><img src="assets/mass/m-${MASS_IMG[sp.name]}.webp" alt="${sp.name} 매스 예시" width="480" height="360" loading="lazy"><b>${sp.name}</b><small>${Math.round(sp.w)}×${Math.round(sp.d)}m · ${Math.round(sp.h)}m</small></button>`; }).join('')}</div>`;
   card0.insertAdjacentElement('afterend', card);
   // ① 스타일
   card.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
@@ -3165,11 +3208,12 @@ function massLayout(sp) {
   const ms = fabStore.get('smm_mstyle', ''); if (ms) { const b = card.querySelector(`[data-s="${ms}"]`); b && b.classList.add('on'); }
   // ② 빈 땅 채우기
   const ext = () => (S.edit = S.edit || { del: new Set(), h: {}, repl: {}, add: [] }, S.edit.ext = S.edit.ext || []);
-  const syncCtx = () => { const n = ext().filter(x => x.kind === 'ctx' && !x.off).length; $('ctxClear').disabled = !n; $('ctxNote').textContent = n ? `채운 매스 ${n}개` : ''; };
+  const syncCtx = () => { const n = ext().filter((x, i) => x.kind === 'ctx' && !x.off && !S.edit.del.has('x' + i)).length; $('ctxClear').disabled = !n; $('ctxNote').textContent = n ? `채운 매스 ${n}개` : ''; };
   $('ctxFill').onclick = async () => {
     const M = S.model; if (!M) return toast('먼저 모형을 만들어 주세요.', 'warn');
     const btn = $('ctxFill'); btn.classList.add('busy'); btn.querySelector('small').textContent = '위성사진 읽는 중…';
     try {
+      ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); // 다시 채우면 이전 것은 바꿔치기
       const n = await fillContext(M);
       btn.querySelector('small').textContent = '위성에서 지어진 땅을 찾아 주변 크기·높이로';
       if (!n) toast('채울 빈 땅을 못 찾았어요. 이미 건물 데이터가 충분하거나, 위성사진이 녹지·물로 보여요.'); else { toast(`빈 땅 ${n}곳에 주변과 어울리는 매스를 채웠어요. 마음에 안 드는 건 눌러서 Del로 지워요.`, 'ok'); window.SFX && SFX.play('ok'); }
@@ -3179,7 +3223,7 @@ function massLayout(sp) {
   };
   $('ctxClear').onclick = () => { pushHist(); ext().forEach(x => { if (x.kind === 'ctx') x.off = true; }); syncCtx(); liveRebuild(); };
   // ③ 원하는 매스
-  const prev = () => { const sp = parseMass($('massTxt').value); $('massPrev').innerHTML = sp ? `<b>${sp.label}</b> · [놓기] 후 3D에서 클릭` : '적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.'; return sp; };
+  const prev = () => { const sp = parseMass($('massTxt').value); card.querySelectorAll('.mex button').forEach(b => b.classList.toggle('on', !!sp && b.querySelector('b').textContent === sp.name)); $('massPrev').innerHTML = sp ? `<b>${sp.label}</b> · [놓기] 후 3D에서 클릭` : '적고 [놓기]를 누른 뒤 3D 화면에서 놓을 곳을 클릭하세요.'; return sp; };
   $('massTxt').addEventListener('input', prev);
   const go = sp => {
     if (!sp) return toast('어떤 매스인지 적어 주세요. 예: 20층 아파트 3동', 'warn');

@@ -530,7 +530,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 <link rel="stylesheet" href="assets/fab.css?v=21">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=47">
+<link rel="stylesheet" href="assets/theme.css?v=48">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgRefract" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.028" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="1.6" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -779,9 +779,9 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
       </div>
       <div class="hint" id="fixHint"></div>
       <div class="mymodel">
-        <input type="file" id="mdlFile" accept=".glb,.gltf,.obj,.stl" hidden>
+        <input type="file" id="mdlFile" accept=".glb,.gltf,.obj,.stl,.dae,.3dm,.skp,.blend" hidden>
         <button class="btn" id="mdlBtn" style="width:100%;justify-content:center"><svg class="i"><use href="#i-up"/></svg>내 모델 파일 올리기</button>
-        <div class="hint" style="margin-top:6px">GLB · OBJ · STL. 올린 뒤 3D 화면에서 건물을 눌러 <b>내 모델로 바꾸기</b>, 또는 <b>빈 곳에 놓기</b>를 골라요.</div>
+        <div class="hint" style="margin-top:6px">GLB · OBJ · STL · <b>3DM(라이노)</b> · <b>DAE(스케치업 내보내기)</b>. 블렌더·스케치업 원본은 변환 안내가 떠요. 올린 뒤 3D 화면에서 건물을 눌러 <b>내 모델로 바꾸기</b>, 또는 <b>빈 곳에 놓기</b>를 골라요.</div>
         <div id="mdlList"></div>
       </div>
       <div id="editSum"></div>
@@ -2535,7 +2535,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=51"></script>
+<script src="assets/fab.js?v=53"></script>
 <script src="assets/sfx.js?v=20"></script>
 </body>
 </html>

@@ -299,3 +299,12 @@ header .logo{width:34px!important;height:34px!important;background:none!importan
 header .logo svg.panlogo{width:34px!important;height:34px!important;display:block}
 .panword{font-family:Inter,Pretendard,sans-serif!important;font-weight:800!important;letter-spacing:.12em!important;color:#f4f4f6!important;font-size:16px!important;display:flex;align-items:baseline;gap:7px;margin:0}
 .panword i{font-style:normal;font-family:Pretendard,sans-serif;font-weight:700;letter-spacing:0;font-size:12.5px;color:var(--lav,#c9b8f5)}
+
+/* v3.2 원하는 매스 예시 카드 (블렌더 렌더) */
+.refine2 .mex{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.refine2 .mex button{display:flex;flex-direction:column;align-items:stretch;gap:1px;padding:0 0 9px;border:0;border-radius:14px;background:rgb(255 255 255/.05)!important;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)!important;text-align:left;cursor:pointer;overflow:hidden;transition:transform .25s var(--spring),box-shadow .2s}
+.refine2 .mex button:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px var(--lav)}
+.refine2 .mex button.on{box-shadow:inset 0 0 0 2px var(--lav)}
+.refine2 .mex img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;background:radial-gradient(90% 80% at 50% 45%,#23252b,#121317)}
+.refine2 .mex b{padding:7px 10px 0;font-size:12.5px;color:#fff}
+.refine2 .mex small{padding:0 10px;font-size:11px;color:var(--sub);font-family:var(--num,inherit)}
