@@ -266,8 +266,10 @@ async function nestPieces(items, W, H, margin, gap, onProg, opt = {}) {
     let done = false;
     for (let si = startOf[it.shapeKey] || 0; si < sheets.length && !done; si++) {
       const sh = sheets[si]; if (sh.full) continue;
+      if (opt.fast && (sh.fails || 0) > 150) continue;   // 조각이 아주 많을 땐: 여러 번 실패한 판은 닫아서 다시 훑지 않음 (속도)
       const best = tryOn(sh, it, mks);
       if (best) { put(sh, it, best.mk, best.X, best.Y); if (it.shapeKey) startOf[it.shapeKey] = si; done = true; }
+      else if (opt.fast) sh.fails = (sh.fails || 0) + 1;
     }
     if (!done) {
       const sh = newSheet(), best = tryOn(sh, it, mks);
@@ -381,10 +383,10 @@ const NEST_ORDERS = [
 ];
 async function nestBest(items, W, H, margin, gap, onProg, tries, keep) {
   // 조각이 아주 많으면(산 지형 등) 격자를 거칠게, 정렬은 한 가지로만 → 몇 시간 걸리던 계산이 몇 분 안으로
-  const heavy = items.length > 2500, n = tries || (heavy ? 1 : items.length > 600 ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
+  const heavy = items.length > 1200, mid = !heavy && items.length > 400, n = tries || (heavy ? 1 : mid ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
   let best = null;
   for (let k = 0; k < n; k++) {
-    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache, keep, fine: heavy ? 150 : undefined });
+    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache, keep, fine: heavy ? 300 : mid ? 360 : undefined, fast: heavy });
     const score = sh.length * 10 + (sh.length ? sh.at(-1).use : 0);
     if (!best || score < best.score) best = { sh, score, k };
   }
