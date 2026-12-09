@@ -2361,7 +2361,7 @@ document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => setCam(b.
 // 조립 단계 / 분해 보기
 function applyStack() {
   if (!R || !R.layers) return;
-  const upto = +$('stackR').value, gap = (+$('expR').value / 100) * R.t * 5;
+  const upto = +$('stackR').value, gap = Math.max((+$('expR').value / 100) * R.t * 5, R.liftGap || 0);
   R.layers.forEach((lg, k) => { lg.visible = k <= upto; lg.position.y = k * (R.t + gap); });
   $('stackO').textContent = `L${upto}`; $('expO').textContent = $('expR').value;
   R.dirty = true;
@@ -2585,7 +2585,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=88"></script>
+<script src="assets/fab.js?v=89"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/asm.js?v=3"></script>
 <script src="assets/vid.js?v=3"></script>

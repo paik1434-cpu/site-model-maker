@@ -748,6 +748,9 @@ function applyView() {
       const prevL = o.userData.liftApplied || 0; o.position.y += lift - prevL; o.userData.liftApplied = lift;
     }
   });
+  // 매스를 띄우면 대지 판도 한 장씩 벌어져서 같이 떠오름 (맨 위 판이 매스 높이의 60%만큼)
+  R.liftGap = R.layers && R.layers.length > 1 ? lift * .6 / (R.layers.length - 1) : 0;
+  if (R.layers && typeof applyStack === 'function') applyStack();
   highlightSel();
   R.dirty = true;
 }
