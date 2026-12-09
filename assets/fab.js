@@ -1052,7 +1052,7 @@ $('mdlFile').onchange = async () => {
       await loadScriptOnce('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/ColladaLoader.js', () => THREE.ColladaLoader);
       const col = new THREE.ColladaLoader().parse(await f.text(), ''); obj = col.scene;
     } else if (ext === '3dm') {   // 라이노 원본 파일
-      const r = await load3dm(f); obj = r.obj; unit3 = r.unit; // rhino3dm이 이미 Y-up으로 바꿔 줌
+      const r = await load3dm(f); obj = r.obj; unit3 = r.unit; zUp = true; // 라이노는 Z가 위 (rhino3dm은 좌표를 그대로 줌) → 세워서 땅에 눕힘
     } else throw new Error(nativeHelp(ext));
     setProgress(66, '모델 가볍게 만드는 중…'); await yieldUI();
     const opt = optimizeModel(obj); obj = opt.obj;
