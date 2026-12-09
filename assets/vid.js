@@ -1,10 +1,10 @@
 /* 유튜브 영상: [data-yt] 를 누르면 화면 가운데 큰 창으로 재생 (누르기 전에는 유튜브에 아무것도 안 불러옴) */
 (function () {
   const st = document.createElement('style');
-  st.textContent = `.ytm{position:fixed;inset:0;z-index:99999;background:rgba(8,9,12,.82);display:flex;align-items:center;justify-content:center;padding:4vw;animation:ytf .18s ease-out}
-.ytm .ytb{position:relative;width:min(1100px,100%);aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;box-shadow:0 20px 70px rgba(0,0,0,.6)}
+  st.textContent = `.ytm{position:fixed;inset:0;z-index:99999;background:rgba(8,9,12,.82);display:flex;align-items:center;justify-content:center;padding:2vw;animation:ytf .18s ease-out}
+.ytm .ytb{position:relative;width:min(96vw,calc(86vh*16/9));aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;box-shadow:0 20px 70px rgba(0,0,0,.6)}
 .ytm iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.ytm .ytx{position:absolute;top:-44px;right:0;background:#fff;color:#111;border:0;border-radius:999px;padding:8px 14px;font:700 13px system-ui,sans-serif;cursor:pointer}
+.ytm .ytx{position:absolute;top:-46px;right:0;background:#fff;color:#111;border:0;border-radius:999px;padding:8px 14px;font:700 13px system-ui,sans-serif;cursor:pointer}
 @media(max-width:700px){.ytm .ytx{top:-42px}}
 .ytend{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;background:rgba(10,11,14,.82);color:#fff;animation:ytf .5s ease-out}
 .ytend b{font-size:clamp(18px,2.6vw,28px);letter-spacing:-.02em}
