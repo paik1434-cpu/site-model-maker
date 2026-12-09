@@ -1338,18 +1338,34 @@ map.on('move', () => { if (!S.shape) updateRect(); });
     document.head.appendChild(s);
   });
   // 먼저 오는 결과부터 바로 보여줌 (한 곳이 느려도 기다리지 않음). Photon이 1.2초 안에 안 오면 OSM 검색을 같이 시작
+  // 대충 적어도 찾기: 못 찾으면 띄어쓰기·군더더기·별칭을 바꿔 가며 다시 찾아봄
+  const ALIAS = { '남산타워': 'N서울타워', '엔서울타워': 'N서울타워', '서울타워': 'N서울타워', '롯데타워': '롯데월드타워', 'ddp': '동대문디자인플라자', '디디피': '동대문디자인플라자', '북촌': '북촌한옥마을', '경복궁역': '경복궁역', '코엑스': '코엑스', '서울대': '서울대학교', '연대': '연세대학교', '고대': '고려대학교', '홍대': '홍대입구역', '이대': '이화여자대학교', '한양대': '한양대학교', '카이스트': '한국과학기술원', '해운대': '해운대해수욕장', '광안리': '광안리해수욕장', '제주공항': '제주국제공항', '김포공항': '김포국제공항' };
+  const variants = key => {
+    const out = [], add = v => { v = (v || '').trim(); if (v && v.toLowerCase() !== key.toLowerCase() && !out.includes(v)) out.push(v); };
+    const NOISE = /(근처|부근|주변|쪽|앞|맛집|카페|어디|어딘가|가는길|위치|동네|일대|인근|에서|으로|이라는|라는|이요|요)$/;
+    const toks = key.split(/s+/).filter(Boolean).map(t => t.replace(NOISE, '')).filter(Boolean);
+    const low = key.replace(/s+/g, '').toLowerCase();
+    if (ALIAS[low]) add(ALIAS[low]);
+    toks.forEach(t => { if (ALIAS[t.toLowerCase()]) add(ALIAS[t.toLowerCase()]); });
+    add(toks.join(' ')); add(toks.join(''));
+    if (toks.length > 1) { add(toks.slice(0, -1).join(' ')); add(toks.slice().sort((a, b) => b.length - a.length)[0]); }
+    // 끝 글자 하나씩 줄여서 (오타·미완성 단어)
+    const w = toks[toks.length - 1] || ''; if (/[가-힣]/.test(w) && w.length >= 3) add(toks.slice(0, -1).concat(w.slice(0, -1)).join(' '));
+    return out.slice(0, 5);
+  };
   const search = async key => {
     const cm = key.match(/^s*(-?d{1,2}(?:.d+)?)s*[, ]s*(-?d{1,3}(?:.d+)?)s*$/);
     if (cm && Math.abs(+cm[1]) <= 90 && Math.abs(+cm[2]) <= 180) { seq++; render([{ name: cm[1] + ', ' + cm[2], sub: '입력한 좌표로 이동', lat: +cm[1], lon: +cm[2], icon: 'place', src: '' }], key); return; }
     const my = ++seq; if (ac) ac.abort(); ac = new AbortController();
     const sig = ac.signal, bar = $('searchbar'); bar.classList.add('loading');
-    const got = { v: [], p: null, n: null, o: [] }; let left = 3, shown = false, fails = 0;
+    const got = { v: [], p: null, n: null, o: [], f: [] }; let left = 3, shown = false, fails = 0, fz = false, cnt = 0;
     const paint = () => {
       if (my !== seq) return;
-      const seen = new Set(), src = [...got.v, ...got.o, ...(got.p && got.p.length ? got.p : got.n || [])];
+      const seen = new Set(), src = [...got.v, ...got.o, ...(got.p && got.p.length ? got.p : got.n || []), ...got.f];
       const c = map.getCenter(), dist = it => Math.hypot(it.lat - c.lat, (it.lon - c.lng) * Math.cos(c.lat * Math.PI / 180));
       const list = src.filter(it => { const k = it.name + '|' + it.lat.toFixed(2); if (seen.has(k)) return false; seen.add(k); return true; }).sort((x, y) => dist(x) - dist(y)).slice(0, 8); // 지금 보는 지도에서 가까운 곳부터
-      if (list.length || left === 0) { render(list, key); shown = true; }
+      cnt = list.length;
+      if (list.length || (left === 0 && !fz)) { render(list, key); shown = true; }
     };
     const fin = () => { left--; if (left === 0 && my === seq) bar.classList.remove('loading'); paint(); };
     vworld(key).then(r => { got.v = r || []; }).catch(() => { }).then(fin);
@@ -1365,7 +1381,20 @@ map.on('move', () => { if (!S.shape) updateRect(); });
       photon(key, sig).then(r => { got.p = r; if (!r.length) startN(); }).catch(e => { if (my !== seq) return; fails++; downUntil = Date.now() + 60000; got.p = []; startN(); }).then(() => { clearTimeout(hedge); fin(); });
     }
     // OSM 결과는 별도로 도착하므로, 끝날 때 한 번 더 그림
-    const waitN = setInterval(() => { if (my !== seq) return clearInterval(waitN); if (!nStarted || got.n !== null) { clearInterval(waitN); paint(); if (!shown) render([], key, fails >= 3 ? '검색 서버에 연결이 안 돼요. 인터넷이나 학교 망을 확인하고, 아래 지도를 직접 끌어서 찾아 주세요.' : ''); bar.classList.remove('loading'); } }, 250);
+    const finish = () => { if (my !== seq) return; paint(); if (!shown) render([], key, fails >= 3 ? '검색 서버에 연결이 안 돼요. 인터넷이나 학교 망을 확인하고, 아래 지도를 직접 끌어서 찾아 주세요.' : ''); bar.classList.remove('loading'); };
+    const fuzzy = async () => {
+      fz = true;
+      try {
+        for (const v of variants(key)) {
+          if (my !== seq || cnt >= 3) break;
+          const rs = await Promise.all([vworld(v), openmeteo(v, sig).catch(() => []), photon(v, sig).catch(() => [])]);
+          rs.flat().forEach(it => { it.src = '비슷'; it.sub = '비슷한 검색어 ' + v + (it.sub ? ' · ' + it.sub : ''); got.f.push(it); });
+          paint();
+        }
+      } catch (e) { }
+      fz = false; finish();
+    };
+    const waitN = setInterval(() => { if (my !== seq) return clearInterval(waitN); if (!nStarted || got.n !== null) { clearInterval(waitN); paint(); if (cnt < 3 && variants(key).length) fuzzy(); else finish(); } }, 250);
   };
   q.addEventListener('input', () => {
     clearTimeout(timer); const key = q.value.trim();
