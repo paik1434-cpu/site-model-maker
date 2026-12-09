@@ -380,10 +380,11 @@ const NEST_ORDERS = [
   (a, b) => (b.bw + b.bh) - (a.bw + a.bh) || b.bw * b.bh - a.bw * a.bh,
 ];
 async function nestBest(items, W, H, margin, gap, onProg, tries, keep) {
-  const n = tries || (items.length > 600 ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
+  // 조각이 아주 많으면(산 지형 등) 격자를 거칠게, 정렬은 한 가지로만 → 몇 시간 걸리던 계산이 몇 분 안으로
+  const heavy = items.length > 2500, n = tries || (heavy ? 1 : items.length > 600 ? 2 : items.length > 150 ? 3 : 4), cache = new Map();
   let best = null;
   for (let k = 0; k < n; k++) {
-    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache, keep });
+    const sh = await nestPieces(items, W, H, margin, gap, p => onProg && onProg((k + p) / n), { order: NEST_ORDERS[k], cache, keep, fine: heavy ? 150 : undefined });
     const score = sh.length * 10 + (sh.length ? sh.at(-1).use : 0);
     if (!best || score < best.score) best = { sh, score, k };
   }
@@ -733,8 +734,8 @@ function applyView() {
     if (o.userData.terrain) o.visible = S.view !== 'mass';
     if (o.userData.bld) {
       o.visible = S.view !== 'site';
-      if (o.userData.baseY == null) o.userData.baseY = o.position.y;
-      o.position.y = o.userData.baseY + lift;
+      // 절대값(baseY+lift)으로 덮어쓰면, 기즈모 받침(pivot) 아래 좌표계에 있을 때 모델이 아래로 튐 → 바뀐 양만 더함 (어느 좌표계든 안전)
+      const prevL = o.userData.liftApplied || 0; o.position.y += lift - prevL; o.userData.liftApplied = lift;
     }
   });
   highlightSel();
@@ -779,11 +780,11 @@ function buzz(ms = 6) { try { navigator.vibrate && navigator.vibrate(ms); } catc
 function popMesh(m) { const t0 = performance.now(), sy = m.userData.sy || (m.userData.sy = m.scale.y); fxAdd(now => { const t = Math.min(1, (now - t0) / 380); m.scale.y = sy * (1 + .09 * Math.exp(-5 * t) * Math.sin(t * Math.PI * 2.6)); if (t >= 1) { m.scale.y = sy; return false; } }); }
 function dropMesh(m, y0) { const t0 = performance.now(), y1 = m.position.y, sy = m.userData.sy || m.scale.y; fxAdd(now => { const t = Math.min(1, (now - t0) / 240); m.position.y = y0 + (y1 - y0) * (1 - t) * (1 - t); m.scale.y = sy * (t > .65 ? 1 - .06 * Math.sin((t - .65) / .35 * Math.PI) : 1); if (t >= 1) { m.position.y = y0; m.scale.y = sy; return false; } }); }
 function meshOf(key) { return massMeshes().find(m => m.userData.key === key); }
-function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {}, mv: e.mv || {}, ext: e.ext || [] }); }
+function snapEdit() { const e = S.edit; return JSON.stringify({ del: [...e.del], h: e.h, repl: e.repl, add: e.add, roof: e.roof || {}, mv: e.mv || {}, ext: e.ext || [], rd: e.rd || [], rw: e.rw || {} }); }
 function pushHist() { if (!S.edit) return; FX.hist.push(snapEdit()); if (FX.hist.length > 60) FX.hist.shift(); }
 function undoEdit() {
   const j = FX.hist.pop(); if (!j) { toast('되돌릴 게 없어요.'); return; }
-  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof, mv: o.mv || {}, ext: o.ext || [] };
+  const o = JSON.parse(j); S.edit = { del: new Set(o.del), h: o.h, repl: o.repl, add: o.add, roof: o.roof, mv: o.mv || {}, ext: o.ext || [], rd: o.rd || [], rw: o.rw || {} };
   toast('한 단계 되돌렸어요.', 'ok'); liveRebuild();
 }
 function initPicking() {
@@ -799,7 +800,7 @@ function initPicking() {
     if (e.target !== el || e.button !== 0) return;
     if (window.__tc && __tc.axis && __tc.object) return; // 기즈모 손잡이 위
     down = [e.clientX, e.clientY];
-    if (S.placing || e.ctrlKey || e.metaKey) return;
+    if (S.placing || S.roadMode || e.ctrlKey || e.metaKey) return;
     setRay(e);
     const m = pickMass();
     if (!m || e.shiftKey || !(m.userData.b.placed || (S.sel === m.userData.key && !(S.multi && S.multi.size)))) {
@@ -819,7 +820,7 @@ function initPicking() {
     FX.drag = { m, b: m.userData.b, plane, par, start: par.worldToLocal(p.clone()), base: m.position.clone(), target: m.position.clone().setY(m.position.y + 1.2), moved: false, x0: e.clientX, y0: e.clientY };
     if (S.sel !== m.userData.key || (S.multi && S.multi.size)) { S.multi = new Set(); S.sel = m.userData.key; highlightSel(); renderSel(); buzz(); }
     el.style.cursor = 'grabbing';
-    fxAdd(() => { const d = FX.drag; if (!d || d.m !== m) return false; m.position.lerp(d.target, .32); });
+    fxAdd(() => { const d = FX.drag; if (!d || d.m !== m) return false; if (m.parent !== d.par) return false; /* 기즈모가 붙으면서 부모가 바뀌면 좌표계가 달라지니 멈춤 */ m.position.lerp(d.target, .32); });
   }, { capture: true });
   window.addEventListener('pointermove', e => {
     if (marq) {
@@ -879,6 +880,9 @@ function initPicking() {
     const d = FX.drag;
     if (d) {
       FX.drag = null; el.style.cursor = 'grab';
+      if (d.m.parent !== d.par) {   // 누르는 사이 기즈모 받침(pivot)으로 옮겨졌으면: 원래 자리로 정확히 되돌리고 끝 (이전엔 다른 좌표를 덮어써서 모델이 멀리 날아갔음)
+        const w0 = d.par.localToWorld(d.base.clone()); d.m.position.copy(d.m.parent.worldToLocal(w0)); R.dirty = true; return;
+      }
       const dx = d.target.x - d.base.x, dz = d.target.z - d.base.z;
       d.m.position.x = d.target.x; d.m.position.z = d.target.z; dropMesh(d.m, d.base.y);
       if (d.moved && Math.hypot(dx, dz) > .05) {
@@ -892,6 +896,7 @@ function initPicking() {
     }
     if (e.target !== el || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     setRay(e);
+    if (S.roadMode) { const hit = groundHit(); if (hit && window.__roadClick) window.__roadClick(hit.point); return; }
     if (S.placing) {
       const pm = pickMass(), pb = pm && pm.userData.b;
       if (pb && S.model) {   // 매스를 누르면: 그 매스를 없애고 같은 자리·같은 각도에 모델을 놓음
@@ -1471,6 +1476,45 @@ function replaceReal(b, id) {
   liveRebuild();
 }
 // 원본 파일 대비 몇 분의 1인지: 파일 단위와 상관없이 (원본 축척 × 크기 배율) ÷ 모형 축척
+// 모델을 위에서 본 실제 윤곽(실루엣): 사각형 큰 틀이 아니라 모델 모양대로 등고 파기·소켓·각인을 하기 위함
+const FP_CACHE = new WeakMap();
+function modelFootprint(md, rx, rz) {
+  const key = (rx || 0).toFixed(3) + '|' + (rz || 0).toFixed(3);
+  let c = FP_CACHE.get(md); if (!c) FP_CACHE.set(md, c = {}); if (key in c) return c[key];
+  let ring = null;
+  try {
+    md.obj.updateMatrixWorld(true);
+    const e = new THREE.Euler(rx || 0, 0, rz || 0, 'YXZ'), v = new THREE.Vector3(), P = [];
+    let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9;
+    md.obj.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const g = o.geometry, pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld).applyEuler(e); P.push(v.x, v.z); if (v.x < mnx) mnx = v.x; if (v.x > mxx) mxx = v.x; if (v.z < mnz) mnz = v.z; if (v.z > mxz) mxz = v.z; } });
+    const N = 150, s = Math.max(mxx - mnx, mxz - mnz) / N || 1, pad = 2, w = Math.ceil((mxx - mnx) / s) + pad * 2 + 1, hh = Math.ceil((mxz - mnz) / s) + pad * 2 + 1, grid = new Float32Array(w * hh);
+    const cx = x => Math.floor((x - mnx) / s) + pad, cz = z => Math.floor((z - mnz) / s) + pad;
+    for (let t = 0; t + 5 < P.length; t += 6) {   // 삼각형을 칸에 칠하기
+      const ax = P[t], az = P[t + 1], bx = P[t + 2], bz = P[t + 3], qx = P[t + 4], qz = P[t + 5];
+      const x0 = Math.min(cx(ax), cx(bx), cx(qx)), x1 = Math.max(cx(ax), cx(bx), cx(qx)), z0 = Math.min(cz(az), cz(bz), cz(qz)), z1 = Math.max(cz(az), cz(bz), cz(qz));
+      const den = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
+      if (x1 - x0 < 2 && z1 - z0 < 2) { for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) grid[zz * w + xx] = 1; continue; }
+      if (Math.abs(den) < 1e-12) { for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) grid[zz * w + xx] = 1; continue; }
+      for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
+        const px = mnx + (xx - pad + .5) * s, pz = mnz + (zz - pad + .5) * s, l1 = ((bz - qz) * (px - qx) + (qx - bx) * (pz - qz)) / den, l2 = ((qz - az) * (px - qx) + (ax - qx) * (pz - qz)) / den, l3 = 1 - l1 - l2, eps = -.5 * s / Math.sqrt(Math.abs(den));
+        if (l1 >= eps && l2 >= eps && l3 >= eps) grid[zz * w + xx] = 1;
+      }
+    }
+    // 한 칸 부풀려 틈 메우기
+    const g2 = new Float32Array(grid); for (let zz = 1; zz < hh - 1; zz++) for (let xx = 1; xx < w - 1; xx++) if (grid[zz * w + xx]) { g2[zz * w + xx - 1] = g2[zz * w + xx + 1] = g2[(zz - 1) * w + xx] = g2[(zz + 1) * w + xx] = 1; }
+    const polys = d3.contours().size([w, hh]).thresholds([.5])(g2)[0].coordinates;
+    let best = null, ba = 0; for (const poly of polys) { const r = poly[0]; let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } a = Math.abs(a / 2); if (a > ba) { ba = a; best = r; } }
+    if (best && best.length > 3) {
+      let pts = best.slice(0, -1).map(([gx, gz]) => [mnx + (gx - pad) * s, mnz + (gz - pad) * s]);
+      // 점 줄이기 (Ramer–Douglas–Peucker, 허용 오차 ≈ 칸 크기의 0.7배)
+      const tol = s * .7, simp = (a, b0, b1, out) => { let md2 = 0, mi = -1; const [x1, y1] = a[b0], [x2, y2] = a[b1], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; for (let i = b0 + 1; i < b1; i++) { const d = Math.abs((a[i][0] - x1) * dy - (a[i][1] - y1) * dx) / L; if (d > md2) { md2 = d; mi = i; } } if (md2 > tol) { simp(a, b0, mi, out); simp(a, mi, b1, out); } else out.push(a[b1]); };
+      let fi = 1, fd = 0; pts.forEach((q, i) => { const d = Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1]); if (d > fd) { fd = d; fi = i; } });   // 닫힌 윤곽은 가장 먼 점에서 둘로 나눠 줄임
+      const cl = pts.concat([pts[0]]), out = [pts[0]]; simp(cl, 0, fi, out); simp(cl, fi, pts.length, out); out.pop(); pts = out;
+      if (pts.length >= 4) ring = pts;
+    }
+  } catch (err) { console.warn('footprint', err); }
+  c[key] = ring; return ring;
+}
 // 기울인(X·Z) 모델의 위에서 본 크기와 높이 (모델 단위, 바닥 가운데 기준 → 가장 낮은 점이 땅에 닿게). Y 회전은 호출한 쪽에서 처리
 function tiltExt(md, rx, rz) {
   if (!rx && !rz) return { w: md.size.x, d: md.size.z, h: md.size.y };
