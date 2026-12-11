@@ -1628,7 +1628,7 @@ function fabRunVisible(M) {
   if (fabBusy) { setProgress(1, '모형을 다시 계산하는 중… 끝나면 바로 이어서 해요'); b && b.classList.add('on'); fabIdleT = setTimeout(() => { if (S.tab === 'vSheets') fabRunVisible(S.model); }, 800); return; }
   setProgress(1, '제작 파일 준비 시작…'); b && b.classList.add('on');
   fabEnsure(M, true).then(() => { fabVisTry = 0; }).catch(e => {
-    if (e && e.message === 'cancel' && fabVisTry++ < 6) { setTimeout(() => { if (S.tab === 'vSheets') fabRunVisible(S.model); }, 400); return; }
+    if (e && e.message === 'cancel' && fabVisTry++ < 40) { setTimeout(() => { if (S.tab === 'vSheets') fabRunVisible(S.model); }, 400); return; }
     if (sb) sb.innerHTML = '<div class="fabwait"><b>제작 파일을 만들지 못했어요</b><span>' + (e && e.message ? e.message : '알 수 없는 오류') + ' — 아래 버튼으로 다시 시도하세요.</span><button class="btn pri" id="fabRetry">다시 계산</button></div>';
     const rb = $('fabRetry'); if (rb) rb.onclick = () => { fabVisTry = 0; fabRunVisible(S.model); };
   }).finally(() => { if (!(S.model && S.model.laser && S.model.laser.pending)) { b && b.classList.remove('on'); setProgress(100, '완성!'); setTimeout(() => { $('busy') && $('busy').classList.remove('on'); }, 50); } });
@@ -1987,9 +1987,10 @@ function splitForNest(pieces, st) {
       : `<b>판 아끼기 꺼짐</b><span>속 비우기를 켜면 판이 보통 절반 이하로 줄어요.</span><button class="btn pri" id="saveOn">판 아끼기 켜기</button>`;
     top.parentNode.insertBefore(box, top);
     box.querySelectorAll('[data-split]').forEach(b => b.onclick = () => {
-      fabStore.set('smm_split', b.dataset.split); L.pending = true; FAB_GEN++;
-      const bz = $('busy'); bz && bz.classList.add('on');
-      fabEnsure(M, true).catch(() => { }).finally(() => { bz && bz.classList.remove('on'); setProgress(100, '완성!'); });
+      // 계산 중에 눌러도 안전하게: 이전 계산이 취소돼도 자동으로 새로 시작하고, 실패하면 오류와 [다시 계산] 버튼을 보여줘요 (예전엔 오류를 숨기고 100%에서 멈췄어요)
+      fabStore.set('smm_split', b.dataset.split); L.pending = true; FAB_GEN++; fabVisTry = 0;
+      box.querySelectorAll('[data-split]').forEach(x => x.classList.toggle('on', x === b));
+      fabRunVisible(M);
     });
     const on = $('saveOn'); if (on) on.onclick = () => { $('hollow').checked = true; $('hollow').dispatchEvent(new Event('change')); if (S.data) rebuild(); };
   };
