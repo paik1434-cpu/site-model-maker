@@ -802,6 +802,10 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <button class="xbtn" data-proxy="dlAll"><b>판별 SVG</b><small>레이저 프로그램(LightBurn 등)에 바로</small></button>
         <button class="xbtn" data-proxy="dlAsm"><b>쌓는 순서표 CSV</b><small>순서 번호 · 조각 · 판 번호</small></button>
       </div>
+      <label>레이저커팅기 세팅</label>
+      <select id="laserPreset" aria-label="레이저커팅기 세팅"><option value="none">직접 설정</option><option value="yu">영남대 레이저커팅기</option></select>
+      <label class="sw" style="margin-top:6px"><input type="checkbox" id="laserBlank" checked><span>빈 곳 건너뛰기(Enable blank)를 켠다고 보고 시간 계산<small>끄면 빈 곳까지 훑어서 훨씬 오래 걸려요</small></span></label>
+      <div class="hint" id="laserHint"></div>
       <div class="row" style="margin-top:10px">
         <div><label style="margin-top:0">커프 보정 (레이저 선 폭)</label><div class="unit"><input id="kerf" type="number" value="0.15" min="0" max="1" step="0.01"><span>mm</span></div></div>
       </div>
@@ -2696,7 +2700,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=103"></script>
+<script src="assets/fab.js?v=104"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/asm.js?v=3"></script>
 <script src="assets/vid.js?v=4"></script>

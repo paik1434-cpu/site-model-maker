@@ -507,8 +507,8 @@ function solidOf(it, kerf, key, w) {   // 조각마다 한 번만 계산
    · 'outline' = 도로 같은 면은 가장자리 띠(0.3mm)만 / 'fill' = 면 전체
    · 컷선에서 0.2mm 안쪽까지만, 컷 영역 밖으로는 나가지 않음
    · 번호는 지우지 않고, 면·컷선과 겹치면 가까운 빈자리로 옮김 */
-function scanEngraveRings(sheet, W, H, kerf, mode) {
-  const C = W * H > 300000 ? .15 : .1, GW = Math.ceil(W / C), GH = Math.ceil(H / C), N = GW * GH, cells = mm => Math.max(1, Math.round(mm / C));
+function scanEngraveRings(sheet, W, H, kerf, mode, coarse) {
+  const C = coarse || (W * H > 300000 ? .15 : .1), GW = Math.ceil(W / C), GH = Math.ceil(H / C), N = GW * GH, cells = mm => Math.max(1, Math.round(mm / C));
   const mk = () => new Uint8Array(N);
   const disk = r => { const o = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + .5) o.push([dx, dy]); return o; };
   const stampLine = (m, a, b, D) => {
@@ -636,6 +636,55 @@ function scanOf(sheet, W, H, kerf, mode) {   // 판마다 한 번만 계산 (다
   sheet._scan = { key, rings }; return rings;
 }
 
+/* ── 판당 예상 시간 (컷 + 각인) ──
+   컷 = 컷 길이 ÷ 커팅 속도. 각인(스캔) = 스캔 줄마다 헤드가 지나가는 거리 ÷ 스캔 속도 (빈 곳 건너뛰기를 켜면 새기는 구간만) */
+const LASER_PRESETS = {
+  none: { name: '직접 설정' },
+  yu: { name: '영남대 레이저커팅기', scanSpeed: 300, scanGap: .1, power: 10, hint: '파란 레이어 = 스캔(300mm/s · 파워 10% · 간격 0.1mm)으로 고정, 빨강 = 컷. 그래서 각인을 닫힌 도형(스캔 테두리)으로 내보내요. 레이저 프로그램의 레이어 파라미터에서 <b>Enable blank</b>를 체크해야 아래 시간대로 끝나요 (안 하면 빈 곳까지 훑어서 몇 배 오래 걸려요).' }
+};
+function scanSeconds(rings, speed, gap, blank) {
+  const R = rings.map(r => r.map(p => [p[0] / gap, p[1] / gap])); let minY = 1e9, maxY = -1e9;
+  for (const r of R) for (const p of r) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+  let rows = 0, span = 0, seg = 0;
+  for (let j = Math.floor(minY); j <= Math.ceil(maxY); j++) {
+    const y = j + .5, xs = [];
+    for (const r of R) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const a = r[i], b = r[k]; if ((a[1] <= y) !== (b[1] <= y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+    if (xs.length < 2) continue; xs.sort((a, b) => a - b); rows++; span += (xs.at(-1) - xs[0]) * gap;
+    for (let q = 0; q + 1 < xs.length; q += 2) seg += (xs[q + 1] - xs[q]) * gap;
+  }
+  return blank ? seg / speed * 1.3 + rows * .02 : span / speed * 1.3;
+}
+function sheetTime(sheet, W, H, kerf) {
+  let cutLen = 0;
+  for (const e of sheet.items) for (const p of cutPolysOf(e.it, kerf)) for (const r of p) for (let i = 1; i < r.length; i++) cutLen += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
+  const cutSec = cutLen / Math.max(1, +(document.getElementById('speed') || {}).value || 20), P = LASER_PRESETS[S.laserPreset] || LASER_PRESETS.none;
+  let engSec = 0;
+  if (P.scanSpeed) {   // 스캔 고정 레이저: 정리된 각인 도형으로 계산 (견적용이라 거친 격자)
+    const mode = S.engMode !== 'line' ? S.engMode : 'outline', key = [mode, kerf, W, H, S.engW, !!S.labelCut, sheet.items.length].join('~');
+    if (!sheet._scanEst || sheet._scanEst.key !== key) { let rings = []; try { rings = scanEngraveRings(sheet, W, H, kerf, mode, .2); } catch (e) { } sheet._scanEst = { key, rings }; }
+    engSec = scanSeconds(sheet._scanEst.rings, P.scanSpeed, P.scanGap, S.laserBlank !== false);
+  } else {   // 선 각인: 선 길이 ÷ 각인 속도(300mm/s 가정)
+    let len = 0; for (const e of sheet.items) for (const k of ['engrave', 'labels']) for (const l of e.it[k] || []) for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+    engSec = len / 300 * 1.3;
+  }
+  return { cutSec, engSec, cutLen };
+}
+const fmtSec = s => s < 60 ? '1분 미만' : s < 3600 ? Math.round(s / 60) + '분' : (s / 3600).toFixed(1) + '시간';
+function fillSheetTimes(M) {
+  const tok = S._stTok = (S._stTok || 0) + 1, L = M && M.laser; if (!L || L.pending) return;
+  const st = M.st, kerf = settings().kerf, list = L.sheets; let tot = 0, cutTot = 0, done = 0;
+  const stat = document.getElementById('statTime');
+  list.forEach((s, i) => { const el = document.querySelector('[data-stime="' + i + '"]'); if (el) el.textContent = '⏱ 계산 중…'; });
+  let i = 0;
+  const step = () => {
+    if (tok !== S._stTok) return;
+    if (i >= list.length) { if (stat) stat.innerHTML = fmtSec(tot) + (LASER_PRESETS[S.laserPreset].scanSpeed ? '<small> 컷 ' + fmtSec(cutTot) + ' + 각인 ' + fmtSec(tot - cutTot) + '</small>' : ''); return; }
+    const s = list[i], el = document.querySelector('[data-stime="' + i + '"]');
+    try { const t = sheetTime(s, s.bw || st.bedW, s.bh || st.bedH, kerf); tot += t.cutSec + t.engSec; cutTot += t.cutSec; if (el) el.textContent = '⏱ 약 ' + fmtSec(t.cutSec + t.engSec) + ' (컷 ' + fmtSec(t.cutSec) + ' · 각인 ' + fmtSec(t.engSec) + ')'; } catch (e) { if (el) el.textContent = ''; }
+    i++; setTimeout(step, 0);
+  };
+  setTimeout(step, 30);
+}
 function clippedOf(it, kerf, key) {   // 조각마다 한 번만 계산해 두고 다시 써요
   const src = it[key] || [], c = it['_clip_' + key];
   if (c && c.src === src && c.n === src.length && c.kerf === kerf && c.polys === it.polys) return c.lines;
@@ -809,7 +858,7 @@ function renderSheets(M) {
       <div class="stat hl"><div class="k">대지 판</div><div class="v">${tS.length}<small>장</small></div></div>
       <div class="stat hl"><div class="k">판 사용률</div><div class="v">${(useAll * 100).toFixed(0)}<small>%</small></div></div>
       <div class="stat"><div class="k">자르는 길이</div><div class="v">${(laser.cutLen / 1000).toFixed(1)}<small>m</small></div></div>
-      <div class="stat"><div class="k">예상 커팅 시간</div><div class="v">${fmtMin(mins)}</div></div>
+      <div class="stat"><div class="k">예상 작업 시간</div><div class="v" id="statTime">${fmtMin(mins)}</div></div>
     </div>
     <div id="costMain">${costHTML(M)}</div>
   </div>`;
@@ -821,7 +870,7 @@ function renderSheets(M) {
     <span>커프 보정 <b id="kerfNote"></b></span></div>`;
   const sheetCard = (s, i, gi, label) => {
     const names = [...new Set(s.items.map(x => x.it.name || x.it.label))];
-    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em>${s.trim ? `<em class="offtag">자투리 ${s.trim.w.toFixed(0)}×${s.trim.h.toFixed(0)}</em>` : ''}${label === '대지' ? `<button class="bedtag${mixed ? ' mix' : ''}" data-bedpick="${gi}" title="눌러서 이 판 크기를 바꿔요">${bedOfS(s).join('×')}<i>▾</i></button>` : ''}<span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
+    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><span class="stime" data-stime="${i}" style="font-size:11px;opacity:.85;margin:0 6px"></span><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em>${s.trim ? `<em class="offtag">자투리 ${s.trim.w.toFixed(0)}×${s.trim.h.toFixed(0)}</em>` : ''}${label === '대지' ? `<button class="bedtag${mixed ? ' mix' : ''}" data-bedpick="${gi}" title="눌러서 이 판 크기를 바꿔요">${bedOfS(s).join('×')}<i>▾</i></button>` : ''}<span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
       ${sheetSVG(s, ...bedOfS(s), true)}
       <div class="parts">${names.slice(0, 30).join(' ')}${names.length > 30 ? ` 외 ${names.length - 30}개` : ''}</div></div>`;
   };
@@ -849,6 +898,7 @@ function renderSheets(M) {
   html += siteExportHTML(M);
   box.innerHTML = html;
   bindSiteExport(M);
+  fillSheetTimes(M);
   const kerf = () => settings().kerf;
   const showKerf = () => { const k = kerf(); $('kerfNote').textContent = k > 0 ? `${k}mm (받는 파일에만)` : '꺼짐'; };
   showKerf(); $('kerf').oninput = showKerf;
@@ -4144,6 +4194,25 @@ function syncEngUI() {
 document.querySelectorAll('#engSeg button').forEach(b => { b.onclick = () => { S.engMode = b.dataset.v; S.engSolid = S.engMode !== 'line'; fabStore.set('smm_engmode', S.engMode); syncEngUI(); toast(S.engMode === 'line' ? '각인을 선으로 내보내요.' : S.engMode === 'outline' ? '각인을 스캔용 테두리로 내보내요.' : '각인을 스캔용 면으로 내보내요.', 'ok'); }; });
 { const w = $('engW'); if (w) w.onchange = () => { S.engW = Math.min(1, Math.max(.1, +w.value || .3)); fabStore.set('smm_engw', S.engW); syncEngUI(); }; }
 setTimeout(syncEngUI, 0);
+/* 레이저커팅기 세팅: 영남대 = 파란 레이어 스캔 고정 → 각인을 스캔용으로, 시간도 그 기준으로 */
+S.laserPreset = fabStore.get('smm_laserpreset', 'none'); if (!LASER_PRESETS[S.laserPreset]) S.laserPreset = 'none';
+S.laserBlank = fabStore.get('smm_laserblank', '1') !== '0';
+function syncLaserUI() {
+  const sel = $('laserPreset'), P = LASER_PRESETS[S.laserPreset];
+  if (sel) sel.value = S.laserPreset;
+  const h = $('laserHint'); if (h) h.innerHTML = P.hint || '각인은 선으로 내보내요. 레이저 프로그램에서 파란 레이어를 직접 설정해 쓰세요.';
+  const b = $('laserBlank'); if (b) { b.checked = S.laserBlank; b.closest('label').style.display = P.scanSpeed ? '' : 'none'; }
+}
+if ($('laserPreset')) $('laserPreset').onchange = e => {
+  S.laserPreset = e.target.value; fabStore.set('smm_laserpreset', S.laserPreset);
+  if (LASER_PRESETS[S.laserPreset].scanSpeed && S.engMode === 'line') { S.engMode = 'outline'; S.engSolid = true; fabStore.set('smm_engmode', 'outline'); syncEngUI(); }
+  syncLaserUI(); S.model && fillSheetTimes(S.model);
+  toast(S.laserPreset === 'yu' ? '영남대 레이저커팅기 세팅이에요. 각인을 스캔용 테두리로 내보내요.' : '직접 설정으로 바꿨어요.', 'ok');
+};
+if ($('laserBlank')) $('laserBlank').onchange = e => { S.laserBlank = e.target.checked; fabStore.set('smm_laserblank', S.laserBlank ? '1' : '0'); S.model && fillSheetTimes(S.model); };
+if ($('speed')) $('speed').addEventListener('change', () => S.model && fillSheetTimes(S.model));
+document.querySelectorAll('#engSeg button').forEach(b => b.addEventListener('click', () => setTimeout(() => S.model && fillSheetTimes(S.model), 0)));
+setTimeout(syncLaserUI, 0);
 setTimeout(syncStampUI, 0);   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
 const stampTxt = () => 'SCALE 1:' + settings().scale;
 const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };
