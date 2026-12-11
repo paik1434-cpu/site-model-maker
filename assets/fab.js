@@ -501,6 +501,141 @@ function solidOf(it, kerf, key, w) {   // 조각마다 한 번만 계산
   it['_solid_' + key] = { src, n: src.length, kerf, w, polys: it.polys, rings };
   return rings;
 }
+/* ── 스캔용 각인(학교 레이저처럼 파란 레이어가 '스캔'으로 고정된 곳) ──
+   판 한 장을 0.1mm 격자로 그려서 정리한 뒤 닫힌 윤곽으로 되돌려요.
+   · 겹친 도로 줄무늬(채움선)를 하나의 도로 모양으로 합치고, 줄 끝의 삐죽한 부분은 정리
+   · 'outline' = 도로 같은 면은 가장자리 띠(0.3mm)만 / 'fill' = 면 전체
+   · 컷선에서 0.2mm 안쪽까지만, 컷 영역 밖으로는 나가지 않음
+   · 번호는 지우지 않고, 면·컷선과 겹치면 가까운 빈자리로 옮김 */
+function scanEngraveRings(sheet, W, H, kerf, mode) {
+  const C = W * H > 300000 ? .15 : .1, GW = Math.ceil(W / C), GH = Math.ceil(H / C), N = GW * GH, cells = mm => Math.max(1, Math.round(mm / C));
+  const mk = () => new Uint8Array(N);
+  const disk = r => { const o = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + .5) o.push([dx, dy]); return o; };
+  const stampLine = (m, a, b, D) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / (C * .5)));
+    for (let k = 0; k <= n; k++) { const x = Math.floor((a[0] + (b[0] - a[0]) * k / n) / C), y = Math.floor((a[1] + (b[1] - a[1]) * k / n) / C); for (const [dx, dy] of D) { const i = x + dx, j = y + dy; if (i >= 0 && j >= 0 && i < GW && j < GH) m[j * GW + i] = 1; } }
+  };
+  const stampLines = (m, lines, rc) => { const D = disk(rc); for (const l of lines) for (let i = 1; i < l.length; i++) stampLine(m, l[i - 1], l[i], D); };
+  const evenodd = rings => {
+    const m = mk(), R = rings.map(r => r.map(p => [p[0] / C, p[1] / C]));
+    for (let j = 0; j < GH; j++) {
+      const y = j + .5, xs = [];
+      for (const r of R) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const a = r[i], b = r[k]; if ((a[1] <= y) !== (b[1] <= y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+      xs.sort((a, b) => a - b);
+      for (let q = 0; q + 1 < xs.length; q += 2) for (let x = Math.max(0, Math.ceil(xs[q] - .5)); x < Math.min(GW, xs[q + 1] - .5 + 1e-9); x++) m[j * GW + x] ^= 1;
+    }
+    return m;
+  };
+  const win = (m, r, all) => {   // 정사각 창 침식/팽창 (분리형 슬라이딩 합)
+    const w = 2 * r + 1, tmp = new Uint8Array(N), out = mk();
+    for (let j = 0; j < GH; j++) { let s = 0; const o = j * GW; for (let i = -r; i <= r; i++) s += (i >= 0 && i < GW) ? m[o + i] : 0; for (let i = 0; i < GW; i++) { tmp[o + i] = all ? (s === w ? 1 : 0) : (s > 0 ? 1 : 0); const a = i + r + 1, b = i - r; s += (a < GW ? m[o + a] : 0) - (b >= 0 ? m[o + b] : 0); } }
+    for (let i = 0; i < GW; i++) { let s = 0; for (let j = -r; j <= r; j++) s += (j >= 0 && j < GH) ? tmp[j * GW + i] : 0; for (let j = 0; j < GH; j++) { out[j * GW + i] = all ? (s === w ? 1 : 0) : (s > 0 ? 1 : 0); const a = j + r + 1, b = j - r; s += (a < GH ? tmp[a * GW + i] : 0) - (b >= 0 ? tmp[b * GW + i] : 0); } }
+    return out;
+  };
+  const erode = (m, r) => win(m, r, true), dilate = (m, r) => win(m, r, false);
+  const comps = (m, fn) => {
+    const seen = new Uint8Array(N), st = new Int32Array(N);
+    for (let s = 0; s < N; s++) {
+      if (!m[s] || seen[s]) continue;
+      let sp = 0, n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; const list = [];
+      st[sp++] = s; seen[s] = 1;
+      while (sp) {
+        const k = st[--sp], i = k % GW, j = (k / GW) | 0; list.push(k); n++;
+        if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= GW || b >= GH) continue; const q = b * GW + a; if (m[q] && !seen[q]) { seen[q] = 1; st[sp++] = q; } }
+      }
+      fn(list, n, [x0, y0, x1, y1]);
+    }
+  };
+  const vectorize = m => {   // 칸 경계 → 닫힌 고리
+    const next = new Map(), W1 = GW + 1, add = (a, b) => { let l = next.get(a); if (!l) next.set(a, l = []); l.push(b); };
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      if (!m[j * GW + i]) continue;
+      if (j === 0 || !m[(j - 1) * GW + i]) add(j * W1 + i, j * W1 + i + 1);
+      if (i === GW - 1 || !m[j * GW + i + 1]) add(j * W1 + i + 1, (j + 1) * W1 + i + 1);
+      if (j === GH - 1 || !m[(j + 1) * GW + i]) add((j + 1) * W1 + i + 1, (j + 1) * W1 + i);
+      if (i === 0 || !m[j * GW + i - 1]) add((j + 1) * W1 + i, j * W1 + i);
+    }
+    const rings = [];
+    for (const s0 of next.keys()) {
+      while (next.get(s0) && next.get(s0).length) {
+        let cur = s0; const ring = [];
+        for (; ;) { const l = next.get(cur); if (!l || !l.length) break; const nx = l.pop(); ring.push(cur); cur = nx; if (cur === s0) break; }
+        if (ring.length >= 4) rings.push(ring.map(v => [(v % W1) * C, ((v / W1) | 0) * C]));
+      }
+    }
+    return rings;
+  };
+  const rdp = (p, tol) => {
+    if (p.length < 3) return p;
+    const n = p.length; let b = 0, dm = -1;
+    for (let i = 1; i < n; i++) { const d = Math.hypot(p[i][0] - p[0][0], p[i][1] - p[0][1]); if (d > dm) { dm = d; b = i; } }
+    const f = (s, e) => {
+      if (e <= s + 1) return []; let mi = -1, md = 0; const A = p[s], B = p[e], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-9;
+      for (let i = s + 1; i < e; i++) { const d = Math.abs((p[i][0] - A[0]) * dy - (p[i][1] - A[1]) * dx) / L; if (d > md) { md = d; mi = i; } }
+      return md > tol ? [...f(s, mi), mi, ...f(mi, e)] : [];
+    };
+    return [...new Set([0, ...f(0, b), b, ...f(b, n - 1), n - 1])].map(i => p[i]);
+  };
+  const bbp = r => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+  const closeR = p => (p[0][0] !== p.at(-1)[0] || p[0][1] !== p.at(-1)[1]) ? [...p, p[0]] : p;
+
+  // 판 위 좌표로: 컷 고리, 각인선, 번호선
+  const cutRings = [], eng = [], lab = [];
+  for (const e of sheet.items) {
+    const T = xfItem(e), it = e.it;
+    for (const p of cutPolysOf(it, kerf)) for (const r of p) cutRings.push(closeR(r.map(T)));
+    for (const l of it.engrave || []) eng.push(l.map(T));
+    if (!S.labelCut) for (const l of it.labels || []) lab.push(l.map(T));
+  }
+  const region = evenodd(cutRings);
+  const bandM = mk(); stampLines(bandM, cutRings, cells(.2));            // 컷선에서 0.2mm 이내는 비움
+  const raw = mk(); stampLines(raw, eng, Math.max(1, Math.round(Math.min(Math.max(.1, +S.engW || .3), 1) / 2 / C)));
+  let Cm = erode(dilate(raw, cells(1)), cells(1));                          // 겹친 줄무늬 틈 메우기
+  const fat = dilate(erode(Cm, cells(.5)), cells(.5));                      // 두꺼운 면(도로)만 남김
+  const thinAll = mk(); for (let k = 0; k < N; k++) thinAll[k] = Cm[k] && !fat[k] ? 1 : 0;
+  const fatTouch = dilate(fat, cells(.4)), keep = mk();
+  comps(thinAll, (list, n, b) => {                                            // 면에 붙은 짧은 삐죽 조각은 삭제, 떨어진 가는 선은 유지
+    let touch = false; for (const k of list) if (fatTouch[k]) { touch = true; break; }
+    const big = Math.max(b[2] - b[0], b[3] - b[1]) * C;
+    if (touch && big < 8 && n * C * C < 6) return; for (const k of list) keep[k] = 1;
+  });
+  const M = mk(); for (let k = 0; k < N; k++) M[k] = (fat[k] || keep[k]) && region[k] && !bandM[k] ? 1 : 0;
+  comps(M, (list, n) => { if (n * C * C < .3) for (const k of list) M[k] = 0; });   // 0.3mm² 미만 부스러기 삭제
+
+  // 번호: 지우지 않고, 겹치면 가까운 빈자리로
+  const grp = lab.map((_, i) => i), fd = i => grp[i] === i ? i : (grp[i] = fd(grp[i])), bbs = lab.map(bbp);
+  for (let i = 0; i < lab.length; i++) for (let j = i + 1; j < lab.length; j++) { const a = bbs[i], b = bbs[j]; if (a[0] - .9 <= b[2] && b[0] - .9 <= a[2] && a[1] - .9 <= b[3] && b[1] - .9 <= a[3]) grp[fd(i)] = fd(j); }
+  const groups = {}; lab.forEach((l, i) => (groups[fd(i)] = groups[fd(i)] || []).push(l));
+  const labM = mk();
+  if (lab.length) {
+    const Md = dilate(M, cells(.3)), blk = new Int32Array((GW + 1) * (GH + 1));
+    for (let j = 0; j < GH; j++) { let row = 0; for (let i = 0; i < GW; i++) { const k = j * GW + i; row += (region[k] && !bandM[k] && !Md[k]) ? 0 : 1; blk[(j + 1) * (GW + 1) + i + 1] = blk[j * (GW + 1) + i + 1] + row; } }
+    const free = (x0, y0, x1, y1) => { const i0 = Math.floor(x0 / C), j0 = Math.floor(y0 / C), i1 = Math.ceil(x1 / C), j1 = Math.ceil(y1 / C); if (i0 < 0 || j0 < 0 || i1 > GW || j1 > GH) return false; return blk[j1 * (GW + 1) + i1] - blk[j0 * (GW + 1) + i1] - blk[j1 * (GW + 1) + i0] + blk[j0 * (GW + 1) + i0] === 0; };
+    const out = [];
+    for (const g of Object.values(groups)) {
+      const B = g.map(bbp).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), pad = .45, test = (dx, dy) => free(B[0] + dx - pad, B[1] + dy - pad, B[2] + dx + pad, B[3] + dy + pad);
+      let off = [0, 0];
+      if (!test(0, 0)) { let best = null; for (let dy = -25; dy <= 25; dy += .5) for (let dx = -25; dx <= 25; dx += .5) { const d = dx * dx + dy * dy; if (best && d >= best.d) continue; if (test(dx, dy)) best = { d, dx, dy }; } if (best) off = [best.dx, best.dy]; }
+      for (const l of g) out.push(l.map(p => [p[0] + off[0], p[1] + off[1]]));
+    }
+    stampLines(labM, out, 1);
+  }
+  const F = mk();
+  if (mode === 'outline') { const inner = erode(M, cells(.3)); for (let k = 0; k < N; k++) F[k] = M[k] && !inner[k] ? 1 : 0; }   // 면의 가장자리 0.3mm 띠만
+  else F.set(M);
+  for (let k = 0; k < N; k++) if (labM[k]) F[k] = 1;
+  const rings = [];
+  for (const r of vectorize(F)) { const s = rdp([...r, r[0]], .05); if (s.length >= 4) rings.push(s.slice(0, -1)); }
+  return rings;
+}
+function scanOf(sheet, W, H, kerf, mode) {   // 판마다 한 번만 계산 (다시 받을 때는 그대로)
+  const key = [mode, kerf, W, H, S.engW, !!S.labelCut, sheet.items.length, sheet.items.map(e => e.X.toFixed(1) + e.Y.toFixed(1) + (e.r || 0) + e.it.engrave.length + (e.it.labels || []).length).join('|')].join('~');
+  if (sheet._scan && sheet._scan.key === key) return sheet._scan.rings;
+  let rings = null; try { rings = scanEngraveRings(sheet, W, H, kerf, mode); } catch (err) { console.warn('scan engrave failed', err); }
+  sheet._scan = { key, rings }; return rings;
+}
+
 function clippedOf(it, kerf, key) {   // 조각마다 한 번만 계산해 두고 다시 써요
   const src = it[key] || [], c = it['_clip_' + key];
   if (c && c.src === src && c.n === src.length && c.kerf === kerf && c.polys === it.polys) return c.lines;
@@ -537,17 +672,10 @@ function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
   if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
   if (sheet.trim) { const t = sheet.trim; dxfPoly(out, 'OFFCUT', t.axis === 'y' ? [[0, t.cut], [W, t.cut]] : [[t.cut, 0], [t.cut, H]], false, ox, oy, H); }
   const items = sheet.items.map(e => ({ e, T: xfItem(e) }));
-  const solidW = S.engSolid ? Math.max(.1, +S.engW || .3) : 0;
-  for (const { e, T } of items) {
-    const rs = solidW ? solidOf(e.it, kerf, 'engrave', solidW) : null;
-    if (rs) for (const r of rs) dxfPoly(out, 'ENGRAVE', r.map(T), true, ox, oy, H);   // 스캔용: 닫힌 도형
-    else for (const l of clippedOf(e.it, kerf, 'engrave')) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
-  }
-  for (const { e, T } of items) {
-    const rs = solidW && !S.labelCut ? solidOf(e.it, kerf, 'labels', Math.min(solidW, .25)) : null;
-    if (rs) for (const r of rs) dxfPoly(out, 'LABEL', r.map(T), true, ox, oy, H);
-    else for (const l of clippedOf(e.it, kerf, 'labels')) dxfPoly(out, S.labelCut ? 'CUT' : 'LABEL', l.map(T), false, ox, oy, H);
-  }
+  const scan = S.engMode && S.engMode !== 'line' ? scanOf(sheet, W, H, kerf, S.engMode) : null;   // 스캔용: 정리된 닫힌 도형 (번호 포함)
+  if (scan) for (const r of scan) dxfPoly(out, 'ENGRAVE', r, true, ox, oy, H);
+  else for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'engrave')) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
+  if (!scan || S.labelCut) for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'labels')) dxfPoly(out, S.labelCut ? 'CUT' : 'LABEL', l.map(T), false, ox, oy, H);
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) p.forEach((r, i) => { if (i) dxfPoly(out, 'CUT', r.map(T), true, ox, oy, H); });
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) dxfPoly(out, 'CUT', p[0].map(T), true, ox, oy, H);
 }
@@ -4005,15 +4133,15 @@ document.querySelectorAll('#labelSeg button').forEach(b => { b.onclick = () => {
 }; });
 setTimeout(syncLabelUI, 0);
 /* 각인 내보내기 방식(DXF): 선 / 스캔용 닫힌 도형 */
-S.engSolid = fabStore.get('smm_engsolid', '0') === '1'; S.engW = +fabStore.get('smm_engw', '0.3') || .3;
-const ENG_HINT = { line: '각인을 한 줄 선으로 내보내요. 레이저 프로그램에서 파란 레이어를 절단 모드로 낮은 파워로 쓸 수 있을 때.', solid: '각인선에 굵기를 줘서 닫힌 도형으로 내보내요. 파란 레이어가 스캔 모드로 고정된 곳(학교 세팅)에서 새겨져요. DXF에만 적용돼요.' };
+S.engMode = fabStore.get('smm_engmode', 'line'); S.engSolid = S.engMode !== 'line'; S.engW = +fabStore.get('smm_engw', '0.3') || .3;
+const ENG_HINT = { line: '각인을 한 줄 선으로 내보내요. 레이저 프로그램에서 파란 레이어를 절단 모드로 낮은 파워로 쓸 수 있을 때.', outline: '파란 레이어가 스캔 모드로 고정된 곳(학교 세팅)용. 도로 같은 면은 가장자리 띠만 새겨요 (제일 빠름). 겹친 줄무늬는 하나로 합치고 삐죽한 끝은 정리해요. DXF에만 적용돼요.', fill: '스캔 모드용. 도로 같은 면을 통째로 파요 (오래 걸려요). 겹친 줄무늬는 하나로 합치고 삐죽한 끝은 정리해요. DXF에만 적용돼요.' };
 function syncEngUI() {
-  const m = S.engSolid ? 'solid' : 'line';
+  const m = S.engMode;
   document.querySelectorAll('#engSeg button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   const h = $('engHint'); if (h) h.textContent = ENG_HINT[m];
-  const w = $('engW'); if (w) { w.value = S.engW; w.disabled = !S.engSolid; }
+  const w = $('engW'); if (w) { w.value = S.engW; w.disabled = S.engMode === 'line'; }
 }
-document.querySelectorAll('#engSeg button').forEach(b => { b.onclick = () => { S.engSolid = b.dataset.v === 'solid'; fabStore.set('smm_engsolid', S.engSolid ? '1' : '0'); syncEngUI(); toast(S.engSolid ? '각인을 스캔용 닫힌 도형으로 내보내요.' : '각인을 선으로 내보내요.', 'ok'); }; });
+document.querySelectorAll('#engSeg button').forEach(b => { b.onclick = () => { S.engMode = b.dataset.v; S.engSolid = S.engMode !== 'line'; fabStore.set('smm_engmode', S.engMode); syncEngUI(); toast(S.engMode === 'line' ? '각인을 선으로 내보내요.' : S.engMode === 'outline' ? '각인을 스캔용 테두리로 내보내요.' : '각인을 스캔용 면으로 내보내요.', 'ok'); }; });
 { const w = $('engW'); if (w) w.onchange = () => { S.engW = Math.min(1, Math.max(.1, +w.value || .3)); fabStore.set('smm_engw', S.engW); syncEngUI(); }; }
 setTimeout(syncEngUI, 0);
 setTimeout(syncStampUI, 0);   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
