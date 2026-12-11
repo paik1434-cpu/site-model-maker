@@ -467,6 +467,13 @@ function clipLinesToRegion(lines, region) {
 }
 /* ── 스캔용 각인: 선에 굵기를 줘서 닫힌 도형(면)으로 바꾸기 ──
    레이저 프로그램의 파란 레이어가 '스캔' 모드면 열린 선은 새겨지지 않아요(채울 면이 없어서). 선마다 폭 w(mm)의 띠를 만들고 합쳐서 닫힌 도형으로 내보내요. */
+function safeUnion(list) {   // polygon-clipping은 아주 가까운 선에서 가끔 실패해요 → 쪼개서 다시, 끝까지 안 되면 합치지 않고 그대로 둠
+  if (list.length === 1) return list[0];
+  try { return polygonClipping.union(...list); } catch (e) {
+    const m = list.length >> 1, a = safeUnion(list.slice(0, m)), b = safeUnion(list.slice(m));
+    try { return polygonClipping.union(a, b); } catch (e2) { return a.concat(b); }
+  }
+}
 function thickenToRings(lines, w, region) {
   if (!lines || !lines.length || !window.polygonClipping) return null;
   const h = w / 2, quads = [];
@@ -479,10 +486,10 @@ function thickenToRings(lines, w, region) {
   if (!quads.length) return [];
   let mp = null;
   for (let i = 0; i < quads.length; i += 400) {   // 한꺼번에 말고 나눠서 합쳐요 (빠르고 안전)
-    const part = polygonClipping.union(...quads.slice(i, i + 400));
-    mp = mp ? polygonClipping.union(mp, part) : part;
+    const part = safeUnion(quads.slice(i, i + 400));
+    mp = mp ? safeUnion([mp, part]) : part;
   }
-  if (region && mp && mp.length) mp = polygonClipping.intersection(mp, region);   // 컷 윤곽 밖으로 번지지 않게 다시 한 번 자름
+  if (region && mp && mp.length) { try { mp = polygonClipping.intersection(mp, region); } catch (e) { /* 자르기 실패 시 그대로 (앞 단계에서 이미 윤곽 안으로 잘라 둠) */ } }   // 컷 윤곽 밖으로 번지지 않게 다시 한 번 자름
   const rings = []; for (const poly of mp || []) for (const r of poly) if (r.length >= 4) rings.push(r);
   return rings;
 }
