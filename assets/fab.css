@@ -574,8 +574,30 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 @media(max-width:900px){.hdr-right .hbook{display:none}}
 
 /* v3.2 현재 스케일 직접 입력 */
-.m.scl b.sclEd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
-.m.scl b.sclEd small{flex-basis:100%}
-#sclIn{width:5.4em;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed rgba(201,184,245,.55);border-radius:0;padding:0 2px;outline:none;font-variant-numeric:tabular-nums}
+#calc .m.scl b.sclEd{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:6px}
+#calc .m.scl b.sclEd small{flex-basis:100%;text-align:right}
+#sclIn{width:4.4em;text-align:right;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed rgba(201,184,245,.55);border-radius:0;padding:0 2px;outline:none;font-variant-numeric:tabular-nums}
 #sclIn:hover{border-bottom-color:#c9b8f5}
 #sclIn:focus{border-bottom:1px solid #c9b8f5;background:rgba(201,184,245,.12)}
+
+/* v3.2 판마다 크기 바꾸기 */
+.sheet .head .bedtag{margin-left:6px;font:inherit;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px dashed rgba(201,184,245,.6);background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+.sheet .head .bedtag i{font-style:normal;opacity:.7;font-size:9px}
+.sheet .head .bedtag:hover,.sheet .head .bedtag.mix{background:rgba(201,184,245,.18);border-style:solid}
+.bedpop{position:fixed;z-index:9999;width:min(320px,calc(100vw - 16px));background:#15161b;color:#ececf1;border:1px solid rgba(201,184,245,.35);border-radius:14px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font-size:12.5px}
+.bedpop[hidden]{display:none}
+.bedpop .bp-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.bedpop .bp-x{background:none;border:0;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px}
+.bedpop button{font:inherit;cursor:pointer}
+.bedpop .bp-scope{display:flex;gap:4px;margin-bottom:8px}
+.bedpop .bp-scope button{flex:1;padding:6px 4px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;font-size:11.5px}
+.bedpop .bp-scope button.on{background:#c9b8f5;color:#15161b;border-color:#c9b8f5;font-weight:700}
+.bedpop .bp-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.bedpop .bp-chips button{padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit}
+.bedpop .bp-chips button:hover{border-color:#c9b8f5}
+.bedpop .bp-chips button.on{border-color:#c9b8f5;background:rgba(201,184,245,.2);font-weight:700}
+.bedpop .bp-cus{display:flex;align-items:center;gap:5px;margin-bottom:8px}
+.bedpop .bp-cus input{width:70px;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#0b0c0f;color:inherit;font:inherit}
+.bedpop .bp-go{padding:6px 10px;border-radius:8px;border:0;background:#c9b8f5;color:#15161b;font-weight:700}
+.bedpop .bp-f{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#9a9aa8;font-size:11px}
+.bedpop .bp-reset{background:none;border:1px solid rgba(255,255,255,.18);color:#ececf1;border-radius:8px;padding:4px 8px;white-space:nowrap}

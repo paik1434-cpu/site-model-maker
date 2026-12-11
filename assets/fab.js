@@ -475,7 +475,8 @@ function fabCost(M) {
   if (L && L.tSheets.length) {
     const ref = FAB_SHEET_PRICE.find(p => st.matName.startsWith(p.key)) || { key: st.matName, w: 600, h: 400, won: 5000, src: '추정' };
     const p = priceOf(ref.key, ref.won);
-    lines.push({ id: ref.key, what: '대지 · ' + st.matName, qty: L.tSheets.length, qtyTxt: L.tSheets.length + '장', base: p.v, baseTxt: ref.w + '×' + ref.h, unit: p.v * st.bedW * st.bedH / (ref.w * ref.h), src: p.own ? '직접 입력' : ref.src });
+    const grp = new Map(); L.tSheets.forEach(x => { const k = bedKey(st, x); grp.set(k, (grp.get(k) || 0) + 1); });
+    for (const [k, n] of grp) { const [bw, bh] = k.split('x').map(Number); lines.push({ id: ref.key, what: '대지 · ' + st.matName + (grp.size > 1 ? ' · ' + bw + '×' + bh : ''), qty: n, qtyTxt: n + '장', base: p.v, baseTxt: ref.w + '×' + ref.h, unit: p.v * bw * bh / (ref.w * ref.h), src: p.own ? '직접 입력' : ref.src }); }
   }
   const MS = massMat(st.massMat), nb = M.bld.filter(b => !b.model).length;
   if (MS.how === 'stack' && L && L.mSheets.length) {
@@ -523,7 +524,9 @@ function renderSheets(M) {
   const box = $('sheets');
   const mins = laser.cutLen / st.speed / 60;
   const tS = laser.tSheets, mS = laser.mSheets, MS = laser.MASS;
-  const usedA = tS.reduce((s, x) => s + x.area, 0), useAll = tS.length ? usedA / (tS.length * st.bedW * st.bedH) : 0;
+  const usedA = tS.reduce((s, x) => s + x.area, 0), allA = tS.reduce((s, x) => s + (x.bw || st.bedW) * (x.bh || st.bedH), 0), useAll = tS.length ? usedA / allA : 0;
+  const bedOfS = x => [x.bw || st.bedW, x.bh || st.bedH];
+  const mixed = new Set(tS.map(x => bedKey(st, x))).size > 1;
   const last = tS.at(-1);
   const warns = [];
   if (N > 40) warns.push(`층이 ${N + 1}장으로 많아요. 등고 정리를 <b>단순</b>으로 하거나, 축척을 줄이거나, 두꺼운 판을 써 보세요.`);
@@ -564,11 +567,11 @@ function renderSheets(M) {
     <span>커프 보정 <b id="kerfNote"></b></span></div>`;
   const sheetCard = (s, i, gi, label) => {
     const names = [...new Set(s.items.map(x => x.it.name || x.it.label))];
-    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em>${s.trim ? `<em class="offtag">자투리 ${s.trim.w.toFixed(0)}×${s.trim.h.toFixed(0)}</em>` : ''}<span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
-      ${sheetSVG(s, st.bedW, st.bedH, true)}
+    return `<div class="sheet"><div class="head"><b>${label} ${gi + 1}</b><em class="use" style="--u:${(s.use * 100).toFixed(0)}%">${(s.use * 100).toFixed(0)}%</em>${s.trim ? `<em class="offtag">자투리 ${s.trim.w.toFixed(0)}×${s.trim.h.toFixed(0)}</em>` : ''}${label === '대지' ? `<button class="bedtag${mixed ? ' mix' : ''}" data-bedpick="${gi}" title="눌러서 이 판 크기를 바꿔요">${bedOfS(s).join('×')}<i>▾</i></button>` : ''}<span><button data-sheet="${i}">SVG</button> <button data-dxf="${i}">DXF</button></span></div>
+      ${sheetSVG(s, ...bedOfS(s), true)}
       <div class="parts">${names.slice(0, 30).join(' ')}${names.length > 30 ? ` 외 ${names.length - 30}개` : ''}</div></div>`;
   };
-  html += `<h4 class="sub">대지 판 <small>${st.matName} · ${tS.length}장 · 숫자 = 쌓는 순서</small></h4><div class="sheetgrid">${tS.map((s, gi) => sheetCard(s, gi, gi, '대지')).join('')}</div>`;
+  html += `<h4 class="sub">대지 판 <small>${st.matName} · ${tS.length}장${mixed ? ' · ' + [...new Set(tS.map(x => bedKey(st, x).replace('x', '×')))].join(' + ') : ''} · 숫자 = 쌓는 순서 · 판 크기 태그를 누르면 그 판만 다른 크기로 바꿔요</small></h4><div class="sheetgrid">${tS.map((s, gi) => sheetCard(s, gi, gi, '대지')).join('')}</div>`;
   if (mS.length) html += `<h4 class="sub">매스 판 <small>${MS.name} · ${mS.length}장 · B번호 = 건물</small></h4><div class="sheetgrid">${mS.map((s, gi) => sheetCard(s, tS.length + gi, gi, '매스')).join('')}</div>`;
   if (M.templates) html += `<h4 class="sub">매스 재단 도안 <small>${MS.name} · A4 ${M.templates.sheets.length}장 · 종이에 100%로 인쇄해 붙이고 자르기</small></h4>
     <div class="sheetgrid tpl">${M.templates.sheets.map((s, i) => `<div class="sheet"><div class="head"><b>도안 ${i + 1}</b><span><button data-tpl="${i}">SVG</button></span></div>${templateSVG(M.templates, i, MS, st)}</div>`).join('')}</div>`;
@@ -597,18 +600,19 @@ function renderSheets(M) {
   showKerf(); $('kerf').oninput = showKerf;
   const pre = (i) => i < tS.length ? 'site' : 'mass';
   const name = (i, ext) => `${pre(i)}_1-${st.scale}_${laser.sheets[i].t}mm_sheet${String((i < tS.length ? i : i - tS.length) + 1).padStart(2, '0')}.${ext}`;
-  const svgOf = i => sheetSVG(laser.sheets[i], st.bedW, st.bedH, false, kerf());
-  const dxfOf = i => dxfDoc(out => dxfSheet(out, laser.sheets[i], 0, 0, st.bedW, st.bedH, kerf(), false), st.bedW, st.bedH);
+  const svgOf = i => sheetSVG(laser.sheets[i], ...bedOfS(laser.sheets[i]), false, kerf());
+  const dxfOf = i => { const [w, h] = bedOfS(laser.sheets[i]); return dxfDoc(out => dxfSheet(out, laser.sheets[i], 0, 0, w, h, kerf(), false), w, h); };
   box.querySelectorAll('button[data-sheet]').forEach(b => b.onclick = () => { const i = +b.dataset.sheet; download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); });
   box.querySelectorAll('button[data-dxf]').forEach(b => b.onclick = () => { const i = +b.dataset.dxf; download(name(i, 'dxf'), dxfOf(i), 'application/dxf'); });
   box.querySelectorAll('button[data-tpl]').forEach(b => b.onclick = () => { const i = +b.dataset.tpl; download(`mass_template_${i + 1}.svg`, templateSVG(M.templates, i, MS, st), 'image/svg+xml'); });
   $('dlAll').onclick = async () => { for (let i = 0; i < laser.sheets.length; i++) { download(name(i, 'svg'), svgOf(i), 'image/svg+xml'); await sleep(350); } };
   const allDxf = (list, fname) => {
-    const gapX = 30, n = list.length;
+    const gapX = 30; let cx = 0; const xs = list.map(s => { const o = cx; cx += bedOfS(s)[0] + gapX; return o; }), maxH = Math.max(...list.map(s => bedOfS(s)[1]));
     const doc = dxfDoc(out => list.forEach((s, i) => {
-      dxfSheet(out, s, i * (st.bedW + gapX), 0, st.bedW, st.bedH, kerf(), true);
-      out.push('0', 'TEXT', '8', 'SHEET', '10', String(i * (st.bedW + gapX)), '20', String(st.bedH + 8), '30', '0', '40', '10', '1', `SHEET ${i + 1}`);
-    }), n * (st.bedW + gapX), st.bedH + 20);
+      const [w, h] = bedOfS(s);
+      dxfSheet(out, s, xs[i], 0, w, h, kerf(), true);
+      out.push('0', 'TEXT', '8', 'SHEET', '10', String(xs[i]), '20', String(h + 8), '30', '0', '40', '10', '1', `SHEET ${i + 1}`);
+    }), cx, maxH + 20);
     download(fname, doc, 'application/dxf');
   };
   $('dlDxfAll').onclick = () => allDxf(tS, `site_1-${st.scale}_${st.t}mm_all_sheets.dxf`);
@@ -626,6 +630,7 @@ function renderSheets(M) {
     download('stacking_order.csv', csv, 'text/csv');
   };
   bindCost(M);
+  bindBedPick(M);
 }
 function bindCost(M) {
   const refresh = () => { const c = $('costMain'); if (c) { c.innerHTML = costHTML(M); bindCost(M); } const sd = $('costSide'); if (sd) sd.innerHTML = costHTML(M, true); };
@@ -1475,6 +1480,28 @@ function fabSchedule(M) {
   const sb = $('sheets'); if (sb && M.laser && M.laser.pending) sb.innerHTML = '<div class="fabwait"><b>판 배치 준비 중</b><span>편집을 멈추면 뒤에서 계산해요. 이 탭을 열면 바로 계산해요.</span></div>';
   fabIdleT = setTimeout(function again() { if (S.model !== M) return; if (FX.drag || fabBusy) { fabIdleT = setTimeout(again, 1500); return; } fabEnsure(M, false).catch(() => { }); }, 2500);   // 바쁘면 버리지 않고 다시 시도
 }
+/* v3.2 판마다 크기 다르게: S.sheetBeds = ['600x400','600x400','400x300'] → 1·2번째 판은 600×400, 3번째부터(마지막 값이 끝까지)는 400×300.
+   없으면 모든 판이 작업판(#bed) 크기. 크기가 같은 판끼리 묶어서 배치하고, 그 크기로 채운 만큼만 떼어 내고 남은 조각은 다음 크기 판에 다시 배치해요. */
+const bedKey = (st, s) => (s.bw || st.bedW) + 'x' + (s.bh || st.bedH);
+async function nestTerrain(items, st, L, prog) {
+  const plan = S.sheetBeds && S.sheetBeds.length ? S.sheetBeds : null, glob = st.bedW + 'x' + st.bedH;
+  const bedAt = i => plan ? plan[Math.min(i, plan.length - 1)] : glob;
+  const split = st.hollow && +fabStore.get('smm_split', 1) > 0;
+  let rest = items, out = [];
+  for (let guard = 0; rest.length && guard < 60; guard++) {
+    const i = out.length, b = bedAt(i), [W, H] = b.split('x').map(Number);
+    let c = Infinity;
+    if (plan) { let j = i; while (j < plan.length && plan[j] === b) j++; c = j >= plan.length ? Infinity : j - i; }
+    let sh = await nestBest(rest, W, H, L.margin, st.gap, prog, 0, true);
+    // 이 판보다 큰 조각(혼자 한 장 차지)은 뒤쪽 더 큰 판으로 넘김 — 마지막 크기 판에서도 안 들어가면 그때 '큰 조각' 경고
+    const bad = sh.filter(x => x.items.some(e => e.it.oversize)), good = sh.filter(x => !bad.includes(x));
+    const keep = good.slice(0, c);
+    if (c === Infinity || (!bad.length && sh.length <= c) || !keep.length) { sh = await squeezeLast(sh, W, H, L.margin, st.gap, split); sh.forEach(x => { x.bw = W; x.bh = H; }); out.push(...sh); rest = []; break; }
+    dropGrid(keep); keep.forEach(x => { x.bw = W; x.bh = H; }); out.push(...keep);
+    rest = [...good.slice(c), ...bad].flatMap(x => x.items.map(e => e.it)); rest.forEach(it => { it.oversize = false; });
+  }
+  return out;
+}
 async function fabEnsure(M, visible) {
   const L = M.laser; if (!L || !L.pending) return;
   if (L.running) return L.running;
@@ -1490,15 +1517,15 @@ async function fabEnsure(M, visible) {
       // 속을 비운 테두리 조각은 네 쪽(ㄱ자)으로 나눠야 서로 끼워져서 판이 크게 줄어요
       const nestItems = splitForNest(L.pieces, st);
       L.splitN = nestItems.length - L.pieces.length;
-      let sheets = await nestBest(nestItems, st.bedW, st.bedH, L.margin, st.gap, p => prog(p * .55, '지형 조각을 판에 배치하는 중 (판을 적게 쓰는 배치 찾기)'), 0, true);
-      prog(.56, '마지막 판 낭비 줄이는 중…');
-      sheets = await squeezeLast(sheets, st.bedW, st.bedH, L.margin, st.gap, st.hollow && +fabStore.get('smm_split', 1) > 0);
+      let sheets = await nestTerrain(nestItems, st, L, p => prog(p * .55, '지형 조각을 판에 배치하는 중 (판을 적게 쓰는 배치 찾기)'));
       L.splitN = sheets.reduce((s, x) => s + x.items.length, 0) - L.pieces.length;
       sheets.forEach(s => { s.group = 'terrain'; s.mat = st.matName; s.t = st.t; });
       let msheets = [];
-      if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.64 + p * .26, '매스 조각을 판에 배치하는 중…'), 0, true); msheets = await squeezeLast(msheets, st.bedW, st.bedH, L.margin, st.gap, false); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; }); }
+      if (L.reuse) { msheets = L.reuse.m; L.reuse = null; }
+      else if (L.bldPieces.length) { msheets = await nestBest(L.bldPieces, st.bedW, st.bedH, L.margin, st.gap, p => prog(.64 + p * .26, '매스 조각을 판에 배치하는 중…'), 0, true); msheets = await squeezeLast(msheets, st.bedW, st.bedH, L.margin, st.gap, false); msheets.forEach(s => { s.group = 'mass'; s.mat = MASS.name; s.t = MASS.t; s.bw = st.bedW; s.bh = st.bedH; }); }
       prog(.92, '매스 조립 틀 만드는 중…');
-      const tpl = (MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null;
+      const tpl = L.reuseTpl !== undefined ? L.reuseTpl : ((MASS.how === 'block' || MASS.how === 'stack') ? await massTemplates(M, MASS) : null);
+      L.reuseTpl = undefined;
       prog(.98, '화면에 그리는 중…'); await yieldUI();
       if (gen !== FAB_GEN || S.model !== M) throw new Error('cancel');
       Object.assign(L, { sheets: [...sheets, ...msheets], tSheets: sheets, mSheets: msheets, pending: false });
@@ -1933,7 +1960,7 @@ function splitForNest(pieces, st) {
   { const os = sync; sync = () => { os(); $('fitMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === (fit ? fit.mode || 'scale' : 'scale'))); $('fitOri').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!fit && fit.o === b.dataset.o)); }; }
   $('scale').addEventListener('input', () => { if (!self && fit && (fit.mode || 'scale') === 'area') apply(true); });
   // 다른 곳(재료·판 패널, 3D 판 고르기 등)에서 작업판을 바꾸면 '판 맞추기'도 그 판으로 따라감 (안 그러면 맞추기가 도로 덮어씀)
-  $('bed').addEventListener('change', () => { if (self || !fit || fit.bed === $('bed').value) return; fit = Object.assign(fit, { bed: $('bed').value }); save(); apply(true); });
+  $('bed').addEventListener('change', () => { if (self || (fit && fit.bed === $('bed').value)) return; fit = Object.assign(fit || cur(), { bed: $('bed').value }); save(); apply(true); });
   // 범위를 바꾸면(그리기·손잡이·직접 입력): 축척 맞추기면 축척을 다시 계산, 범위 맞추기면 맞추기를 끔
   let rt = null;
   ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', () => { if (self || !fit) return; if ((fit.mode || 'scale') === 'scale') { clearTimeout(rt); rt = setTimeout(() => apply(true), 120); } else { fit = null; save(); $('fitNote').textContent = '크기를 직접 바꿔서 판 맞추기를 껐어요'; sync(); } }));
@@ -3259,8 +3286,17 @@ const setCap = n => { S.layerCap = n; fabStore.set('smm_cap', n); typeof capSync
   ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', e => { if (e.isTrusted && S.vf) { S.vf = false; fabStore.set(KEY, '0'); draw(); toast('크기를 직접 정해서 판 고정을 껐어요. 오른쪽 위에서 다시 켤 수 있어요.'); } }));
   document.querySelectorAll('#drawbar [data-draw]').forEach(b => b.addEventListener('click', () => { if (b.dataset.draw !== 'center' && S.vf) { S.vf = false; fabStore.set(KEY, '0'); } setTimeout(draw, 50); }));
   // 판 크기 칩·방향·장수를 바꾸면 틀도 바로
-  document.querySelectorAll('#fitChips button,#fitN button,#fitOri button,#fitMode button').forEach(b => b.addEventListener('click', () => setTimeout(commit, 80)));
-  ['bed', 'mat'].forEach(id => $(id) && $(id).addEventListener('change', () => setTimeout(commit, 80)));
+  // 판을 바꿀 때는 대상지 범위를 그대로 두고 축척만 바꿈 (판 고정 틀은 판 비율이라 그대로 두면 범위가 바뀜 → 이때만 판 고정을 끔)
+  const commitKeep = () => {
+    if (S.vf && (S.tab || 'vMap') === 'vMap' && !S.shape) {
+      const g = vfGeom(), st = settings();
+      if (Math.abs(g.W - st.W) > 2 || Math.abs(g.H - st.H) > 2) { S.vf = false; fabStore.set(KEY, '0'); draw(); toast('범위를 그대로 두고 축척만 맞췄어요. 판 고정은 꺼졌어요 · 지도 오른쪽 위에서 다시 켤 수 있어요.', 'ok'); return; }
+    }
+    commit();
+  };
+  document.querySelectorAll('#fitChips button,#fitN button,#fitOri button,#fitMode button').forEach(b => b.addEventListener('click', () => setTimeout(commitKeep, 80)));
+  $('bed').addEventListener('change', () => setTimeout(commitKeep, 80));
+  $('mat').addEventListener('change', () => setTimeout(commit, 80));
   { const og = showTab; showTab = function (v) { og(v); setTimeout(() => { draw(); if (v === 'vMap') commit(); }, 30); }; }
   // 패널을 접거나 옮기면 빈 곳이 바뀌니 다시 맞춤
   new ResizeObserver(() => { clearTimeout(t); t = setTimeout(commit, 150); }).observe(document.querySelector('aside'));
@@ -3860,7 +3896,7 @@ function bindStamps() {
     document.querySelectorAll('.sheet svg').forEach(svg => {
       if (svg.querySelector('g.stamp')) return; const card = svg.closest('.sheet'); if (!card) return;
       const idx = [...document.querySelectorAll('.sheet')].filter(c => c.querySelector('svg') && !c.closest('.tpl')).indexOf(card); const sh = S.model.laser.sheets[idx]; if (!sh) return;
-      const W = settings().bedW, H = settings().bedH, ens = ensureStamp(sh, W, H); if (ens.none) return;
+      const W = sh.bw || settings().bedW, H = sh.bh || settings().bedH, ens = ensureStamp(sh, W, H); if (ens.none) return;
       svg.insertAdjacentHTML('beforeend', ens.off ? `<g class="stamp off" data-st="${idx}">${stampGhost(W, H)}</g>` : `<g class="stamp" data-st="${idx}">${stampInner(sh, W, H, true)}</g>`); hook(svg, svg.querySelector('g.stamp'), sh, W, H);
     });
   }
@@ -3883,7 +3919,7 @@ function bindStamps() {
     g.addEventListener('wheel', e => { if (!e.target.classList.contains('sthit')) return; e.preventDefault(); const st = sh.stamp; st.auto = false; st.h = Math.max(2, Math.min(40, st.h * (e.deltaY < 0 ? 1.1 : .91))); redraw(); }, { passive: false });
     g.addEventListener('dblclick', e => { if (e.target.classList.contains('sthit')) off(); });
   }
-  document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = S.model.laser.sheets[idx]; if (sh) hook(svg, g, sh, settings().bedW, settings().bedH); });
+  document.querySelectorAll('.sheet svg g.stamp').forEach(g => { const svg = g.ownerSVGElement, idx = +g.dataset.st, sh = S.model.laser.sheets[idx]; if (sh) hook(svg, g, sh, sh.bw || settings().bedW, sh.bh || settings().bedH); });
 }
 { const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { bindStamps(); } catch (e) { console.error('stamp', e); } return r; }; }
 
@@ -3983,3 +4019,54 @@ function bindStamps() {
   box.addEventListener('focusin', e => { if (e.target.id === 'sclIn') e.target.value = String(settings().scale), e.target.select(); });
   box.addEventListener('focusout', e => { if (e.target.id === 'sclIn') commit(e.target); });
 })();
+
+/* v3.2 제작 파일에서 판마다 크기 바꾸기: 대지 판 머리의 크기 태그를 누르면 창이 열려요
+   범위 = 이 판만 / 이 판부터 끝까지 / 앞의 판 전부. 바꾸면 조각을 새 판 크기에 맞춰 다시 배치해요(매스 판은 그대로). */
+S.sheetBeds = S.sheetBeds || null;
+$('bed') && $('bed').addEventListener('change', () => { S.sheetBeds = null; });   // 작업판을 새로 고르면 판마다 다르게 쓰던 설정은 처음으로
+let bedPickScope = 'one';
+function repackTerrain(M, beds) {
+  const L = M.laser; if (!L || L.pending) return;
+  S.sheetBeds = beds && beds.length ? beds : null;
+  L.reuse = { m: L.mSheets }; L.reuseTpl = M.templates;
+  L.pending = true;
+  fabRunVisible(M);
+}
+function bindBedPick(M) {
+  const L = M.laser, st = M.st, glob = st.bedW + 'x' + st.bedH;
+  const pop = document.getElementById('bedPop') || Object.assign(document.createElement('div'), { id: 'bedPop', className: 'bedpop' });
+  if (!pop.parentNode) document.body.appendChild(pop);
+  pop.hidden = true;
+  const close = () => { pop.hidden = true; };
+  if (!bindBedPick.once) { bindBedPick.once = 1; document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-bedpick]')) pop.hidden = true; }); document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; }); }
+  const SIZES = [...new Set([...document.querySelectorAll('#bed option')].map(o => o.value).concat(['400x300', '600x400', '900x600', '1200x900']))];
+  document.querySelectorAll('#sheets button[data-bedpick]').forEach(btn => btn.onclick = () => {
+    const gi = +btn.dataset.bedpick, cur = bedKey(st, L.tSheets[gi]), n = L.tSheets.length;
+    pop.innerHTML = `<div class="bp-h"><b>대지 ${gi + 1}번 판 크기</b><button class="bp-x" aria-label="닫기">×</button></div>
+      <div class="bp-scope" role="radiogroup" aria-label="바꿀 범위">
+        <button data-sc="one">이 판만</button><button data-sc="from">${gi + 1}번부터 끝까지</button>${gi > 0 ? `<button data-sc="upto">1~${gi + 1}번 모두</button>` : ''}</div>
+      <div class="bp-chips">${[...new Set([...SIZES, cur])].map(v => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${v.replace('x', '×')}</button>`).join('')}</div>
+      <div class="bp-cus"><input type="number" class="bpw" min="50" max="3000" placeholder="가로" aria-label="판 가로(mm)"><b>×</b><input type="number" class="bph" min="50" max="3000" placeholder="세로" aria-label="판 세로(mm)"><button class="bp-go">직접 적용</button></div>
+      <div class="bp-f"><span>조각을 새 판에 다시 배치해요 · 매스 판은 그대로</span>${S.sheetBeds ? `<button class="bp-reset">모두 ${glob.replace('x', '×')}로</button>` : ''}</div>`;
+    const sync = () => pop.querySelectorAll('.bp-scope button').forEach(b => b.classList.toggle('on', b.dataset.sc === bedPickScope));
+    if (bedPickScope === 'upto' && gi === 0) bedPickScope = 'one'; sync();
+    pop.querySelectorAll('.bp-scope button').forEach(b => b.onclick = () => { bedPickScope = b.dataset.sc; sync(); });
+    const apply = v => {
+      const [w, h] = v.split('x').map(Number); if (!(w >= 50 && h >= 50)) return toast('판 가로·세로를 50mm 이상으로 적어 주세요.', 'warn');
+      const eff = L.tSheets.map(s => bedKey(st, s));
+      if (bedPickScope === 'one') eff[gi] = v; else if (bedPickScope === 'from') for (let i = gi; i < n; i++) eff[i] = v; else for (let i = 0; i <= gi; i++) eff[i] = v;
+      if (bedPickScope === 'one' && gi === n - 1) eff.push(glob);   // 마지막 판 하나만 바꿀 때: 뒤에 더 생기는 판은 작업판 크기
+      const same = eff.every(x => x === glob);
+      close(); toast(`대지 판 크기를 ${v.replace('x', '×')}로 바꿔 다시 배치해요.`, 'ok');
+      repackTerrain(M, same ? null : eff);
+    };
+    pop.querySelectorAll('.bp-chips button').forEach(b => b.onclick = () => apply(b.dataset.v));
+    pop.querySelector('.bp-go').onclick = () => { const w = Math.round(+pop.querySelector('.bpw').value), h = Math.round(+pop.querySelector('.bph').value); apply(`${w}x${h}`); };
+    pop.querySelector('.bp-x').onclick = close;
+    const rs = pop.querySelector('.bp-reset'); if (rs) rs.onclick = () => { close(); toast(`모든 판을 ${glob.replace('x', '×')}로 되돌려요.`, 'ok'); repackTerrain(M, null); };
+    pop.hidden = false;
+    const r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left)) + 'px';
+    pop.style.top = (r.bottom + 6 + ph > innerHeight ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
+  });
+}
