@@ -572,3 +572,10 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;str
 .hdr-right .hvid,.hdr-right .hbook{background:linear-gradient(120deg,#f7b98f,#c9b8f5);color:#1a1208;font-weight:800;border:0;cursor:pointer}
 .hdr-right .hvid:hover,.hdr-right .hbook:hover{filter:brightness(1.06)}
 @media(max-width:900px){.hdr-right .hbook{display:none}}
+
+/* v3.2 현재 스케일 직접 입력 */
+.m.scl b.sclEd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.m.scl b.sclEd small{flex-basis:100%}
+#sclIn{width:5.4em;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed rgba(201,184,245,.55);border-radius:0;padding:0 2px;outline:none;font-variant-numeric:tabular-nums}
+#sclIn:hover{border-bottom-color:#c9b8f5}
+#sclIn:focus{border-bottom:1px solid #c9b8f5;background:rgba(201,184,245,.12)}

@@ -1932,6 +1932,8 @@ function splitForNest(pieces, st) {
   $('fitMode').querySelectorAll('button').forEach(b => b.onclick = () => { fit = Object.assign(cur(), { mode: b.dataset.m }); save(); apply(); });
   { const os = sync; sync = () => { os(); $('fitMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === (fit ? fit.mode || 'scale' : 'scale'))); $('fitOri').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!fit && fit.o === b.dataset.o)); }; }
   $('scale').addEventListener('input', () => { if (!self && fit && (fit.mode || 'scale') === 'area') apply(true); });
+  // 다른 곳(재료·판 패널, 3D 판 고르기 등)에서 작업판을 바꾸면 '판 맞추기'도 그 판으로 따라감 (안 그러면 맞추기가 도로 덮어씀)
+  $('bed').addEventListener('change', () => { if (self || !fit || fit.bed === $('bed').value) return; fit = Object.assign(fit, { bed: $('bed').value }); save(); apply(true); });
   // 범위를 바꾸면(그리기·손잡이·직접 입력): 축척 맞추기면 축척을 다시 계산, 범위 맞추기면 맞추기를 끔
   let rt = null;
   ['siteW', 'siteH'].forEach(id => $(id).addEventListener('input', () => { if (self || !fit) return; if ((fit.mode || 'scale') === 'scale') { clearTimeout(rt); rt = setTimeout(() => apply(true), 120); } else { fit = null; save(); $('fitNote').textContent = '크기를 직접 바꿔서 판 맞추기를 껐어요'; sync(); } }));
@@ -3961,4 +3963,23 @@ function bindStamps() {
   }
   const og = bindSiteExport; bindSiteExport = function (M) { const r = og.apply(this, arguments); try { setTimeout(wire, 0); } catch (e) { console.error('sheetExtras', e); } return r; };
   const cb = document.addEventListener; document.addEventListener('change', e => { if (e.target && e.target.id === 'stampOn') setTimeout(() => cards().forEach(c => { const b = c.querySelector('.sx-stamp'); if (b) label(b, c); }), 50); });
+})();
+
+/* v3.2 현재 스케일 칸을 직접 적어서 바꾸기 (하단 계산 카드의 1 : ○○○) */
+(function scaleEdit() {
+  const box = $('calc'); if (!box) return;
+  const commit = inp => {
+    const n = Math.round(+String(inp.value).replace(/[^0-9.]/g, ''));
+    const cur = settings().scale;
+    if (!(n >= 5)) { toast('축척은 5 이상의 숫자로 적어 주세요. 예: 1500', 'warn'); inp.value = cur.toLocaleString(); return; }
+    const v = Math.min(n, 50000);
+    if (v !== n) toast('축척은 최대 1:50,000까지예요.', 'warn');
+    if (v === cur) { inp.value = cur.toLocaleString(); return; }
+    setScaleTo(v);
+    if (S.data) liveRebuild(true, 0);
+    inp.blur(); updateCalc();
+  };
+  box.addEventListener('keydown', e => { if (e.target.id !== 'sclIn') return; if (e.key === 'Enter') { e.preventDefault(); commit(e.target); } else if (e.key === 'Escape') { e.target.value = settings().scale.toLocaleString(); e.target.blur(); } e.stopPropagation(); });
+  box.addEventListener('focusin', e => { if (e.target.id === 'sclIn') e.target.value = String(settings().scale), e.target.select(); });
+  box.addEventListener('focusout', e => { if (e.target.id === 'sclIn') commit(e.target); });
 })();
