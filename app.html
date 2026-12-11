@@ -819,6 +819,13 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <button data-v="cut" role="radio">컷</button>
       </div>
       <div class="hint" id="labelHint"></div>
+      <label>각인 내보내기 방식 <small style="font-weight:500;color:var(--sub)">DXF</small></label>
+      <div class="seg2" id="engSeg" role="radiogroup" aria-label="각인 내보내기 방식">
+        <button data-v="line" role="radio">선</button>
+        <button data-v="solid" role="radio">스캔용 면</button>
+      </div>
+      <div class="row" style="margin-top:8px"><div><label style="margin-top:0">각인 선 굵기</label><div class="unit"><input id="engW" type="number" value="0.3" min="0.1" max="1" step="0.05"><span>mm</span></div></div></div>
+      <div class="hint" id="engHint"></div>
     </section>
 
     <section class="sec xsec" data-pane="vSheets">
@@ -2688,7 +2695,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=101"></script>
+<script src="assets/fab.js?v=102"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/asm.js?v=3"></script>
 <script src="assets/vid.js?v=4"></script>

@@ -465,6 +465,35 @@ function clipLinesToRegion(lines, region) {
   }
   return out.filter(l => l.length >= 2);
 }
+/* ── 스캔용 각인: 선에 굵기를 줘서 닫힌 도형(면)으로 바꾸기 ──
+   레이저 프로그램의 파란 레이어가 '스캔' 모드면 열린 선은 새겨지지 않아요(채울 면이 없어서). 선마다 폭 w(mm)의 띠를 만들고 합쳐서 닫힌 도형으로 내보내요. */
+function thickenToRings(lines, w, region) {
+  if (!lines || !lines.length || !window.polygonClipping) return null;
+  const h = w / 2, quads = [];
+  for (const l of lines) for (let i = 1; i < l.length; i++) {
+    const a = l[i - 1], b = l[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
+    const ux = dx / L * h, uy = dy / L * h, nx = -dy / L * h, ny = dx / L * h;   // 끝은 반 굵기만큼 연장(꺾임·끝이 메워지게)
+    const p0 = [a[0] - ux, a[1] - uy], p1 = [b[0] + ux, b[1] + uy];
+    quads.push([[[p0[0] + nx, p0[1] + ny], [p1[0] + nx, p1[1] + ny], [p1[0] - nx, p1[1] - ny], [p0[0] - nx, p0[1] - ny], [p0[0] + nx, p0[1] + ny]]]);
+  }
+  if (!quads.length) return [];
+  let mp = null;
+  for (let i = 0; i < quads.length; i += 400) {   // 한꺼번에 말고 나눠서 합쳐요 (빠르고 안전)
+    const part = polygonClipping.union(...quads.slice(i, i + 400));
+    mp = mp ? polygonClipping.union(mp, part) : part;
+  }
+  if (region && mp && mp.length) mp = polygonClipping.intersection(mp, region);   // 컷 윤곽 밖으로 번지지 않게 다시 한 번 자름
+  const rings = []; for (const poly of mp || []) for (const r of poly) if (r.length >= 4) rings.push(r);
+  return rings;
+}
+function solidOf(it, kerf, key, w) {   // 조각마다 한 번만 계산
+  const src = it[key] || [], c = it['_solid_' + key];
+  if (c && c.src === src && c.n === src.length && c.kerf === kerf && c.w === w && c.polys === it.polys) return c.rings;
+  let rings;
+  try { rings = thickenToRings(clippedOf(it, kerf, key), w, cutPolysOf(it, kerf)); } catch (e) { rings = null; }
+  it['_solid_' + key] = { src, n: src.length, kerf, w, polys: it.polys, rings };
+  return rings;
+}
 function clippedOf(it, kerf, key) {   // 조각마다 한 번만 계산해 두고 다시 써요
   const src = it[key] || [], c = it['_clip_' + key];
   if (c && c.src === src && c.n === src.length && c.kerf === kerf && c.polys === it.polys) return c.lines;
@@ -501,8 +530,17 @@ function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
   if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
   if (sheet.trim) { const t = sheet.trim; dxfPoly(out, 'OFFCUT', t.axis === 'y' ? [[0, t.cut], [W, t.cut]] : [[t.cut, 0], [t.cut, H]], false, ox, oy, H); }
   const items = sheet.items.map(e => ({ e, T: xfItem(e) }));
-  for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'engrave')) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
-  for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'labels')) dxfPoly(out, S.labelCut ? 'CUT' : 'LABEL', l.map(T), false, ox, oy, H);
+  const solidW = S.engSolid ? Math.max(.1, +S.engW || .3) : 0;
+  for (const { e, T } of items) {
+    const rs = solidW ? solidOf(e.it, kerf, 'engrave', solidW) : null;
+    if (rs) for (const r of rs) dxfPoly(out, 'ENGRAVE', r.map(T), true, ox, oy, H);   // 스캔용: 닫힌 도형
+    else for (const l of clippedOf(e.it, kerf, 'engrave')) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
+  }
+  for (const { e, T } of items) {
+    const rs = solidW && !S.labelCut ? solidOf(e.it, kerf, 'labels', Math.min(solidW, .25)) : null;
+    if (rs) for (const r of rs) dxfPoly(out, 'LABEL', r.map(T), true, ox, oy, H);
+    else for (const l of clippedOf(e.it, kerf, 'labels')) dxfPoly(out, S.labelCut ? 'CUT' : 'LABEL', l.map(T), false, ox, oy, H);
+  }
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) p.forEach((r, i) => { if (i) dxfPoly(out, 'CUT', r.map(T), true, ox, oy, H); });
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) dxfPoly(out, 'CUT', p[0].map(T), true, ox, oy, H);
 }
@@ -3959,6 +3997,18 @@ document.querySelectorAll('#labelSeg button').forEach(b => { b.onclick = () => {
   toast(S.labelCut ? '번호를 컷(빨강)으로 뽑아요.' : '번호를 각인(파랑)으로 새겨요.', 'ok');
 }; });
 setTimeout(syncLabelUI, 0);
+/* 각인 내보내기 방식(DXF): 선 / 스캔용 닫힌 도형 */
+S.engSolid = fabStore.get('smm_engsolid', '0') === '1'; S.engW = +fabStore.get('smm_engw', '0.3') || .3;
+const ENG_HINT = { line: '각인을 한 줄 선으로 내보내요. 레이저 프로그램에서 파란 레이어를 절단 모드로 낮은 파워로 쓸 수 있을 때.', solid: '각인선에 굵기를 줘서 닫힌 도형으로 내보내요. 파란 레이어가 스캔 모드로 고정된 곳(학교 세팅)에서 새겨져요. DXF에만 적용돼요.' };
+function syncEngUI() {
+  const m = S.engSolid ? 'solid' : 'line';
+  document.querySelectorAll('#engSeg button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  const h = $('engHint'); if (h) h.textContent = ENG_HINT[m];
+  const w = $('engW'); if (w) { w.value = S.engW; w.disabled = !S.engSolid; }
+}
+document.querySelectorAll('#engSeg button').forEach(b => { b.onclick = () => { S.engSolid = b.dataset.v === 'solid'; fabStore.set('smm_engsolid', S.engSolid ? '1' : '0'); syncEngUI(); toast(S.engSolid ? '각인을 스캔용 닫힌 도형으로 내보내요.' : '각인을 선으로 내보내요.', 'ok'); }; });
+{ const w = $('engW'); if (w) w.onchange = () => { S.engW = Math.min(1, Math.max(.1, +w.value || .3)); fabStore.set('smm_engw', S.engW); syncEngUI(); }; }
+setTimeout(syncEngUI, 0);
 setTimeout(syncStampUI, 0);   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
 const stampTxt = () => 'SCALE 1:' + settings().scale;
 const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };
@@ -4016,7 +4066,9 @@ function stampGhost(W, H) { const fs = Math.max(5, W / 28); return `<g class="st
   }; }
 { const og = dxfSheet; dxfSheet = function (out, sheet, ox, oy, W, H, kerf, outline) {
     og.apply(this, arguments); if (!S.stampOn) return; const sh = ensureStamp(sheet, W, H); if (sh.none || sh.off) return;
-    for (const l of stampPathsOf(sheet, W, H)) dxfPoly(out, S.stampCut ? 'CUT' : 'ENGRAVE', l, false, ox, oy, H);
+    const sl = stampPathsOf(sheet, W, H), sw = S.engSolid && !S.stampCut ? thickenToRings(sl, Math.min(Math.max(.1, +S.engW || .3), .25), null) : null;
+    if (sw) for (const r of sw) dxfPoly(out, 'ENGRAVE', r, true, ox, oy, H);
+    else for (const l of sl) dxfPoly(out, S.stampCut ? 'CUT' : 'ENGRAVE', l, false, ox, oy, H);
   }; }
 function bindStamps() {
   const box = document.getElementById('laserOut') || document.body;
