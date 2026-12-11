@@ -4028,6 +4028,31 @@ try { const j = JSON.parse(fabStore.get('smm_sheetbeds', '') || 'null'); if (j &
 S.sheetBeds = S.sheetBeds || null;
 $('bed') && $('bed').addEventListener('change', () => { if (S.sheetBeds && S.sheetBedsG !== $('bed').value) setSheetBeds(null); });   // 작업판을 새로 고르면 판마다 다르게 쓰던 설정은 처음으로
 let bedPickScope = 'one';
+/* v3.4 선택한 판만 새 크기로 다시 배치 — 다른 판은 그대로 둠.
+   그 판 조각이 새 크기 한 장에 다 들어가면 그대로 적용, 안 들어가면 같은 비율로 판을 조금씩 키워서 다 들어가는 가장 작은 크기로 적용해요. */
+async function retargetSheets(M, idxs, v) {
+  const L = M.laser, st = M.st; if (!L || L.pending || L.running) return;
+  const [w0, h0] = v.split('x').map(Number), grown = [];
+  const fitOne = async (its, W, H, tries) => { its.forEach(it => { it.oversize = false; }); const r = await nestBest(its, W, H, L.margin, st.gap, null, tries, true); return r.length === 1 && !r[0].items.some(e => e.it.oversize) ? r[0] : null; };
+  const out = L.tSheets.slice(); let failed = 0;
+  for (const gi of idxs) {
+    const old = L.tSheets[gi]; if (!old) continue;
+    const its = old.items.map(e => e.it);
+    let W = w0, H = h0, ns = await fitOne(its, W, H, 2);
+    for (let k = 1.05; !ns && k <= 4; k += 0.05) { W = Math.min(3000, Math.round(w0 * k / 10) * 10); H = Math.min(3000, Math.round(h0 * k / 10) * 10); ns = await fitOne(its, W, H, 1); await new Promise(r => setTimeout(r)); }
+    if (!ns) { failed++; its.forEach(it => { it.oversize = false; }); continue; }
+    dropGrid([ns]); Object.assign(ns, { group: 'terrain', mat: st.matName, t: st.t, bw: W, bh: H });
+    if (W !== w0 || H !== h0) grown.push(`${gi + 1}번 ${W}×${H}`);
+    out[gi] = ns;
+  }
+  Object.assign(L, { tSheets: out, sheets: [...out, ...L.mSheets] });
+  const glob = st.bedW + 'x' + st.bedH, plan = out.map(x => bedKey(st, x));
+  setSheetBeds(plan.every(x => x === glob) ? null : plan);
+  renderSheets(M); if (typeof syncProxies === 'function') syncProxies();
+  if (failed) toast('조각이 너무 커서 ' + failed + '장은 크기를 못 바꿨어요.', 'warn');
+  else if (grown.length) toast('조각이 안 들어가서 판을 키웠어요 → ' + grown.join(', '), 'ok');
+  else toast('새 판 크기에 맞게 다시 배치했어요.', 'ok');
+}
 function repackTerrain(M, beds) {
   const L = M.laser; if (!L || L.pending) return;
   setSheetBeds(beds);
@@ -4050,7 +4075,7 @@ function bindBedPick(M) {
         <button data-sc="one">이 판만</button><button data-sc="from">${gi + 1}번부터 끝까지</button>${gi > 0 ? `<button data-sc="upto">1~${gi + 1}번 모두</button>` : ''}</div>
       <div class="bp-chips">${[...new Set([...SIZES, cur])].map(v => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${v.replace('x', '×')}</button>`).join('')}</div>
       <div class="bp-cus"><input type="number" class="bpw" min="50" max="3000" placeholder="가로" aria-label="판 가로(mm)"><b>×</b><input type="number" class="bph" min="50" max="3000" placeholder="세로" aria-label="판 세로(mm)"><button class="bp-go">직접 적용</button></div>
-      <div class="bp-f"><span>조각을 새 판에 다시 배치해요 · 매스 판은 그대로</span>${S.sheetBeds ? `<button class="bp-reset">모두 ${glob.replace('x', '×')}로</button>` : ''}</div>`;
+      <div class="bp-f"><span>고른 판의 조각만 새 크기에 다시 배치 · 안 들어가면 판을 키워요 · 다른 판·매스는 그대로</span>${S.sheetBeds ? `<button class="bp-reset">모두 ${glob.replace('x', '×')}로</button>` : ''}</div>`;
     const sync = () => pop.querySelectorAll('.bp-scope button').forEach(b => b.classList.toggle('on', b.dataset.sc === bedPickScope));
     if (bedPickScope === 'upto' && gi === 0) bedPickScope = 'one'; sync();
     pop.querySelectorAll('.bp-scope button').forEach(b => b.onclick = () => { bedPickScope = b.dataset.sc; sync(); });
@@ -4060,8 +4085,9 @@ function bindBedPick(M) {
       if (bedPickScope === 'one') eff[gi] = v; else if (bedPickScope === 'from') for (let i = gi; i < n; i++) eff[i] = v; else for (let i = 0; i <= gi; i++) eff[i] = v;
       if (bedPickScope === 'one' && gi === n - 1) eff.push(glob);   // 마지막 판 하나만 바꿀 때: 뒤에 더 생기는 판은 작업판 크기
       const same = eff.every(x => x === glob);
-      close(); toast(`대지 판 크기를 ${v.replace('x', '×')}로 바꿔 다시 배치해요.`, 'ok');
-      repackTerrain(M, same ? null : eff);
+      close(); toast(`대지 판 크기를 ${v.replace('x', '×')}로 바꿔 다시 배치하는 중…`, 'ok');
+      const idxs = bedPickScope === 'one' ? [gi] : bedPickScope === 'from' ? Array.from({ length: n - gi }, (_, i) => gi + i) : Array.from({ length: gi + 1 }, (_, i) => i);
+      retargetSheets(M, idxs, v);
     };
     pop.querySelectorAll('.bp-chips button').forEach(b => b.onclick = () => apply(b.dataset.v));
     pop.querySelector('.bp-go').onclick = () => { const w = Math.round(+pop.querySelector('.bpw').value), h = Math.round(+pop.querySelector('.bph').value); apply(`${w}x${h}`); };
