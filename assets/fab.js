@@ -1584,16 +1584,31 @@ function replaceReal(b, id) {
 // 원본 파일 대비 몇 분의 1인지: 파일 단위와 상관없이 (원본 축척 × 크기 배율) ÷ 모형 축척
 // 모델을 위에서 본 실제 윤곽(실루엣): 사각형 큰 틀이 아니라 모델 모양대로 등고 파기·소켓·각인을 하기 위함
 const FP_CACHE = new WeakMap();
-function modelFootprint(md, rx, rz) {
-  const key = (rx || 0).toFixed(3) + '|' + (rz || 0).toFixed(3);
+function modelFootprint(md, rx, rz, hs) {
+  // hs(모델 단위) 가 있으면: 가장 낮은 점에서 hs 높이까지의 단면 = 소켓(판에 박히는 바닥)이 실제로 차지하는 모양
+  const key = (rx || 0).toFixed(3) + '|' + (rz || 0).toFixed(3) + (hs > 0 ? '|h' + hs.toFixed(4) : '');
   let c = FP_CACHE.get(md); if (!c) FP_CACHE.set(md, c = {}); if (key in c) return c[key];
   let ring = null;
   try {
     md.obj.updateMatrixWorld(true);
     const e = new THREE.Euler(rx || 0, 0, rz || 0, 'YXZ'), v = new THREE.Vector3(), P = [];
-    let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9;
-    md.obj.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const g = o.geometry, pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld).applyEuler(e); P.push(v.x, v.z); if (v.x < mnx) mnx = v.x; if (v.x > mxx) mxx = v.x; if (v.z < mnz) mnz = v.z; if (v.z > mxz) mxz = v.z; } });
-    const N = 150, s = Math.max(mxx - mnx, mxz - mnz) / N || 1, pad = 2, w = Math.ceil((mxx - mnx) / s) + pad * 2 + 1, hh = Math.ceil((mxz - mnz) / s) + pad * 2 + 1, grid = new Float32Array(w * hh);
+    let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9, mny = 1e9;
+    const V = [];   // [x, y, z] 꼭짓점 (삼각형 순서)
+    md.obj.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const g = o.geometry, pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld).applyEuler(e); V.push(v.x, v.y, v.z); if (v.y < mny) mny = v.y; } });
+    if (hs > 0) {   // 바닥에서 hs 높이 아래 부분만 남기기 (삼각형을 그 높이에서 잘라냄)
+      const yc = mny + hs, Q = [];
+      for (let t = 0; t + 8 < V.length; t += 9) {
+        const tri = [[V[t], V[t + 1], V[t + 2]], [V[t + 3], V[t + 4], V[t + 5]], [V[t + 6], V[t + 7], V[t + 8]]], poly = [];
+        for (let i = 0; i < 3; i++) { const a = tri[i], b = tri[(i + 1) % 3], ia = a[1] <= yc, ib = b[1] <= yc;
+          if (ia) poly.push(a);
+          if (ia !== ib) { const f = (yc - a[1]) / (b[1] - a[1]); poly.push([a[0] + (b[0] - a[0]) * f, yc, a[2] + (b[2] - a[2]) * f]); } }
+        for (let i = 1; i + 1 < poly.length; i++) Q.push(...poly[0], ...poly[i], ...poly[i + 1]);
+      }
+      V.length = 0; for (const q of Q) V.push(q);
+    }
+    for (let t = 0; t + 2 < V.length; t += 3) { const x = V[t], z = V[t + 2]; P.push(x, z); if (x < mnx) mnx = x; if (x > mxx) mxx = x; if (z < mnz) mnz = z; if (z > mxz) mxz = z; }
+    if (!P.length) throw new Error('empty');
+    const N = 260, s = Math.max(mxx - mnx, mxz - mnz) / N || 1, pad = 3, w = Math.ceil((mxx - mnx) / s) + pad * 2 + 1, hh = Math.ceil((mxz - mnz) / s) + pad * 2 + 1, grid = new Float32Array(w * hh);
     const cx = x => Math.floor((x - mnx) / s) + pad, cz = z => Math.floor((z - mnz) / s) + pad;
     for (let t = 0; t + 5 < P.length; t += 6) {   // 삼각형을 칸에 칠하기
       const ax = P[t], az = P[t + 1], bx = P[t + 2], bz = P[t + 3], qx = P[t + 4], qz = P[t + 5];
@@ -1602,18 +1617,19 @@ function modelFootprint(md, rx, rz) {
       if (x1 - x0 < 2 && z1 - z0 < 2) { for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) grid[zz * w + xx] = 1; continue; }
       if (Math.abs(den) < 1e-12) { for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) grid[zz * w + xx] = 1; continue; }
       for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
-        const px = mnx + (xx - pad + .5) * s, pz = mnz + (zz - pad + .5) * s, l1 = ((bz - qz) * (px - qx) + (qx - bx) * (pz - qz)) / den, l2 = ((qz - az) * (px - qx) + (ax - qx) * (pz - qz)) / den, l3 = 1 - l1 - l2, eps = -.5 * s / Math.sqrt(Math.abs(den));
+        const px = mnx + (xx - pad + .5) * s, pz = mnz + (zz - pad + .5) * s, l1 = ((bz - qz) * (px - qx) + (qx - bx) * (pz - qz)) / den, l2 = ((qz - az) * (px - qx) + (ax - qx) * (pz - qz)) / den, l3 = 1 - l1 - l2, eps = -1e-7;
         if (l1 >= eps && l2 >= eps && l3 >= eps) grid[zz * w + xx] = 1;
       }
     }
-    // 한 칸 부풀려 틈 메우기
-    const g2 = new Float32Array(grid); for (let zz = 1; zz < hh - 1; zz++) for (let xx = 1; xx < w - 1; xx++) if (grid[zz * w + xx]) { g2[zz * w + xx - 1] = g2[zz * w + xx + 1] = g2[(zz - 1) * w + xx] = g2[(zz + 1) * w + xx] = 1; }
+    // 틈 메우기: 한 칸 부풀렸다가(닫힘) 다시 깎아서 크기는 그대로 — 예전엔 부풀리기만 해서 윤곽이 1% 가까이 커졌어요
+    const g1 = new Float32Array(grid); for (let zz = 1; zz < hh - 1; zz++) for (let xx = 1; xx < w - 1; xx++) if (grid[zz * w + xx]) { g1[zz * w + xx - 1] = g1[zz * w + xx + 1] = g1[(zz - 1) * w + xx] = g1[(zz + 1) * w + xx] = 1; }
+    const g2 = new Float32Array(g1.length); for (let zz = 1; zz < hh - 1; zz++) for (let xx = 1; xx < w - 1; xx++) { const q = zz * w + xx; if (g1[q] && g1[q - 1] && g1[q + 1] && g1[q - w] && g1[q + w]) g2[q] = 1; }
     const polys = d3.contours().size([w, hh]).thresholds([.5])(g2)[0].coordinates;
     let best = null, ba = 0; for (const poly of polys) { const r = poly[0]; let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } a = Math.abs(a / 2); if (a > ba) { ba = a; best = r; } }
     if (best && best.length > 3) {
       let pts = best.slice(0, -1).map(([gx, gz]) => [mnx + (gx - pad) * s, mnz + (gz - pad) * s]);
       // 점 줄이기 (Ramer–Douglas–Peucker, 허용 오차 ≈ 칸 크기의 0.7배)
-      const tol = s * .7, simp = (a, b0, b1, out) => { let md2 = 0, mi = -1; const [x1, y1] = a[b0], [x2, y2] = a[b1], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; for (let i = b0 + 1; i < b1; i++) { const d = Math.abs((a[i][0] - x1) * dy - (a[i][1] - y1) * dx) / L; if (d > md2) { md2 = d; mi = i; } } if (md2 > tol) { simp(a, b0, mi, out); simp(a, mi, b1, out); } else out.push(a[b1]); };
+      const tol = s * .45, simp = (a, b0, b1, out) => { let md2 = 0, mi = -1; const [x1, y1] = a[b0], [x2, y2] = a[b1], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1; for (let i = b0 + 1; i < b1; i++) { const d = Math.abs((a[i][0] - x1) * dy - (a[i][1] - y1) * dx) / L; if (d > md2) { md2 = d; mi = i; } } if (md2 > tol) { simp(a, b0, mi, out); simp(a, mi, b1, out); } else out.push(a[b1]); };
       let fi = 1, fd = 0; pts.forEach((q, i) => { const d = Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1]); if (d > fd) { fd = d; fi = i; } });   // 닫힌 윤곽은 가장 먼 점에서 둘로 나눠 줄임
       const cl = pts.concat([pts[0]]), out = [pts[0]]; simp(cl, 0, fi, out); simp(cl, fi, pts.length, out); out.pop(); pts = out;
       if (pts.length >= 4) ring = pts;
@@ -3845,7 +3861,24 @@ addRoads3d = (function () {
    SVG(파란 각인색 5_scale_stamp)·DXF(ENGRAVE)로도 같이 나가요.
    ===================================================================== */
 S.stampOn = fabStore.get('smm_stamp', '1') !== '0';
-S.stampCut = fabStore.get('smm_stampcut', '0') === '1';   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
+S.stampCut = fabStore.get('smm_stampcut', '0') === '1';
+/* 오른쪽 '레이저 커팅' 칸의 스케일 글자 설정: 안 넣기 / 각인 / 컷 — 판 카드 위 체크박스와 같은 값을 같이 써요 */
+const STAMP_HINT = { off: '판에 아무 글자도 넣지 않아요.', engrave: '판의 빈 곳에 파란 각인(얕게 새김)으로 넣어요. 화면에서 끌어 옮기고 키울 수 있어요.', cut: '빨간 컷 선으로 뽑아요. 0·4·6·8·9·A처럼 닫힌 글자는 한 군데 열려 있어서 안쪽 조각이 떨어지지 않아요. (DXF는 CUT 레이어)' };
+function stampMode() { return !S.stampOn ? 'off' : S.stampCut ? 'cut' : 'engrave'; }
+function syncStampUI() {
+  const m = stampMode();
+  document.querySelectorAll('#stampSeg button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  const h = $('stampHint'); if (h) h.textContent = STAMP_HINT[m];
+  const a = $('stampOn'), c = $('stampCut'); if (a) a.checked = S.stampOn; if (c) c.checked = S.stampCut;
+}
+function setStampMode(m) {
+  S.stampOn = m !== 'off'; if (m !== 'off') S.stampCut = m === 'cut';
+  fabStore.set('smm_stamp', S.stampOn ? '1' : '0'); fabStore.set('smm_stampcut', S.stampCut ? '1' : '0');
+  syncStampUI(); S.stampRefresh && S.stampRefresh();
+  toast(m === 'off' ? '스케일 글자를 뺐어요.' : m === 'cut' ? '스케일 글자를 컷(빨강)으로 뽑아요.' : '스케일 글자를 각인(파랑)으로 새겨요.', 'ok');
+}
+document.querySelectorAll('#stampSeg button').forEach(b => { b.onclick = () => setStampMode(b.dataset.v); });
+setTimeout(syncStampUI, 0);   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
 const stampTxt = () => 'SCALE 1:' + settings().scale;
 const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };
 function stampOcc(sheet, W, H, c) {
@@ -3906,11 +3939,12 @@ function stampGhost(W, H) { const fs = Math.max(5, W / 28); return `<g class="st
   }; }
 function bindStamps() {
   const box = document.getElementById('laserOut') || document.body;
+  S.stampRefresh = () => { document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); };
   const lg = document.querySelector('.legend');
   if (lg && !lg.querySelector('#stampOn')) { const lb = document.createElement('label'); lb.className = 'stampTg'; lb.innerHTML = `<input type="checkbox" id="stampOn"><span>판에 스케일 각인 <b>SCALE 1:${settings().scale}</b></span>`; lg.appendChild(lb); const cb = lb.querySelector('input'); cb.checked = S.stampOn;
-    cb.onchange = () => { S.stampOn = cb.checked; fabStore.set('smm_stamp', S.stampOn ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); toast(S.stampOn ? '판마다 빈 곳에 스케일을 새겨요. 끌어서 옮기고 모서리 점으로 키워요.' : '스케일 각인을 뺐어요.', 'ok'); }; }
+    cb.onchange = () => { S.stampOn = cb.checked; fabStore.set('smm_stamp', S.stampOn ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); syncStampUI(); toast(S.stampOn ? '판마다 빈 곳에 스케일을 새겨요. 끌어서 옮기고 모서리 점으로 키워요.' : '스케일 각인을 뺐어요.', 'ok'); }; }
   if (lg && !lg.querySelector('#stampCut')) { const lb = document.createElement('label'); lb.className = 'stampTg'; lb.title = '스케일 글자를 새기지 않고 빨간 컷 선으로 뽑아요 (DXF는 CUT 레이어)'; lb.innerHTML = '<input type="checkbox" id="stampCut"><span>스케일을 <b>컷</b>으로</span>'; lg.appendChild(lb); const cb = lb.querySelector('input'); cb.checked = S.stampCut;
-    cb.onchange = () => { S.stampCut = cb.checked; fabStore.set('smm_stampcut', S.stampCut ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); toast(S.stampCut ? '스케일 글자를 컷(빨강)으로 뽑아요. 글자 선을 따라 잘려요.' : '스케일 글자를 각인(파랑)으로 되돌렸어요.', 'ok'); }; }
+    cb.onchange = () => { S.stampCut = cb.checked; fabStore.set('smm_stampcut', S.stampCut ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); syncStampUI(); toast(S.stampCut ? '스케일 글자를 컷(빨강)으로 뽑아요. 글자 선을 따라 잘려요.' : '스케일 글자를 각인(파랑)으로 되돌렸어요.', 'ok'); }; }
   function wire() {
     document.querySelectorAll('.sheet svg').forEach(svg => {
       if (svg.querySelector('g.stamp')) return; const card = svg.closest('.sheet'); if (!card) return;

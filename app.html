@@ -806,6 +806,13 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <div><label style="margin-top:0">커프 보정 (레이저 선 폭)</label><div class="unit"><input id="kerf" type="number" value="0.15" min="0" max="1" step="0.01"><span>mm</span></div></div>
       </div>
       <div class="hint">받는 파일에만 적용돼요. 바깥선은 절반만큼 키우고 구멍은 절반만큼 줄여요. MDF 3mm는 보통 0.1~0.2mm.</div>
+      <label>판마다 스케일 글자 <small style="font-weight:500;color:var(--sub)">SCALE 1:○○○</small></label>
+      <div class="seg2" id="stampSeg" role="radiogroup" aria-label="스케일 글자">
+        <button data-v="off" role="radio">안 넣기</button>
+        <button data-v="engrave" role="radio">각인</button>
+        <button data-v="cut" role="radio">컷</button>
+      </div>
+      <div class="hint" id="stampHint"></div>
     </section>
 
     <section class="sec xsec" data-pane="vSheets">
@@ -1781,14 +1788,16 @@ const polyLen = (p, closed) => { let s = 0; for (let i = 1; i < p.length; i++) s
 function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }
 
 // d3 MultiPolygon(격자 좌표) → mm 폴리곤 목록 [[outer, hole...], ...]
+// 너무 가는 조각(폭 = 2×넓이÷둘레)은 레이저로 자르면 부러지거나 타요 → 빼 줌. S.sliverW(mm)는 등고 정리 수준에 따라 다름
+const ringPer = r => { let p = 0; for (let i = 1; i < r.length; i++) p += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return p; };
 function convPolys(mp, cell, minA, tol = .08) {
-  const out = [];
+  const out = [], wMin = S.sliverW || 0;
   if (!mp) return out;
   for (const poly of mp.coordinates) {
     const rings = [];
     poly.forEach((ring, ri) => {
       const r = rdp(ring.map(([x, y]) => [x * cell, y * cell]), tol);
-      if (r.length >= 4 && ringArea(r) >= minA) rings.push(r);
+      if (r.length >= 4 && ringArea(r) >= minA && (!wMin || 2 * ringArea(r) / (ringPer(r) || 1) >= wMin)) rings.push(r);
       else if (ri === 0) rings.push(null);
     });
     if (rings[0]) out.push(rings.filter(Boolean));
@@ -1838,10 +1847,14 @@ async function rebuild() {
     if (j % rowStep === rowStep - 1) { setProgress(40 + 10 * j / ny); await yieldUI(); }
   }
   // 등고 정리: 잔물결 같은 작은 굴곡을 흐려서 읽히는 큰 지형만 남김 (0 원본 · 1 정리 · 2 단순)
-  const smR = Math.round([0, 1.4, 3.6][st.simp] / cell);
+  const smR = Math.round([0, 1.4, 3.6][st.simp] * .85 / cell);
   if (smR >= 1) {
     setProgress(51, '등고 정리 중…'); await yieldUI();
-    boxBlur(E, nx, ny, smR); boxBlur(E, nx, ny, smR);
+    // ① 뾰족한 점·구멍(데이터 잡음, 건물 높이가 섞인 점) 먼저 제거: 3×3 중앙값 → 등고선에 작은 섬·가시가 안 생김
+    { const src = Float64Array.from(E), win = new Float64Array(9);
+      for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { let n = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) win[n++] = src[(j + y) * nx + i + x]; win.sort(); E[j * nx + i] = win[4]; } }
+    // ② 세 번 흐리면 정규분포에 가까워서(두 번보다) 경사가 더 매끈하고 층 사이 간격이 고르게 나와요
+    boxBlur(E, nx, ny, smR); boxBlur(E, nx, ny, smR); boxBlur(E, nx, ny, smR);
     emin = Infinity; emax = -Infinity;
     for (let q = 0; q < E.length; q++) { const e = E[q]; if (e < emin) emin = e; if (e > emax) emax = e; }
   }
@@ -1921,7 +1934,13 @@ async function rebuild() {
     const fp = typeof modelFootprint === 'function' ? modelFootprint(mdl, a.rx || 0, a.rz || 0) : null,
       base = fp ? fp.map(([x, z]) => [x * k, -z * k]) : [[-fw, -fd], [fw, -fd], [fw, fd], [-fw, fd]],   // 모델 실제 윤곽(없으면 사각형)
       ring = base.map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
-    addB(ring, { h: te.h * k, name: mdl.name }, key, { model: { id: a.id, rot: a.rot, rx: a.rx || 0, rz: a.rz || 0, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
+    // 소켓 구멍은 모델 바닥(판 한 장 두께만큼 박히는 부분)의 단면 모양으로: 위쪽이 튀어나온 모델도 구멍이 헐렁하지 않게. 단면이 너무 작으면(기둥만 있는 건물 등) 전체 윤곽을 씀
+    let sock = null;
+    if (fp && st.massFix === 'socket') {
+      const hsl = st.t * st.scale / 1000 / k, fs2 = modelFootprint(mdl, a.rx || 0, a.rz || 0, hsl);
+      if (fs2 && ringArea(fs2) >= .55 * ringArea(fp) && ringArea(fs2) < .985 * ringArea(fp)) sock = fs2.map(([x, z]) => [x * k, -z * k]).map(([x, y]) => m2mm([a.x + x * cs - y * sn, a.y + x * sn + y * cs]));
+    }
+    addB(ring, { h: te.h * k, name: mdl.name }, key, { sock, model: { id: a.id, rot: a.rot, rx: a.rx || 0, rz: a.rz || 0, fit: 'real', k }, placed: true, dz: a.dz || 0, dig: a.dig !== false });
   });
   // 추가 매스(주변 채우기·원하는 매스): 발자국 m 좌표 그대로 일반 건물처럼 (판·소켓·평탄화 모두 적용)
   (ed.ext || []).forEach((x, i) => {
@@ -2026,6 +2045,7 @@ async function buildLaser(M) {
   const tilesI = d3.range(TX + 1).map(k => Math.round(k * nx / TX));
   const tilesJ = d3.range(TY + 1).map(k => Math.round(k * ny / TY));
   const ths = d3.range(1, N + 1).map(k => base + k * I);
+  S.sliverW = [0, .7, 1.2][st.simp] || 0;   // 가는 조각 거르기 기준(mm): 원본 0 · 정리 0.7 · 단순 1.2
   const lk = (S.look && S.look.smooth) || 0, minA = ([2, 10, 30][st.simp] || 2) * [1, 2.5, 4][lk], tol = ([.08, .2, .4][st.simp] || .08) * [1, 1.6, 2.2][lk]; // 등고 정리 수준에 따라 작은 조각·잔굴곡 정리
   const pieces = [], pieceMap = {};
   const tileName = (tx, ty) => (TX * TY > 1 ? String.fromCharCode(65 + ty) + (tx + 1) : '');
@@ -2092,7 +2112,7 @@ async function buildLaser(M) {
     const k = M.layerOf(b.e), [tx, ty] = tileOf(...b.c), isl = pieceMap[`${k}_${tx}_${ty}`];
     b.k = k; b.sink = 0;
     if (!isl) continue;
-    const local = b.pts.map(([x, y]) => [x - isl[0].ox, y - isl[0].oy]);
+    const local = b.pts.map(([x, y]) => [x - isl[0].ox, y - isl[0].oy]), sloc = b.sock ? b.sock.map(([x, y]) => [x - isl[0].ox, y - isl[0].oy]) : local;   // sloc = 소켓 구멍 모양
     // 매스 붙일 자리 각인: 발자국 테두리 + 그 매스 번호(매스 조각에 적힌 번호와 같음)
     const markPos = (ring, inside) => {
       if (!st.engBld) return;
@@ -2110,9 +2130,9 @@ async function buildLaser(M) {
     if (socket) {
       // 끼움 소켓: 발자국보다 공차만큼 큰 구멍 → 매스가 판 한 장 두께만큼 박혀서 고정돼요
       const pc = islandAt(isl, centroid(local));
-      if (pc && local.every(p => inPoly(pc.polys[0], p))) {
-        pc.polys[0].push(offsetRing(local, st.tol)); b.sink = st.t;
-        if (st.engBld) { const g = offsetRing(local, st.tol + 1.4); assignLine(isl, g.concat([g[0]])); markPos(g, false); }   // 구멍 둘레에 안내선 + 번호
+      if (pc && sloc.every(p => inPoly(pc.polys[0], p))) {
+        pc.polys[0].push(offsetRing(sloc, st.tol)); b.sink = st.t;
+        if (st.engBld) { const g = offsetRing(sloc, st.tol + 1.4); assignLine(isl, g.concat([g[0]])); markPos(g, false); }   // 구멍 둘레에 안내선 + 번호
         continue;
       }
     }
@@ -2662,7 +2682,7 @@ requestAnimationFrame(() => syncLenses(true));
 if (window.mountMascot) { mountMascot($("busyMascot"), { mode: "spin" }); mountMascot($("paneMascot"), { mode: "follow" }); }
 updateRect();
 </script>
-<script src="assets/fab.js?v=97"></script>
+<script src="assets/fab.js?v=98"></script>
 <script src="assets/roads.js?v=2"></script>
 <script src="assets/asm.js?v=3"></script>
 <script src="assets/vid.js?v=4"></script>
