@@ -326,3 +326,7 @@ html{scroll-behavior:auto}
 .vbig .vt b{font-size:clamp(20px,2.4vw,26px);letter-spacing:-.03em}
 .vbig .vt small{font-size:13px;opacity:.75}
 @media(max-width:520px){.vbig{padding:14px 22px 14px 14px;gap:12px}.vbig .vp{width:46px;height:46px}}
+
+/* v3.2 사용 영상을 홈 맨 위로 */
+main>.vidbig:first-child{padding-top:clamp(88px,12vh,112px);padding-bottom:0}
+main>.vidbig:first-child+.hero2{padding-top:clamp(48px,7vh,72px)}
