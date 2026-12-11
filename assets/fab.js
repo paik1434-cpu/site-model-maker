@@ -90,12 +90,28 @@ const FAB_GLYPH = (() => {
     'W': [[[0, 0], [1, 6], [2, 3], [3, 6], [4, 0]]], 'X': [[[0, 0], [4, 6]], [[4, 0], [0, 6]]], 'Y': [[[0, 0], [2, 3], [4, 0]], [[2, 3], [2, 6]]], 'Z': [[[0, 0], [4, 0], [0, 6], [4, 6]]],
   };
 })();
+/* 컷으로 뽑을 때 쓰는 글꼴: 닫힌 고리(0·4·6·8·9·A·B·D·O·P·Q·R)는 한 군데를 열어 두어서 안쪽 조각이 떨어지지 않고 붙어 있게 함 (스텐실 글자) */
+const FAB_GLYPH_CUT = (() => {
+  const G = FAB_GLYPH, O = [[2.5, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [1.5, 0]];
+  const P = [[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0.8, 3]];
+  return Object.assign({}, G, {
+    '0': [O, [[1, 5], [3, 1]]], 'O': [O], 'Q': [O, [[2.5, 4.5], [4, 6]]],
+    '4': [[[3, 6], [3, 0], [0, 4], [2.3, 4]], [[3.6, 4], [4, 4]]],
+    '6': [[[3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3.5], [3, 2.5], [0.8, 2.5]]],
+    '9': [[[3.2, 3.5], [1, 3.5], [0, 2.5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6]]],
+    '8': [[[2.5, 0], [3, 0], [4, 1], [4, 2], [3, 3], [1, 3], [0, 2], [0, 1], [1, 0], [1.5, 0]], [[3, 3], [4, 4], [4, 5], [3, 6], [2.5, 6]], [[1.5, 6], [1, 6], [0, 5], [0, 4], [1, 3]]],
+    'A': [[[0, 6], [2, 0], [4, 6]], [[.7, 4], [2.6, 4]]],
+    'B': [[[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0.8, 3]], [[3, 3], [4, 4], [4, 5], [3, 6], [0.8, 6]]],
+    'D': [[[0, 0], [0, 6], [2.5, 6], [4, 4.5], [4, 1.5], [2.5, 0], [1.2, 0]]],
+    'P': [P], 'R': [P, [[2, 3], [4, 6]]],
+  });
+})();
 const strokeWidth = (txt, h) => { const s = h / 6; return Math.max(0, txt.length * 5.4 * s - 1.4 * s); };
 // (x, y) = 글자 왼쪽 아래(기준선). 선 목록을 돌려줘요
-function strokeText(txt, x, y, h) {
-  const s = h / 6, out = []; let cx = x;
+function strokeText(txt, x, y, h, cut) {
+  const s = h / 6, out = [], GL = cut ? FAB_GLYPH_CUT : FAB_GLYPH; let cx = x;
   for (const ch of String(txt).toUpperCase()) {
-    const g = FAB_GLYPH[ch];
+    const g = GL[ch];
     if (g) for (const st of g) out.push(st.map(([gx, gy]) => [cx + gx * s, y - h + gy * s]));
     cx += 5.4 * s;
   }
@@ -3864,7 +3880,7 @@ function ensureStamp(sheet, W, H) {
   return sheet.stamp;
 }
 const stampPathsOf = (sh, W, H) => { const st = sh.stamp, txt = stampTxt(), w = strokeWidth(txt, st.h);
-  const x = Math.max(2, Math.min(W - 2 - w, st.x)), y = Math.max(st.h + 2, Math.min(H - 2, st.y)); return strokeText(txt, x, y, st.h); };
+  const x = Math.max(2, Math.min(W - 2 - w, st.x)), y = Math.max(st.h + 2, Math.min(H - 2, st.y)); return strokeText(txt, x, y, st.h, S.stampCut); };
 const pathStr = ls => ls.map(l => 'M' + l.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L')).join('');
 function stampInner(sh, W, H, forScreen) {
   const st = sh.stamp, txt = stampTxt(), d = pathStr(stampPathsOf(sh, W, H));
