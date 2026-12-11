@@ -3829,6 +3829,7 @@ addRoads3d = (function () {
    SVG(파란 각인색 5_scale_stamp)·DXF(ENGRAVE)로도 같이 나가요.
    ===================================================================== */
 S.stampOn = fabStore.get('smm_stamp', '1') !== '0';
+S.stampCut = fabStore.get('smm_stampcut', '0') === '1';   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
 const stampTxt = () => 'SCALE 1:' + settings().scale;
 const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };
 function stampOcc(sheet, W, H, c) {
@@ -3870,7 +3871,7 @@ function stampInner(sh, W, H, forScreen) {
   if (!forScreen) return `<path d="${d}"/>`;
   const b = stampBox(sh, txt), r = Math.max(1.8, st.h * .38);
   return `<rect class="sthit" x="${b.x0}" y="${b.y0}" width="${b.bw}" height="${b.bh}" rx="2" fill="rgba(122,162,255,.12)" stroke="#7aa2ff" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>` +
-    `<path d="${d}" fill="none" stroke="#0000ff" stroke-width="1.1" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>` +
+    `<path d="${d}" fill="none" stroke="${S.stampCut ? '#ff0000' : '#0000ff'}" stroke-width="1.1" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>` +
     `<circle class="stres" cx="${b.x0 + b.bw}" cy="${b.y0 + b.bh}" r="${r}" fill="#fff" stroke="#0000ff" stroke-width="1.2" vector-effect="non-scaling-stroke"><title>끌어서 크기 바꾸기 (휠도 돼요)</title></circle>` +
     `<g class="stdel"><circle cx="${b.x0 + b.bw}" cy="${b.y0}" r="${r}" fill="#fff" stroke="#c0392b" stroke-width="1.2" vector-effect="non-scaling-stroke"><title>이 판에서 빼기</title></circle><path d="M${b.x0 + b.bw - r * .45} ${b.y0 - r * .45}l${r * .9} ${r * .9}M${b.x0 + b.bw + r * .45} ${b.y0 - r * .45}l${-r * .9} ${r * .9}" stroke="#c0392b" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g>`;
 }
@@ -3880,18 +3881,20 @@ function stampGhost(W, H) { const fs = Math.max(5, W / 28); return `<g class="st
     const sh = ensureStamp(sheet, W, H), i = S.model.laser.sheets.indexOf(sheet);
     if (sh.none) return svg;
     if (sh.off) return forScreen && i >= 0 ? svg.replace(/<\/svg>$/, `<g class="stamp off" data-st="${i}">${stampGhost(W, H)}</g></svg>`) : svg;
-    const g = forScreen ? `<g class="stamp" data-st="${i}">${stampInner(sheet, W, H, true)}</g>` : `<g id="5_scale_stamp" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-linecap="round">${stampInner(sheet, W, H, false)}</g>`;
+    const g = forScreen ? `<g class="stamp" data-st="${i}">${stampInner(sheet, W, H, true)}</g>` : `<g id="${S.stampCut ? '5_scale_cut' : '5_scale_stamp'}" fill="none" stroke="${S.stampCut ? '#ff0000' : '#0000ff'}" stroke-width="0.1" stroke-linecap="round">${stampInner(sheet, W, H, false)}</g>`;
     return svg.replace(/<\/svg>$/, g + '</svg>');
   }; }
 { const og = dxfSheet; dxfSheet = function (out, sheet, ox, oy, W, H, kerf, outline) {
     og.apply(this, arguments); if (!S.stampOn) return; const sh = ensureStamp(sheet, W, H); if (sh.none || sh.off) return;
-    for (const l of stampPathsOf(sheet, W, H)) dxfPoly(out, 'ENGRAVE', l, false, ox, oy, H);
+    for (const l of stampPathsOf(sheet, W, H)) dxfPoly(out, S.stampCut ? 'CUT' : 'ENGRAVE', l, false, ox, oy, H);
   }; }
 function bindStamps() {
   const box = document.getElementById('laserOut') || document.body;
   const lg = document.querySelector('.legend');
   if (lg && !lg.querySelector('#stampOn')) { const lb = document.createElement('label'); lb.className = 'stampTg'; lb.innerHTML = `<input type="checkbox" id="stampOn"><span>판에 스케일 각인 <b>SCALE 1:${settings().scale}</b></span>`; lg.appendChild(lb); const cb = lb.querySelector('input'); cb.checked = S.stampOn;
     cb.onchange = () => { S.stampOn = cb.checked; fabStore.set('smm_stamp', S.stampOn ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); toast(S.stampOn ? '판마다 빈 곳에 스케일을 새겨요. 끌어서 옮기고 모서리 점으로 키워요.' : '스케일 각인을 뺐어요.', 'ok'); }; }
+  if (lg && !lg.querySelector('#stampCut')) { const lb = document.createElement('label'); lb.className = 'stampTg'; lb.title = '스케일 글자를 새기지 않고 빨간 컷 선으로 뽑아요 (DXF는 CUT 레이어)'; lb.innerHTML = '<input type="checkbox" id="stampCut"><span>스케일을 <b>컷</b>으로</span>'; lg.appendChild(lb); const cb = lb.querySelector('input'); cb.checked = S.stampCut;
+    cb.onchange = () => { S.stampCut = cb.checked; fabStore.set('smm_stampcut', S.stampCut ? '1' : '0'); document.querySelectorAll('.sheet svg').forEach(s => { s.querySelectorAll('g.stamp').forEach(g => g.remove()); }); S.stampOn && wire(); toast(S.stampCut ? '스케일 글자를 컷(빨강)으로 뽑아요. 글자 선을 따라 잘려요.' : '스케일 글자를 각인(파랑)으로 되돌렸어요.', 'ok'); }; }
   function wire() {
     document.querySelectorAll('.sheet svg').forEach(svg => {
       if (svg.querySelector('g.stamp')) return; const card = svg.closest('.sheet'); if (!card) return;
