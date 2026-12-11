@@ -1484,7 +1484,7 @@ function fabSchedule(M) {
    없으면 모든 판이 작업판(#bed) 크기. 크기가 같은 판끼리 묶어서 배치하고, 그 크기로 채운 만큼만 떼어 내고 남은 조각은 다음 크기 판에 다시 배치해요. */
 const bedKey = (st, s) => (s.bw || st.bedW) + 'x' + (s.bh || st.bedH);
 async function nestTerrain(items, st, L, prog) {
-  const plan = S.sheetBeds && S.sheetBeds.length ? S.sheetBeds : null, glob = st.bedW + 'x' + st.bedH;
+  const plan = S.sheetBeds && S.sheetBeds.length && S.sheetBedsG === st.bedW + 'x' + st.bedH ? S.sheetBeds : null, glob = st.bedW + 'x' + st.bedH;
   const bedAt = i => plan ? plan[Math.min(i, plan.length - 1)] : glob;
   const split = st.hollow && +fabStore.get('smm_split', 1) > 0;
   let rest = items, out = [];
@@ -4022,12 +4022,15 @@ function bindStamps() {
 
 /* v3.2 제작 파일에서 판마다 크기 바꾸기: 대지 판 머리의 크기 태그를 누르면 창이 열려요
    범위 = 이 판만 / 이 판부터 끝까지 / 앞의 판 전부. 바꾸면 조각을 새 판 크기에 맞춰 다시 배치해요(매스 판은 그대로). */
+// 새로고침해도 유지: 같은 작업판일 때만 씀 (작업판이 바뀌었으면 무시)
+function setSheetBeds(v) { S.sheetBeds = v && v.length ? v : null; S.sheetBedsG = $('bed').value; fabStore.set('smm_sheetbeds', S.sheetBeds ? JSON.stringify({ g: S.sheetBedsG, p: S.sheetBeds }) : ''); }
+try { const j = JSON.parse(fabStore.get('smm_sheetbeds', '') || 'null'); if (j && j.g === $('bed').value && Array.isArray(j.p) && j.p.length) { S.sheetBeds = j.p; S.sheetBedsG = j.g; } } catch (e) { }
 S.sheetBeds = S.sheetBeds || null;
-$('bed') && $('bed').addEventListener('change', () => { S.sheetBeds = null; });   // 작업판을 새로 고르면 판마다 다르게 쓰던 설정은 처음으로
+$('bed') && $('bed').addEventListener('change', () => { if (S.sheetBeds && S.sheetBedsG !== $('bed').value) setSheetBeds(null); });   // 작업판을 새로 고르면 판마다 다르게 쓰던 설정은 처음으로
 let bedPickScope = 'one';
 function repackTerrain(M, beds) {
   const L = M.laser; if (!L || L.pending) return;
-  S.sheetBeds = beds && beds.length ? beds : null;
+  setSheetBeds(beds);
   L.reuse = { m: L.mSheets }; L.reuseTpl = M.templates;
   L.pending = true;
   fabRunVisible(M);
