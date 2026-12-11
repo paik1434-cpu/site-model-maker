@@ -559,6 +559,7 @@ function renderSheets(M) {
     <button class="btn pri" id="dlDxfAll"><svg class="i"><use href="#i-down"/></svg>대지 판 DXF</button>
     <button class="btn" id="dlAll"><svg class="i"><use href="#i-down"/></svg>판별 SVG</button>
     <button class="btn" id="dlAsm"><svg class="i"><use href="#i-file"/></svg>쌓는 순서표</button>
+    <button class="btn" id="dlGuide" title="커팅한 뒤 어떻게 쌓고 끼우는지, 인쇄하거나 PDF로 저장하는 안내서"><svg class="i"><use href="#i-file"/></svg>조립 가이드</button>
     ${mS.length ? `<button class="btn" id="dlMassDxf"><svg class="i"><use href="#i-down"/></svg>매스 판 DXF</button>` : ''}
     ${M.templates ? `<button class="btn" id="dlMassTpl"><svg class="i"><use href="#i-down"/></svg>매스 재단 도안</button>` : ''}
     ${M.bld.length ? `<button class="btn" id="dlBldStl"><svg class="i"><use href="#i-cube"/></svg>매스 STL</button>` : ''}</div>
@@ -638,6 +639,7 @@ function renderSheets(M) {
     const grp = new THREE.Group(); addBuildings3d(grp, M, () => 0, 0, true);
     download(`mass_1-${st.scale}_${M.bld.length}.stl`, stlFrom(grp, () => true), 'model/stl');
   };
+  $('dlGuide').onclick = () => openAssemblyGuide(M);
   $('dlAsm').onclick = () => {
     let csv = '﻿순서,조각,구역,판번호,올라가는 매스\n';
     for (const p of laser.pieces) csv += `${p.order},${p.name},${p.tile || '전체'},${where.get(p)},${M.bld.filter(b => b.k === p.layer).map(b => 'B' + b.n).join(' ')}\n`;
@@ -4151,4 +4153,56 @@ function bindBedPick(M) {
     pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left)) + 'px';
     pop.style.top = (r.bottom + 6 + ph > innerHeight ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
   });
+}
+
+
+/* =====================================================================
+   v3.5 조립 가이드: 커팅이 끝난 뒤 → 조각 정리 → 쌓기 → 매스 끼우기 → 마무리를 순서대로 안내.
+   이 모형의 실제 숫자(층·판·매스·재료·공차)를 넣어서, 새 탭에 열어 인쇄하거나 'PDF로 저장'해요.
+   ===================================================================== */
+function assemblyGuideHTML(M) {
+  const L = M.laser, st = M.st, N = M.N, tS = L.tSheets, mS = L.mSheets, MS = L.MASS || { how: 'none', name: '' };
+  const esc = x => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const where = new Map();
+  L.sheets.forEach((sh, i) => { if (sh.group === 'mass') return; sh.items.forEach(x => { const pr = x.it.parent || x.it; if (!where.has(pr)) where.set(pr, new Set()); where.get(pr).add(i + 1); }); });
+  const sock = st.massFix === 'socket', hasMass = MS.how !== 'none' && M.bld.length > 0, tiles = [...new Set(L.pieces.map(q => q.tile).filter(Boolean))];
+  const rows = [];
+  for (let k = 0; k <= N; k++) {
+    const ps = L.pieces.filter(q => q.layer === k); if (!ps.length) continue;
+    const sheets = [...new Set(ps.flatMap(q => [...(where.get(q) || [])]))].sort((a, b) => a - b), bs = M.bld.filter(b => b.k === k);
+    rows.push({ no: k + 1, n: ps.length, split: ps.some(q => q.split), sheets, bs, tiles: [...new Set(ps.map(q => q.tile).filter(Boolean))] });
+  }
+  const total = rows.reduce((a, r) => a + r.n, 0), H = ((N + 1) * st.t).toFixed(0), day = new Date().toLocaleDateString('ko-KR');
+  const steps = [
+    ['준비물', `<ul><li>잘라 낸 <b>대지 판 ${tS.length}장</b>${hasMass ? `, 매스 ${MS.name}` : ''}</li><li>목공풀(얇게 펴 바르는 용), 이쑤시개나 작은 붓</li><li>핀셋, 마스킹테이프, 사포(400~600방), 커터칼</li><li>납작한 책이나 판 + 무거운 것(누름용), 지우개(그을음 닦기)</li>${sock ? '<li>소켓에 끼우기 빡빡할 때를 대비한 사포 막대</li>' : ''}</ul>`],
+    ['1 · 시험 컷 먼저', `<p>본 판을 자르기 전에 <b>남는 자투리로 시험 컷</b> 해서 출력 세기·속도를 맞춰요. 판이 휘면 초점이 어긋나니 모서리를 마스킹테이프나 핀으로 고정해요. 파일 안의 순서는 <b>각인 → 번호 → 안쪽 구멍 → 바깥선</b>이라 조각이 중간에 빠지지 않아요.</p>`],
+    ['2 · 조각 정리 (제일 중요)', `<p>작은 조각은 큰 조각의 빈틈 안에 들어가 있어요. 판에서 떼면서 <b>새겨진 번호별로 바로 모아 두세요</b> — 봉투나 종이컵에 층 번호를 써 두면 잃어버리지 않아요. 그을음은 지우개나 마른 천으로 닦아요. 총 <b>${total}개</b> 조각이에요.${rows.some(r => r.split) ? ' 일부는 <b>네 쪽(ㄱ자)으로 나눠</b> 잘랐어요. 같은 번호끼리 맞추면 한 층이 돼요.' : ''}</p>${L.pieces.some(q => q.noLabel) ? '<p class="note">너무 작아서 번호를 못 새긴 조각이 있어요. 아래 쌓는 순서표의 판 번호를 보고 맞춰 주세요.</p>' : ''}`],
+    ['3 · 쌓기', `<ol><li><b>1번(바닥판)</b>을 평평한 곳에 놓아요${tiles.length > 1 ? ` (모형이 ${tiles.join('·')} 구역으로 나뉘어 있어요 — 같은 층의 구역 조각을 이웃끼리 붙여 한 층으로 만들어요)` : ''}.</li><li>다음 번호 조각에 풀을 <b>얇고 고르게</b> 바르고, 아래 판에 새겨진 <b>위치선(각인)</b>에 맞춰 올려요. 풀이 삐져나오면 바로 닦아요.</li><li>5층마다 납작한 판으로 10분쯤 눌러 두면 휘지 않아요.</li><li>쌓다가 <b>가장자리 선이 맞는지</b> 자주 봐요. 한 층이 어긋나면 위로 갈수록 커져요.</li><li>마지막 층(${N + 1}번)까지 쌓으면 높이가 약 <b>${H}mm</b>예요.</li></ol>`],
+    hasMass ? ['4 · 매스(건물) 올리기', sock ? `<p>건물 자리에는 구멍(<b>소켓, 공차 ${st.tol}mm</b>)이 뚫려 있고, 둘레에 번호가 새겨져 있어요. 매스에 적힌 번호와 같은 구멍에 <b>풀 없이 끼워요</b>. 판 한 장 두께(${st.t}mm)만큼 박혀서 고정돼요.</p><ul><li>빡빡하면 매스 바닥 옆면을 사포로 살짝 갈아요. 헐거우면 얇은 종이를 끼워요.</li><li>나중에 빼서 다른 안과 비교하려면 풀을 쓰지 마세요.</li></ul>` : `<p>건물 자리에는 테두리와 번호가 각인돼 있어요. 매스에 적힌 번호와 같은 자리에 <b>맞춰서 붙여요</b>(목공풀 또는 양면테이프).</p>`] : null,
+    ['마무리', `<ul><li>옆면 계단이 거슬리면 <b>사포를 판에 수직으로</b> 가볍게 문질러요(층이 뭉개지지 않게).</li><li>도로 각인은 연필이나 마커로 따라 그으면 선명해져요.</li><li>마르면(1시간 이상) 들어 올리기 전에 가장자리를 한 번 더 확인해요.</li></ul>`],
+    ['안 맞을 때', `<ul><li><b>층이 어긋남</b> → 가장자리부터 다시 맞추고, 풀이 마르기 전에 위치선을 확인해요.</li><li><b>조각이 모자람</b> → 순서표의 판 번호로 해당 판을 다시 확인(작은 조각은 큰 조각 구멍 안에 남아 있기도 해요).</li><li><b>판이 휨</b> → 누름 시간을 늘리고, 풀을 덜 발라요.</li>${sock ? '<li><b>소켓이 안 맞음</b> → 앱의 "끼움 공차"를 0.05~0.1mm씩 조절해 다시 자르거나 사포로 맞춰요.</li>' : ''}</ul>`],
+  ].filter(Boolean);
+  const stepHTML = steps.map(([t, b]) => `<section class="g-step"><h2>${t}</h2>${b}</section>`).join('');
+  const table = `<table><tr><th>☐</th><th>순서</th><th>조각</th><th>판 번호</th><th>올라가는 매스</th></tr>${rows.map(r => `<tr><td>☐</td><td><b>${r.no}</b></td><td>${r.n}개${r.split ? ' <small>(네 쪽)</small>' : ''}${r.tiles.length ? ` <small>${r.tiles.join(' ')}</small>` : ''}</td><td>${r.sheets.join(', ')}</td><td>${r.bs.length ? r.bs.map(b => 'B' + b.n).join(' ') : '—'}</td></tr>`).join('')}</table>`;
+  const thumbs = tS.map((sh, i) => `<figure><figcaption>대지 ${i + 1}</figcaption>${sheetSVG(sh, sh.bw || st.bedW, sh.bh || st.bedH, true)}</figure>`).join('') + mS.map((sh, i) => `<figure><figcaption>매스 ${i + 1}</figcaption>${sheetSVG(sh, sh.bw || st.bedW, sh.bh || st.bedH, true)}</figure>`).join('');
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>조립 가이드 · 1:${st.scale}</title><style>
+  @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:14px/1.65 "Pretendard","Malgun Gothic",system-ui,sans-serif;color:#1c1b19;margin:0;padding:24px;max-width:820px;margin-inline:auto}
+  h1{font-size:28px;margin:0 0 4px;letter-spacing:-.03em}h2{font-size:18px;margin:0 0 8px;letter-spacing:-.02em}.sub{color:#6b6a66;margin:0 0 18px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 22px}.stats div{border:1px solid #d9d6cf;border-radius:10px;padding:8px 10px}.stats b{display:block;font-size:20px}.stats span{font-size:11.5px;color:#6b6a66}
+  .g-step{border:1px solid #d9d6cf;border-radius:12px;padding:14px 18px;margin:0 0 12px;break-inside:avoid}.g-step ul,.g-step ol{margin:6px 0 0;padding-left:20px}.g-step li{margin:3px 0}.note{background:#fff6e5;border-radius:8px;padding:6px 10px}
+  table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9d6cf;padding:5px 8px;text-align:left}th{background:#f3f1ec}tr{break-inside:avoid}
+  .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.thumbs figure{margin:0;border:1px solid #d9d6cf;border-radius:8px;padding:6px;break-inside:avoid}.thumbs figcaption{font-weight:700;font-size:12px}.thumbs svg{width:100%;height:auto;display:block}.thumbs .stamp{display:none}
+  .pr{position:sticky;top:0;background:#1c1b19;color:#fff;border:0;border-radius:999px;padding:10px 18px;font:700 14px inherit;cursor:pointer;margin-bottom:14px}@media print{.pr{display:none}body{padding:0}}
+  </style></head><body><button class="pr" onclick="print()">🖨 인쇄 / PDF로 저장</button>
+  <h1>대지 모형 조립 가이드</h1><p class="sub">1:${st.scale} · ${esc(st.matName)} ${st.t}mm · ${day}</p>
+  <div class="stats"><div><b>${M.mw.toFixed(0)}×${M.mh.toFixed(0)}</b><span>모형 크기 mm</span></div><div><b>${N + 1}층</b><span>높이 약 ${H}mm</span></div><div><b>${tS.length}장</b><span>대지 판${mS.length ? ' + 매스 ' + mS.length + '장' : ''}</span></div><div><b>${hasMass ? M.bld.length + '동' : '—'}</b><span>${hasMass ? esc(MS.name) : '매스 없음'}</span></div></div>
+  ${stepHTML}
+  <section class="g-step"><h2>쌓는 순서표 <small style="font-weight:400;color:#6b6a66">쌓을 때마다 ☐에 표시하세요</small></h2>${table}</section>
+  <section style="break-before:page"><h2>판 미리보기</h2><div class="thumbs">${thumbs}</div></section></body></html>`;
+}
+function openAssemblyGuide(M) {
+  try {
+    const html = assemblyGuideHTML(M), url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })), w = window.open(url, '_blank');
+    if (!w) { download('assembly_guide_1-' + M.st.scale + '.html', html, 'text/html'); toast('팝업이 막혀서 파일로 내려받았어요. 열어서 인쇄하세요.', 'warn'); }
+  } catch (e) { console.error('guide', e); toast('조립 가이드를 만들지 못했어요: ' + e.message, 'warn'); }
 }
