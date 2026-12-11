@@ -118,6 +118,19 @@ function strokeText(txt, x, y, h, cut) {
   return out;
 }
 
+/* 순서 번호: 각인(파랑) 또는 컷(빨강, 닫힌 글자는 한 군데 열린 글꼴). 글자 정보를 남겨 두어 모드를 바꾸면 다시 만들어요 */
+function addLabel(pc, txt, x, y, h) { (pc.labelSpec = pc.labelSpec || []).push({ txt, x, y, h }); pc.labels.push(...strokeText(txt, x, y, h, S.labelCut)); }
+function relabel(M) {
+  const L = M && M.laser; if (!L) return;
+  const all = [...(L.pieces || []), ...(L.bldPieces || [])]; for (const k of ['sheets', 'tSheets', 'mSheets']) for (const sh of L[k] || []) for (const e of sh.items) all.push(e.it);
+  const seen = new Set();
+  for (const it of all) {
+    if (seen.has(it)) continue; seen.add(it); it._clip_labels = null;
+    if (!it.labelSpec || !it.labelSpec.length) continue;
+    it.labels.length = 0; for (const t of it.labelSpec) it.labels.push(...strokeText(t.txt, t.x, t.y, t.h, S.labelCut));
+  }
+}
+
 /* ── 래스터 (판 배치·라벨 자리 찾기용) ── */
 // polys: [[outer, hole...], ...]  → c(mm) 격자. cons=true면 조금이라도 걸치는 칸까지 칠함
 function rasterPolys(polys, c, gw, gh, cons) {
@@ -178,7 +191,7 @@ function placeLabelPoly(pc, txt, h) {
       const mx = x0 + (i + nw / 2) * c, my = y0 + (j + nh / 2) * c, dd = (mx - cx) ** 2 + (my - cy) ** 2;
       if (dd < bd) { bd = dd; best = [mx, my]; }
     }
-    if (best) { pc.labels.push(...strokeText(txt, best[0] - w / 2, best[1] + hh / 2, hh)); pc.labelAt = best; return true; }
+    if (best) { addLabel(pc, txt, best[0] - w / 2, best[1] + hh / 2, hh); pc.labelAt = best; return true; }
   }
   pc.noLabel = true; return false;
 }
@@ -321,7 +334,7 @@ function halvePiece(it) {
   const root = it.parent || it, subs = [];
   try {
     for (const [a, b, c, d] of rects) for (const poly of polygonClipping.intersection(it.polys, [[[a, b], [c, b], [c, d], [a, d], [a, b]]])) {
-      const sub = Object.assign({}, it, { polys: [poly], engrave: clipLines(it.engrave, a, b, c, d), labels: [], noLabel: false, parent: root, cut2: (it.cut2 || 0) + 1, oversize: false });
+      const sub = Object.assign({}, it, { polys: [poly], engrave: clipLines(it.engrave, a, b, c, d), labels: [], labelSpec: [], noLabel: false, parent: root, cut2: (it.cut2 || 0) + 1, oversize: false });
       if (pieceArea(sub) < 2) continue;
       let p = Infinity, q = Infinity, r = -Infinity, s = -Infinity;
       for (const [x, y] of poly[0]) { p = Math.min(p, x); q = Math.min(q, y); r = Math.max(r, x); s = Math.max(s, y); }
@@ -410,14 +423,65 @@ async function nestBest(items, W, H, margin, gap, onProg, tries, keep) {
 }
 function pieceArea(it) { let a = 0; for (const p of it.polys) p.forEach((r, i) => { a += (i ? -1 : 1) * ringArea(r); }); return Math.max(0, a); }
 
+/* ── 각인·번호선을 실제 컷 윤곽(커프 보정 포함) 안쪽으로 딱 맞게 자르기 ──
+   조각 가장자리를 넘어가거나 구멍(소켓) 안으로 들어가는 선은 윤곽선과 만나는 점에서 끊어요. */
+function clipLinesToRegion(lines, region) {
+  if (!lines || !lines.length) return [];
+  const rings = [];
+  for (const poly of region) for (const r of poly) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of r) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    rings.push({ r, x0, y0, x1, y1 });
+  }
+  const inside = p => { for (const poly of region) if (inPoly(poly, p)) return true; return false; };
+  const out = [], EPS = 1e-9;
+  for (const l of lines) {
+    let cur = null;
+    for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], b = l[i], dx = b[0] - a[0], dy = b[1] - a[1];
+      const sx0 = Math.min(a[0], b[0]), sx1 = Math.max(a[0], b[0]), sy0 = Math.min(a[1], b[1]), sy1 = Math.max(a[1], b[1]);
+      const ts = [0, 1];
+      for (const g of rings) {
+        if (g.x1 < sx0 || g.x0 > sx1 || g.y1 < sy0 || g.y0 > sy1) continue;
+        const r = g.r;
+        for (let k = 1; k < r.length; k++) {
+          const c = r[k - 1], d = r[k], ex = d[0] - c[0], ey = d[1] - c[1];
+          if (Math.max(c[0], d[0]) < sx0 || Math.min(c[0], d[0]) > sx1 || Math.max(c[1], d[1]) < sy0 || Math.min(c[1], d[1]) > sy1) continue;
+          const den = dx * ey - dy * ex; if (Math.abs(den) < EPS) continue;   // 나란한 선은 건너뜀
+          const t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den, u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
+          if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+        }
+      }
+      ts.sort((p, q) => p - q);
+      for (let k = 1; k < ts.length; k++) {
+        const t0 = ts[k - 1], t1 = ts[k]; if (t1 - t0 < 1e-7) continue;
+        const tm = (t0 + t1) / 2;
+        if (!inside([a[0] + dx * tm, a[1] + dy * tm])) { cur = null; continue; }
+        const p0 = [a[0] + dx * t0, a[1] + dy * t0], p1 = [a[0] + dx * t1, a[1] + dy * t1];
+        if (cur && Math.hypot(cur.at(-1)[0] - p0[0], cur.at(-1)[1] - p0[1]) < 1e-6) cur.push(p1);
+        else { cur = [p0, p1]; out.push(cur); }
+      }
+    }
+  }
+  return out.filter(l => l.length >= 2);
+}
+function clippedOf(it, kerf, key) {   // 조각마다 한 번만 계산해 두고 다시 써요
+  const src = it[key] || [], c = it['_clip_' + key];
+  if (c && c.src === src && c.n === src.length && c.kerf === kerf && c.polys === it.polys) return c.lines;
+  let lines;
+  try { lines = clipLinesToRegion(src, cutPolysOf(it, kerf)); } catch (e) { lines = src; }
+  it['_clip_' + key] = { src, n: src.length, kerf, polys: it.polys, lines };
+  return lines;
+}
+
 /* ── SVG / DXF 내보내기 (각인 → 번호 → 안쪽 자르기 → 바깥 자르기 순서) ── */
 function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
   const ve = forScreen ? ' vector-effect="non-scaling-stroke"' : '';
   let eng = '', lab = '', cin = '', cout = '', fill = '';
   for (const e of sheet.items) {
     const T = xfItem(e), it = e.it, map = r => r.map(T);
-    for (const l of it.engrave) eng += `<path d="${pathD(map(l), false)}"${ve}/>`;
-    for (const l of it.labels || []) lab += `<path d="${pathD(map(l), false)}"${ve}/>`;
+    for (const l of clippedOf(it, kerf, 'engrave')) eng += `<path d="${pathD(map(l), false)}"${ve}/>`;
+    for (const l of clippedOf(it, kerf, 'labels')) lab += `<path d="${pathD(map(l), false)}"${ve}/>`;
     const cp = cutPolysOf(it, kerf);
     for (const p of cp) p.forEach((r, i) => { const d = `<path d="${pathD(map(r), true)}"${ve}/>`; if (i) cin += d; else cout += d; });
     if (forScreen) for (const p of it.polys) fill += `<path d="${p.map(r => pathD(map(r), true)).join('')}"/>`;
@@ -429,7 +493,7 @@ function sheetSVG(sheet, W, H, forScreen, kerf = 0) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
     (forScreen ? `<defs><pattern id="offHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#f6f1e8"/><path d="M0 0V8" stroke="#cdbfa8" stroke-width="2"/></pattern></defs><rect width="${W}" height="${H}" fill="${bg}"/>${off}<g fill="${sheet.group === 'mass' ? 'rgba(255,255,255,.75)' : 'rgba(255,248,238,.55)'}" fill-rule="evenodd">${fill}</g>` : '') +
     `<g id="1_engrave" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .7 : 1)}">${eng}</g>` +
-    `<g id="2_labels" fill="none" stroke="#0000ff" stroke-width="${sw * (forScreen ? .6 : 1)}" stroke-linecap="round">${lab}</g>` +
+    `<g id="2_labels" fill="none" stroke="${S.labelCut ? '#ff0000' : '#0000ff'}" stroke-width="${sw * (forScreen ? .6 : 1)}" stroke-linecap="round">${lab}</g>` +
     `<g id="3_cut_inner" fill="none" stroke="#ff0000" stroke-width="${sw}">${cin}</g>` +
     `<g id="4_cut_outer" fill="none" stroke="#ff0000" stroke-width="${sw}">${cout}</g></svg>`;
 }
@@ -437,8 +501,8 @@ function dxfSheet(out, sheet, ox, oy, W, H, kerf, outline) {
   if (outline) dxfPoly(out, 'SHEET', [[0, 0], [W, 0], [W, H], [0, H]], true, ox, oy, H);
   if (sheet.trim) { const t = sheet.trim; dxfPoly(out, 'OFFCUT', t.axis === 'y' ? [[0, t.cut], [W, t.cut]] : [[t.cut, 0], [t.cut, H]], false, ox, oy, H); }
   const items = sheet.items.map(e => ({ e, T: xfItem(e) }));
-  for (const { e, T } of items) for (const l of e.it.engrave) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
-  for (const { e, T } of items) for (const l of e.it.labels || []) dxfPoly(out, 'LABEL', l.map(T), false, ox, oy, H);
+  for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'engrave')) dxfPoly(out, 'ENGRAVE', l.map(T), false, ox, oy, H);
+  for (const { e, T } of items) for (const l of clippedOf(e.it, kerf, 'labels')) dxfPoly(out, S.labelCut ? 'CUT' : 'LABEL', l.map(T), false, ox, oy, H);
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) p.forEach((r, i) => { if (i) dxfPoly(out, 'CUT', r.map(T), true, ox, oy, H); });
   for (const { e, T } of items) for (const p of cutPolysOf(e.it, kerf)) dxfPoly(out, 'CUT', p[0].map(T), true, ox, oy, H);
 }
@@ -1893,7 +1957,7 @@ function splitForNest(pieces, st) {
       for (const [x0, y0, x1, y1] of cells) {
         const res = polygonClipping.intersection(pc.polys, [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]);
         for (const poly of res) {
-          const sub = Object.assign({}, pc, { polys: [poly], engrave: clipLines(pc.engrave, x0, y0, x1, y1), labels: [], noLabel: false, parent: pc });
+          const sub = Object.assign({}, pc, { polys: [poly], engrave: clipLines(pc.engrave, x0, y0, x1, y1), labels: [], labelSpec: [], noLabel: false, parent: pc });
           if (pieceArea(sub) < 2) continue;
           let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
           for (const [x, y] of poly[0]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
@@ -3880,6 +3944,20 @@ function setStampMode(m) {
   toast(m === 'off' ? '스케일 글자를 뺐어요.' : m === 'cut' ? '스케일 글자를 컷(빨강)으로 뽑아요.' : '스케일 글자를 각인(파랑)으로 새겨요.', 'ok');
 }
 document.querySelectorAll('#stampSeg button').forEach(b => { b.onclick = () => setStampMode(b.dataset.v); });
+/* 판 순서 번호 · 건물 번호: 각인 / 컷 */
+S.labelCut = fabStore.get('smm_labelcut', '0') === '1';
+const LABEL_HINT = { engrave: '번호를 파란 각인(얕게 새김)으로 넣어요.', cut: '번호를 빨간 컷 선으로 뽑아요. 0·4·6·8·9처럼 닫힌 글자는 한 군데 열려 있어서 안쪽 조각이 떨어지지 않아요. (DXF는 CUT 레이어)' };
+function syncLabelUI() {
+  const m = S.labelCut ? 'cut' : 'engrave';
+  document.querySelectorAll('#labelSeg button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  const h = $('labelHint'); if (h) h.textContent = LABEL_HINT[m];
+}
+document.querySelectorAll('#labelSeg button').forEach(b => { b.onclick = () => {
+  S.labelCut = b.dataset.v === 'cut'; fabStore.set('smm_labelcut', S.labelCut ? '1' : '0'); syncLabelUI();
+  const M = S.model; if (M && M.laser) { relabel(M); if (!M.laser.pending) renderSheets(M); }
+  toast(S.labelCut ? '번호를 컷(빨강)으로 뽑아요.' : '번호를 각인(파랑)으로 새겨요.', 'ok');
+}; });
+setTimeout(syncLabelUI, 0);
 setTimeout(syncStampUI, 0);   // 켜면 스케일 글자를 각인(파랑) 대신 컷(빨강, CUT 레이어)으로 내보냄
 const stampTxt = () => 'SCALE 1:' + settings().scale;
 const stampBox = (sh, txt) => { const st = sh.stamp, w = strokeWidth(txt, st.h); return { w, x0: st.x - 1.5, y0: st.y - st.h - 1.5, bw: w + 3, bh: st.h + 3 }; };

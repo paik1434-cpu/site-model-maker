@@ -813,6 +813,12 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <button data-v="cut" role="radio">컷</button>
       </div>
       <div class="hint" id="stampHint"></div>
+      <label>판 번호 · 건물 번호</label>
+      <div class="seg2" id="labelSeg" role="radiogroup" aria-label="번호 글자">
+        <button data-v="engrave" role="radio">각인</button>
+        <button data-v="cut" role="radio">컷</button>
+      </div>
+      <div class="hint" id="labelHint"></div>
     </section>
 
     <section class="sec xsec" data-pane="vSheets">
@@ -2124,7 +2130,7 @@ async function buildLaser(M) {
         const inFoot = box.every(q => d3.polygonContains(ring, q)), anyFoot = box.some(q => d3.polygonContains(ring, q));
         if (inside && px === cx && py === cy ? !inFoot : anyFoot) continue;
         if (!pc || !box.every(q => inPoly(pc.polys[0], q))) continue;
-        pc.labels.push(...strokeText(txt, px - tw / 2, py + hh / 2, hh)); return;
+        addLabel(pc, txt, px - tw / 2, py + hh / 2, hh); return;
       }
     };
     if (socket) {
@@ -2163,7 +2169,7 @@ async function buildLaser(M) {
     placeLabelPoly(pc, pc.name, 2.4);
   }
   const b0 = pieces.find(p => p.layer === 0);
-  if (b0 && !M.D) b0.labels.push(...strokeText(`1:${st.scale} N ${I.toFixed(1)}M`, 4, b0.th - 4, 2.6));
+  if (b0 && !M.D) addLabel(b0, `1:${st.scale} N ${I.toFixed(1)}M`, 4, b0.th - 4, 2.6);
 
   // 건물 매스 판 (판으로 쌓는 재료일 때)
   const MASS = massMat(st.massMat), bldPieces = [];
