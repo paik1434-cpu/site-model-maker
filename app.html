@@ -525,7 +525,7 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
 @media (max-width:980px){:root{--side:300px}.searchbar{width:min(300px,calc(100% - var(--side) - 120px))!important}.brand small{display:none}}
 /* 새 로고 · 마스코트 */.logo{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(160deg,#2c4553,#1c2d36)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}.logo .logo2{width:26px;height:26px;color:#fff}.pane-head{position:relative;padding-right:84px}.pmascot{position:absolute;right:6px;top:6px;width:78px;height:78px;pointer-events:none;opacity:0;transition:opacity .6s}.pmascot.ready{opacity:1}.bmascot{display:block;width:120px;height:120px;margin:-8px auto 0;opacity:0;transition:opacity .4s}.bmascot.ready{opacity:1}
 </style>
-<link rel="stylesheet" href="assets/fab.css?v=39">
+<link rel="stylesheet" href="assets/fab.css?v=40">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500..800&display=swap">
 <link rel="stylesheet" href="assets/theme.css?v=49">
@@ -611,7 +611,8 @@ aside{position:absolute!important;z-index:600;left:var(--gap);top:calc(var(--top
         <div id="vwBox" style="display:none">
           <label>브이월드 인증키</label>
           <input id="vwKey" placeholder="vworld.kr에서 받은 인증키를 붙여넣기" autocomplete="off" spellcheck="false">
-          <div class="hint">① <b>vworld.kr</b> 가입 → 오픈API → 인증키 발급<br>② 서비스 URL에 <b id="vwOrigin"></b> 입력<br>③ 받은 키를 위 칸에 붙여넣기 (이 브라우저에만 저장돼요)</div>
+          <div class="vwbtns"><button type="button" class="btn" id="vwCopy">키 복사</button><button type="button" class="btn" id="vwReset">기본 키로 되돌리기</button></div>
+          <div class="hint">① <b>vworld.kr</b> 가입 → 오픈API → 인증키 발급<br>② 서비스 URL에 <b id="vwOrigin"></b> 입력<br>③ 받은 키를 위 칸에 붙여넣기 (이 브라우저에만 저장돼요) · 키는 <b>복사</b> 버튼으로 가져가세요</div>
           <label class="sw" style="margin-top:6px"><input type="checkbox" id="vwParcel"><span>지적도(필지 경계)도 받기<small>레이저 모형에 각인되고, 사이트 데이터에도 들어가요</small></span></label>
         </div>
         <div class="hint" id="srcHint"></div>
@@ -1040,6 +1041,8 @@ $('vwOrigin').textContent = location.origin.startsWith('http') ? location.origin
 const VW_DEFAULT_KEY = '2BC9A2E1-5815-477C-A289-F36D17D42C99';
 $('vwKey').value = store.get('smm_vwkey') || VW_DEFAULT_KEY;
 $('vwKey').addEventListener('input', () => { store.set('smm_vwkey', $('vwKey').value.trim()); if (typeof refreshVWorldBase === 'function') refreshVWorldBase(); });
+$('vwCopy').onclick = async () => { const k = $('vwKey').value.trim(); if (!k) return toast('복사할 키가 없어요.', 'warn'); try { await navigator.clipboard.writeText(k); } catch (e) { $('vwKey').select(); document.execCommand('copy'); } toast('인증키를 복사했어요. 다른 컴퓨터에서는 이 칸에 붙여넣으면 돼요.', 'ok'); };
+$('vwReset').onclick = () => { $('vwKey').value = VW_DEFAULT_KEY; $('vwKey').dispatchEvent(new Event('input')); toast('기본 브이월드 키로 되돌렸어요.', 'ok'); };
 setSrc(store.get('smm_src') || (/github.io$/.test(location.hostname) ? 'vworld' : 'osm'));
 
 /* ── 대상지 그리기: 가운데 상자 / 사각형 / 다각형 / 자유곡선 / 원 ──
